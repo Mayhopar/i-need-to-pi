@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.13.2]
+
+- Named Framelift.
+
 ## [0.13.1]
 
 - Named Frame.
