@@ -1,4 +1,4 @@
-# Paradev Frame
+# Frame
 
 [Paradev](https://github.com/paradevai/paradev)'s window look for [Pi Roam](https://github.com/earendil-works/pi): the sidebar and the title bar are one lighter frame, the content is a darker card inside it, and the open tab is a pill. In light the frame is pale, and the card and whatever is open are white with a fine edge.
 

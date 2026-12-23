@@ -1,7 +1,7 @@
 {
 	"name": "i-need-to-pi",
 	"private": true,
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"description": "A calm, clean look for Pi Roam: colors, frame, icons and plan limits.",
 	"type": "module",
 	"license": "MIT",

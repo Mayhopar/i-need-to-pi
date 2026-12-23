@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.13.1]
+
+- Named Frame.
+
 ## [0.13.0]
 
 - A new light look: a pale frame, and white with a fine edge for the card, the open chat and the open tab.

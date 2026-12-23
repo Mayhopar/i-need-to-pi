@@ -27,8 +27,8 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 Three plugins, each with its own switch:
 
-- **[Paradev Facelift](facelift/README.md)**: the colors, light and dark
-- **[Paradev Frame](frame/README.md)**: the sidebar, tabs and icons
+- **[Facelift](facelift/README.md)**: the colors, light and dark
+- **[Frame](frame/README.md)**: the sidebar, tabs and icons
 - **[Limits](limits/README.md)**: the Claude and Codex rings
 
 Point at a ring to see every limit and when it resets:
