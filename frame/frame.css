@@ -17,6 +17,17 @@
 
 	/* Links and information: a dusty mauve instead of the sky blue, clear of the red, amber and green of a status. */
 	--frame-link: #684879;
+
+	/* In light the frame is pale, and the card and what is open on the frame are white with a fine edge: there a darker
+	 * grey looks like dirt, not like depth. In dark a lighter step of the page's own colours does it, with no edge. */
+	--frame-light: #f4f3f1;
+	--frame-raised: #ffffff;
+	--frame-edge: #e4e2de;
+	--frame-field: #faf9f8;
+	/* An edge follows a round corner; a path would cut it off. */
+	--frame-clip: none;
+	--frame-corner: initial;
+
 	--semantic-color-text-link: var(--frame-link);
 	--semantic-color-icon-link: var(--frame-link);
 	--semantic-color-text-information: var(--frame-link);
@@ -29,13 +40,25 @@
 	--semantic-color-background-fill-primary-information-active: var(--frame-link);
 }
 
-:root:root[data-color-scheme="dark"] {
+:root:root:root[data-color-scheme="dark"] {
 	--frame-link: #c8b4db;
+	--frame-light: initial;
+	--frame-raised: initial;
+	--frame-edge: transparent;
+	--frame-field: initial;
+	--frame-clip: initial;
+	--frame-corner: 0;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root:root:not([data-color-scheme]) {
+	:root:root:root:not([data-color-scheme]) {
 		--frame-link: #c8b4db;
+		--frame-light: initial;
+		--frame-raised: initial;
+		--frame-edge: transparent;
+		--frame-field: initial;
+		--frame-clip: initial;
+		--frame-corner: 0;
 	}
 }
 
@@ -92,7 +115,10 @@ svg[data-frame-icon] > path {
 @media (width >= 48rem) {
 	/* Paradev's --shell-frame, --shell-tab-selected and card gap, from the page's own colours. */
 	[data-frame][data-area="main"] {
-		--frame: color-mix(in oklab, var(--semantic-color-text-primary) 15%, var(--semantic-color-background-canvas));
+		--frame: var(
+			--frame-light,
+			color-mix(in oklab, var(--semantic-color-text-primary) 15%, var(--semantic-color-background-canvas))
+		);
 		--frame-content: var(--semantic-color-background-canvas);
 		/* The frame is a step closer to the text than the page is: its grey text takes that step too. */
 		--frame-muted: color-mix(in oklab, var(--semantic-color-text-primary) 22%, var(--semantic-color-text-secondary));
@@ -170,7 +196,7 @@ svg[data-frame-icon] > path {
 
 	/* In a browser the top tabs stand on the frame, so their pill is a step off it. */
 	[data-title-row="up"] [data-pane-tabs][data-top-band][data-top-band] {
-		--pill: color-mix(in oklab, var(--semantic-color-text-primary) 15%, var(--frame));
+		--pill: var(--frame-raised, color-mix(in oklab, var(--semantic-color-text-primary) 15%, var(--frame)));
 		padding-block: 0;
 	}
 
@@ -274,6 +300,33 @@ svg[data-frame-icon] > path {
 	}
 }
 
+/* The edges of what is raised: the card, over what scrolls in it, the open tab on the frame, the open row. */
+@media (width >= 48rem) {
+	[data-coding-app="desktop"] > main::after {
+		position: absolute;
+		inset: var(--title-row-block-size, 0px) 0 0;
+		z-index: 1;
+		border: 1px solid var(--frame-edge);
+		border-radius: var(--frame-radius);
+		content: "";
+		pointer-events: none;
+	}
+
+	[data-frame][data-area="main"]:not(:has([data-coding-app])) > main,
+	[data-title-row="up"] [data-pane-tabs] [data-pane-tab][data-active],
+	[data-coding-sidebar] :is([data-coding-item], [data-coding-pinned-item]) > :first-child:has([aria-current="page"]) {
+		box-shadow: inset 0 0 0 1px var(--frame-edge);
+	}
+
+	[data-coding-sidebar] :is([data-coding-item], [data-coding-pinned-item]) > :first-child:has([aria-current="page"]) {
+		background: var(--frame-raised, var(--semantic-color-background-fill-ghost-neutral-active));
+	}
+
+	[data-composer] [class*="composer-module_inputGroup"][class*="composer-module_inputGroup"] {
+		background: var(--frame-field, var(--semantic-color-background-fill-secondary));
+	}
+}
+
 /* Where the browser has no squircle (Safari's engine, the desktop app's), the same corner as a path: each side eases
  * in over 1.6 times the radius, meeting the round corner at its middle. A focused control keeps its plain corner, so
  * the ring around it is whole. */
@@ -286,8 +339,7 @@ svg[data-frame-icon] > path {
 			--r: var(--semantic-dimension-radius-medium);
 			--e: calc(1.6 * var(--r));
 			--c: calc(0.25 * var(--r));
-			border-radius: 0;
-			clip-path: shape(
+			--path: shape(
 				from 0 var(--e),
 				curve to var(--e) 0 with 0 var(--c) /
 				var(--c) 0,
@@ -302,6 +354,8 @@ svg[data-frame-icon] > path {
 				0 calc(100% - var(--c)),
 				close
 			);
+			border-radius: 0;
+			clip-path: var(--path);
 		}
 
 		[data-coding-app="desktop"] > main,
@@ -309,8 +363,16 @@ svg[data-frame-icon] > path {
 			--r: var(--frame-radius);
 		}
 
+		[data-coding-app="desktop"] > main,
+		[data-frame][data-area="main"]:not(:has([data-coding-app])) > main,
+		[data-title-row="up"] [data-pane-tab][data-active]:not(:has(:focus-visible)),
+		[data-coding-sidebar] [data-coding-item] > :first-child:has([aria-current="page"]):not(:has(:focus-visible)) {
+			border-radius: var(--frame-corner, var(--r));
+			clip-path: var(--frame-clip, var(--path));
+		}
+
 		[data-coding-app="desktop"] > main::before {
-			border-radius: 0;
+			border-radius: var(--frame-corner, var(--frame-radius));
 		}
 	}
 }

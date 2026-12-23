@@ -1,11 +1,11 @@
 {
-	"name": "pi-piska",
+	"name": "i-need-to-pi",
 	"private": true,
-	"version": "1.0.0",
-	"description": "Paradev's look for Pi Roam: colors, frame, icons and plan limits.",
+	"version": "1.1.0",
+	"description": "A calm, clean look for Pi Roam: colors, frame, icons and plan limits.",
 	"type": "module",
 	"license": "MIT",
-	"repository": "github:Mayhopar/pi-piska",
+	"repository": "github:Mayhopar/i-need-to-pi",
 	"engines": {
 		"node": ">=26.15.1"
 	},

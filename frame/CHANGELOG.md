@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.13.0]
+
+- A new light look: a pale frame, and white with a fine edge for the card, the open chat and the open tab.
+
 ## [0.12.0]
 
 - One 28px size for a tab and every small button: beside the tabs, under and in the chat field, and at the sidebar's foot.
