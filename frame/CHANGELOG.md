@@ -1,0 +1,64 @@
+# Changelog
+
+## [0.12.0]
+
+- One 28px size for a tab and every small button: beside the tabs, under and in the chat field, and at the sidebar's foot.
+
+## [0.11.1]
+
+- The foot's buttons are 32px, with the rows' 6px corners.
+
+## [0.11.0]
+
+- Bigger buttons to point at: 36px at the sidebar's foot, 28px in its rows, which keep their height.
+
+## [0.10.0]
+
+- What is in a project or in Archive is 12px in.
+- No Pi mark at the sidebar's foot: the window's top has Home.
+
+## [0.9.0]
+
+- No connectors; what is in a project or in Archive is 16px in, and 6px from its icon to its name.
+
+## [0.8.0]
+
+- Every chat has an icon, one step in when it is in a project or in Archive.
+- Every icon's lines are 1.5px, at any size.
+- 1px between the sidebar's rows.
+
+## [0.7.0]
+
+- Icons are 16px on a desktop, with a slightly firmer line.
+
+## [0.6.0]
+
+- Archive on a chat's row, beside its menu.
+- Room between the recent chats and the projects, dimmer times, and nothing open is bold.
+- Archive shows its chevron in its icon's place while pointed at, as folders do.
+
+## [0.5.0]
+
+- A connector from a project's icon to each row inside it.
+- Every sidebar row is 13px.
+
+## [0.4.0]
+
+- Pi's own sidebar layout: Search and the Pi mark are back where Pi has them.
+- New stands level with the tabs.
+
+## [0.3.0]
+
+- New thin outline icons across Pi.
+- The title bar is even, the first sidebar head is level with the tabs, and rows have 8px inside and out.
+
+## [0.2.0]
+
+- Search is an icon in the title bar.
+- One radius scale, 4 to 8px, with smooth corners.
+- Links are mauve, and your name is plain text.
+- A lower title bar, and a composer footer level with the sidebar foot.
+
+## [0.1.0]
+
+- A frame around the sidebar and the title bar, a content card, and pill tabs.

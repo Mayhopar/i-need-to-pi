@@ -1,0 +1,7 @@
+{
+	"name": "local.frame",
+	"version": "0.12.0",
+	"title": "Paradev Frame",
+	"description": "One lighter frame around the sidebar and the title bar, a darker content card, and pill tabs.",
+	"requires": ["pi.chrome", "pi.coding", "pi.layout"]
+}
