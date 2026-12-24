@@ -200,9 +200,10 @@ export function zoomAt(view: View, factor: number, cx: number, cy: number): View
 	return { scale, x: cx - (cx - view.x) * ratio, y: cy - (cy - view.y) * ratio };
 }
 
-/** The room kept around a fitted picture, and above it for the toolbar. */
+/** The room kept around a fitted picture: at its sides, above it for the toolbar and below it for the legend. */
 const FIT_PAD = 32;
 const FIT_TOP = 56;
+const FIT_FOOT = 56;
 
 /**
  * The view that shows a picture of `size` in `frame`: whole and centered where it fits at `least` scale or more (never
@@ -216,7 +217,7 @@ export function fitView(
 	least: number,
 ): View {
 	const roomX = frame.width - FIT_PAD * 2;
-	const roomY = frame.height - FIT_TOP - FIT_PAD;
+	const roomY = frame.height - FIT_TOP - FIT_FOOT;
 	const scale = Math.min(1, Math.max(least, Math.min(roomX / size.width, roomY / size.height)));
 	const fitsX = size.width * scale <= roomX;
 	const fitsY = size.height * scale <= roomY;

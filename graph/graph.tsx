@@ -11,6 +11,7 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -69,8 +70,9 @@ const LOOK_LABEL: Readonly<Record<ToolLook, string>> = {
 	tool: "Other tool",
 };
 
-/** Below this width the details would crush the canvas: they lie over its end instead. */
+/** Below this width the details would crush the canvas: they lie over its end instead, and below `SLIM` over its foot. */
 const NARROW = 900;
+const SLIM = 640;
 
 /** Something a node's details offer, and its double-click does (the first one). */
 export type NodeAction = { readonly label: string; readonly run: () => void };
@@ -142,6 +144,7 @@ function Card({
 	return (
 		<div
 			className={styles.node}
+			data-graph-status={node.kind === "root" || node.kind === "project" ? undefined : node.status}
 			style={{ inlineSize: NODE_WIDTH, blockSize: NODE_HEIGHT, transform: `translate(${item.x}px, ${item.y}px)` }}
 		>
 			{/* biome-ignore lint/a11y/useSemanticElements: a card holds a button of its own (the chevron), which a button may not. */}
@@ -242,12 +245,15 @@ function Details({
 	actions,
 	over,
 	onClose,
+	onAct,
 }: {
 	readonly node: GraphNode;
 	readonly childCount: number;
 	readonly actions: readonly NodeAction[];
-	readonly over: boolean;
+	/** Where the details lie over the canvas: its end, its foot (a slim view), or beside it (none). */
+	readonly over: "end" | "foot" | undefined;
 	readonly onClose: () => void;
+	readonly onAct: (action: NodeAction) => void;
 }) {
 	const active = isActive(node.status);
 	const now = useNow(active && node.startedAt !== null);
@@ -255,12 +261,7 @@ function Details({
 	const took = node.startedAt === null || end === null ? null : duration(Math.max(0, end - node.startedAt));
 	const meta = Object.entries(node.meta).filter(([, value]) => value !== "");
 	return (
-		<aside
-			aria-label="Node details"
-			className={styles.details}
-			data-graph-details=""
-			data-graph-over={over ? "" : undefined}
-		>
+		<aside aria-label="Node details" className={styles.details} data-graph-details="" data-graph-over={over}>
 			<header className={styles.detailsHead}>
 				<span className={styles.glyph} data-graph-status={node.status}>
 					<NodeIcon node={node} />
@@ -318,7 +319,11 @@ function Details({
 			{actions.length > 0 ? (
 				<footer className={styles.detailsFoot}>
 					{actions.map((action, at) => (
-						<Button hierarchy={at === 0 ? "primary" : "secondary"} key={action.label} onClick={action.run}>
+						<Button
+							hierarchy={at === 0 ? "primary" : "secondary"}
+							key={action.label}
+							onClick={() => onAct(action)}
+						>
 							{action.label}
 						</Button>
 					))}
@@ -347,6 +352,9 @@ export function GraphView({
 	const [activeOnly, setActiveOnly] = useState(false);
 	const [view, setView] = useState<View>({ x: 24, y: 24, scale: 1 });
 	const [narrow, setNarrow] = useState(false);
+	const [slim, setSlim] = useState(false);
+	// Whether the view is still the fit's: a resize of the frame fits again until the person pans or zooms.
+	const auto = useRef(true);
 	const root = useRef<HTMLDivElement>(null);
 	const canvas = useRef<HTMLDivElement>(null);
 	const fitted = useRef(false);
@@ -358,7 +366,9 @@ export function GraphView({
 		const element = root.current;
 		if (element === null) return;
 		const observer = new ResizeObserver(([entry]) => {
-			if (entry !== undefined) setNarrow(entry.contentRect.width < NARROW);
+			if (entry === undefined) return;
+			setNarrow(entry.contentRect.width < NARROW);
+			setSlim(entry.contentRect.width < SLIM);
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
@@ -382,6 +392,7 @@ export function GraphView({
 	const fit = useCallback(() => {
 		const element = canvas.current;
 		if (element === null || layout.nodes.length === 0) return;
+		auto.current = true;
 		// Too big to show whole: frame the newest running work, else the newest node.
 		const newest = [...layout.nodes].reverse();
 		const focus =
@@ -394,10 +405,27 @@ export function GraphView({
 				layout,
 				{ width: element.clientWidth, height: element.clientHeight },
 				focus === undefined ? null : focus,
-				compact ? 0.4 : 0.6,
+				compact ? 0.55 : 0.6,
 			),
 		);
 	}, [layout, agents, compact]);
+
+	// The frame changed its size (a session opened beside, the pane dragged wider): fitted again while the view is
+	// the fit's own.
+	const refit = useEffectEvent(() => {
+		if (fitted.current && auto.current) fit();
+	});
+	useEffect(() => {
+		const element = canvas.current;
+		if (element === null) return;
+		let first = true;
+		const observer = new ResizeObserver(() => {
+			if (first) first = false;
+			else refit();
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
 
 	// Fitted once, when the first nodes arrive; after that the view is the person's.
 	useLayoutEffect(() => {
@@ -417,6 +445,7 @@ export function GraphView({
 		};
 		const onWheel = (event: WheelEvent) => {
 			event.preventDefault();
+			auto.current = false;
 			if (event.ctrlKey || event.metaKey) {
 				const { x, y } = at(event);
 				setView((current) => zoomAt(current, Math.exp(-event.deltaY * 0.01), x, y));
@@ -430,6 +459,7 @@ export function GraphView({
 		const onGestureChange = (event: Event) => {
 			event.preventDefault();
 			const gesture = event as GestureEvent;
+			auto.current = false;
 			const factor = gesture.scale / pinch;
 			pinch = gesture.scale;
 			const { x, y } = at(gesture);
@@ -454,7 +484,10 @@ export function GraphView({
 	const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
 		const from = drag.current;
 		if (from === null) return;
-		if (Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 3) moved.current = true;
+		if (Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 3) {
+			moved.current = true;
+			auto.current = false;
+		}
 		setView((current) => ({
 			...current,
 			x: from.viewX + event.clientX - from.x,
@@ -489,7 +522,13 @@ export function GraphView({
 		} else setSelectedId(node.id);
 	}, []);
 
-	const open = useCallback((item: LaidOutNode) => actionsOf(item.node)[0]?.run(), [actionsOf]);
+	// What a node opens takes the eye: its details close.
+	const act = useCallback((action: NodeAction | undefined) => {
+		if (action === undefined) return;
+		setSelectedId(null);
+		action.run();
+	}, []);
+	const open = useCallback((item: LaidOutNode) => act(actionsOf(item.node)[0]), [act, actionsOf]);
 
 	// The running work to jump to: the agents at work, else the calls running.
 	const running = layout.nodes.filter((item) =>
@@ -516,13 +555,16 @@ export function GraphView({
 		const target = [...running].reverse()[jumps.current % running.length];
 		if (target === undefined) return;
 		jumps.current += 1;
+		auto.current = false;
 		setView((current) => centerOn(current, size, target));
 		setSelectedId(target.node.id);
 	};
 
 	const zoom = (factor: number) => {
 		const size = frame();
-		if (size !== null) setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2));
+		if (size === null) return;
+		auto.current = false;
+		setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2));
 	};
 
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -579,70 +621,76 @@ export function GraphView({
 						</Button>
 					</div>
 				</div>
-				<div className={styles.bar} data-graph-bar="corner">
-					{runningCount > 0 ? (
+				<div className={styles.bar} data-graph-bar="foot">
+					<details
+						className={styles.legend}
+						key={compact || narrow ? "closed" : "open"}
+						open={!compact && !narrow}
+					>
+						<summary>
+							<span>Legend</span>
+							{STATUS_ORDER.filter((status) => isActive(status) && (counts[status] ?? 0) > 0).map((status) => (
+								<span className={styles.count} key={status}>
+									<Dot status={status} />
+									{counts[status]}
+								</span>
+							))}
+						</summary>
+						<div className={styles.legendBody}>
+							{shownStatuses.map((status) => (
+								<span className={styles.count} key={status}>
+									<Dot status={status} />
+									{STATUS_LABEL[status]} <b>{counts[status]}</b>
+								</span>
+							))}
+							{note === undefined ? null : <span className={styles.count}>{note}</span>}
+							<span className={styles.hint}>
+								Click for details · double-click to open · drag or scroll to pan · ⌘/ctrl + scroll to zoom · J:
+								running work
+							</span>
+						</div>
+					</details>
+					<div className={styles.corner}>
+						{runningCount > 0 ? (
+							<div className={styles.group}>
+								<Button
+									aria-label={`Jump to running work (${runningLabel}), shortcut J`}
+									data-graph-jump=""
+									density="compact"
+									hierarchy="tertiary"
+									iconStart={<Dot status="running" />}
+									onClick={jump}
+								>
+									Running {runningLabel}
+								</Button>
+							</div>
+						) : null}
 						<div className={styles.group}>
 							<Button
-								aria-label={`Jump to running work (${runningLabel}), shortcut J`}
-								data-graph-jump=""
+								aria-label="Zoom out, shortcut minus"
 								density="compact"
 								hierarchy="tertiary"
-								iconStart={<Dot status="running" />}
-								onClick={jump}
+								onClick={() => zoom(0.8)}
 							>
-								Running {runningLabel}
+								−
+							</Button>
+							<span className={styles.scale} data-graph-scale="">
+								{Math.round(view.scale * 100)}%
+							</span>
+							<Button
+								aria-label="Zoom in, shortcut plus"
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => zoom(1.25)}
+							>
+								+
+							</Button>
+							<Button aria-label="Fit to view, shortcut 0" density="compact" hierarchy="tertiary" onClick={fit}>
+								Fit
 							</Button>
 						</div>
-					) : null}
-					<div className={styles.group}>
-						<Button
-							aria-label="Zoom out, shortcut minus"
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => zoom(0.8)}
-						>
-							−
-						</Button>
-						<span className={styles.scale} data-graph-scale="">
-							{Math.round(view.scale * 100)}%
-						</span>
-						<Button
-							aria-label="Zoom in, shortcut plus"
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => zoom(1.25)}
-						>
-							+
-						</Button>
-						<Button aria-label="Fit to view, shortcut 0" density="compact" hierarchy="tertiary" onClick={fit}>
-							Fit
-						</Button>
 					</div>
 				</div>
-				<details className={styles.legend} key={compact || narrow ? "closed" : "open"} open={!compact && !narrow}>
-					<summary>
-						<span>Legend</span>
-						{STATUS_ORDER.filter((status) => isActive(status) && (counts[status] ?? 0) > 0).map((status) => (
-							<span className={styles.count} key={status}>
-								<Dot status={status} />
-								{counts[status]}
-							</span>
-						))}
-					</summary>
-					<div className={styles.legendBody}>
-						{shownStatuses.map((status) => (
-							<span className={styles.count} key={status}>
-								<Dot status={status} />
-								{STATUS_LABEL[status]} <b>{counts[status]}</b>
-							</span>
-						))}
-						{note === undefined ? null : <span className={styles.count}>{note}</span>}
-						<span className={styles.hint}>
-							Click a card for details · double-click to open · drag or scroll to pan · ⌘/ctrl + scroll to zoom ·
-							J jumps to running work
-						</span>
-					</div>
-				</details>
 				{/* biome-ignore lint/a11y/useKeyWithClickEvents: a click on the empty canvas closes the details, as Escape does from the keys. */}
 				<div
 					aria-label="Agent graph. Plus and minus zoom, 0 fits, J jumps to running work, Escape closes the details."
@@ -704,8 +752,9 @@ export function GraphView({
 					actions={actionsOf(selected.node)}
 					childCount={selected.childCount}
 					node={selected.node}
+					onAct={act}
 					onClose={() => setSelectedId(null)}
-					over={compact || narrow}
+					over={slim ? "foot" : compact || narrow ? "end" : undefined}
 				/>
 			)}
 		</div>

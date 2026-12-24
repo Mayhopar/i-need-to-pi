@@ -209,7 +209,7 @@ function node(
 	};
 }
 
-/** The nodes of `turn`'s calls under `parent`: a count of those not kept, then each call. */
+/** The nodes of `turn`'s calls under `parent`: a count of the earlier ones not among them, then each call. */
 function stepNodes(parent: string, prefix: string, of: Of, turn: Turn, running: boolean, into: GraphNode[]): void {
 	if (turn.dropped > 0)
 		into.push(
@@ -217,9 +217,9 @@ function stepNodes(parent: string, prefix: string, of: Of, turn: Turn, running: 
 				`${parent}::dropped`,
 				parent,
 				"more",
-				count(turn.dropped, "earlier call not kept", "earlier calls not kept"),
+				`+${count(turn.dropped, "earlier call", "earlier calls")}`,
 				"done",
-				{ ...of, sublabel: "Open the session to see them" },
+				{ ...of, sublabel: "Not shown here" },
 			),
 		);
 	for (const step of turn.steps) into.push(stepNode(parent, prefix, of, step, running));

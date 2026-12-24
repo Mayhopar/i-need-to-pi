@@ -68,14 +68,14 @@ type Fed = Pick<SessionFacts, "conversations" | "subagents" | "rows"> & { readon
 
 const NOT_FED: Fed = { conversations: null, subagents: null, rows: null, main: null };
 
-/** Session `session`'s agent thing as the model takes it. */
-function useAgentFacts(session: SessionId): Omit<Fed, "rows"> {
+/** Session `session`'s agent thing as the model takes it, and whether its read came to an end (an answer or a refusal). */
+function useAgentFacts(session: SessionId): { readonly facts: Omit<Fed, "rows">; readonly settled: boolean } {
 	const hold = useSessionAgent(session, AGENT);
 	const data = hold.kind === "ready" ? hold.held.data : undefined;
 	const conversations = data?.conversations.rows;
 	const subagents = data?.subagents.rows;
 	const main = data?.main ?? null;
-	return useMemo(
+	const facts = useMemo(
 		() => ({
 			conversations: conversations?.map(conversationOf) ?? null,
 			subagents: subagents?.map(conversationOf) ?? null,
@@ -83,6 +83,29 @@ function useAgentFacts(session: SessionId): Omit<Fed, "rows"> {
 		}),
 		[conversations, subagents, main],
 	);
+	return { facts, settled: hold.kind !== "loading" };
+}
+
+/** How long a first picture waits for every read before it shows what it has. */
+const SETTLE_MS = 2500;
+
+/**
+ * Whether to draw: once `complete` (every read came to an end), or `SETTLE_MS` after the first render, whichever is
+ * first, and from then on. The first picture is then whole, so its one fit frames all of it, and a read that never
+ * ends holds nothing back for long. One timer, once.
+ */
+function useSettled(complete: boolean): boolean {
+	const [settled, setSettled] = useState(complete);
+	useEffect(() => {
+		if (settled) return;
+		if (complete) {
+			setSettled(true);
+			return;
+		}
+		const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+		return () => clearTimeout(timer);
+	}, [settled, complete]);
+	return settled || complete;
 }
 
 /** A session's row facts as the model takes them. */
@@ -119,9 +142,10 @@ export type Read<T> =
 /** One session alone, with all its kept turns: the pane's. */
 export function useSessionFacts(session: SessionId): Read<SessionFacts> {
 	const hold = useWorkspace(session, INFO_ACTIVITY);
-	const agent = useAgentFacts(session);
+	const { facts: agent, settled: agentSettled } = useAgentFacts(session);
 	const graph = useHeld(SessionGraph, { session }, TURNS);
 	const rows: readonly TurnRow[] | null = graph.kind === "ready" ? graph.held.data.turns : null;
+	const settled = useSettled(agentSettled && graph.kind !== "loading");
 	const data = hold.kind === "ready" ? hold.held.data : undefined;
 	const name = data?.info.name;
 	const activity = data?.activity;
@@ -129,11 +153,11 @@ export function useSessionFacts(session: SessionId): Read<SessionFacts> {
 		hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? (hold.why ?? "Not available.") : undefined;
 	return useMemo((): Read<SessionFacts> => {
 		if (failure !== undefined) return { kind: "failed", error: failure };
-		if (name === undefined || activity === undefined) return { kind: "loading" };
+		if (name === undefined || activity === undefined || !settled) return { kind: "loading" };
 		// Cast: the things layer checks a session's summary against its kind's, `SessionSummary`.
 		const summary = activity.summary as SessionSummary | null;
 		return { kind: "ready", value: rowFacts(session, name, null, activity.attention, summary, { ...agent, rows }) };
-	}, [failure, name, activity, session, agent, rows]);
+	}, [failure, name, activity, settled, session, agent, rows]);
 }
 
 /** What the sessions' feeds told, by session: one object per change. */
@@ -157,12 +181,18 @@ class Feeds {
 	}
 }
 
-/** Holds one session's agent thing and newest turns for the overview, and tells `feeds`; draws nothing. */
+/**
+ * Holds one session's agent thing and newest turns for the overview, and tells `feeds` once both reads came to an
+ * end; draws nothing.
+ */
 function SessionFeed({ session, feeds }: { readonly session: SessionId; readonly feeds: Feeds }) {
-	const agent = useAgentFacts(session);
+	const { facts: agent, settled } = useAgentFacts(session);
 	const graph = useHeld(SessionGraph, { session }, LATEST);
 	const rows: readonly TurnRow[] | null = graph.kind === "ready" ? graph.held.data.latest : null;
-	useEffect(() => feeds.tell(session, { ...agent, rows }), [feeds, session, agent, rows]);
+	const told = settled && graph.kind !== "loading";
+	useEffect(() => {
+		if (told) feeds.tell(session, { ...agent, rows });
+	}, [feeds, session, told, agent, rows]);
 	useEffect(() => () => feeds.tell(session, undefined), [feeds, session]);
 	return null;
 }
@@ -187,10 +217,11 @@ export function useOverview(): { readonly read: Read<Overview>; readonly feeds: 
 	const told = useSyncExternalStore(feeds.subscribe, feeds.told, feeds.told);
 	const failure =
 		list.kind === "failed" ? list.error : list.kind === "unavailable" ? (list.why ?? "Not available.") : undefined;
+	// Pi's own id says which sessions sit right under it; each session's feed says its turns.
+	const settled = useSettled(rows !== undefined && pi.kind !== "loading" && rows.every((row) => told.has(row.row)));
 	const read = useMemo((): Read<Overview> => {
 		if (failure !== undefined) return { kind: "failed", error: failure };
-		// Pi's own id says which sessions sit right under it: none is drawn before it is known.
-		if (rows === undefined || (piId === undefined && pi.kind === "loading")) return { kind: "loading" };
+		if (rows === undefined || !settled) return { kind: "loading" };
 		const sessions = rows.map((row) => {
 			const project =
 				row.parent === piId ? null : { id: row.parent, name: names.workspaces.get(row.parent)?.name ?? "…" };
@@ -199,7 +230,7 @@ export function useOverview(): { readonly read: Read<Overview>; readonly feeds: 
 			return rowFacts(row.row, row.name, project, row.attention, summary, told.get(row.row) ?? NOT_FED);
 		});
 		return { kind: "ready", value: { sessions, more } };
-	}, [failure, rows, piId, pi.kind, names, told, more]);
+	}, [failure, rows, settled, piId, names, told, more]);
 	const holders = useMemo(
 		() => rows?.map((row) => <SessionFeed feeds={feeds} key={row.row} session={sessionOf(row.row)} />) ?? null,
 		[rows, feeds],

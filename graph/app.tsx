@@ -15,8 +15,12 @@ import styles from "./graph.module.css";
 import { GraphView, type NodeAction } from "./graph.tsx";
 import { buildGraph, type GraphNode } from "./model.ts";
 import { APP_TURNS, SESSIONS_MAX } from "./own.ts";
+import { GraphApp } from "./own.web.ts";
 
 const SCOPE = { root: "agents", turns: APP_TURNS } as const;
+
+/** A move that stays in this app, also to a place that opens with another (Pi opens with Coding). */
+const HERE = { kind: "app", app: GraphApp } as const;
 
 /** The app (see the file's head). */
 export function GraphAppView({ path, focus }: AppProps) {
@@ -38,7 +42,7 @@ export function GraphAppView({ path, focus }: AppProps) {
 			const inCoding = { label: "Open in Coding", run: () => links.open(target, { kind: "app", app: CodingApp }) };
 			return narrow || workspace === beside
 				? [inCoding]
-				: [{ label: "Open beside", run: () => links.open(target) }, inCoding];
+				: [{ label: "Open beside", run: () => links.open(target, HERE) }, inCoding];
 		},
 		[links, narrow, beside],
 	);
@@ -60,7 +64,7 @@ export function GraphAppView({ path, focus }: AppProps) {
 							data-graph-close-side=""
 							density="compact"
 							hierarchy="secondary"
-							onClick={() => links.open({ kind: "workspace", workspace: top })}
+							onClick={() => links.open({ kind: "workspace", workspace: top }, HERE)}
 						>
 							Close chat
 						</Button>

@@ -120,6 +120,34 @@ it("a worker's turns reach the session's readers through the server", async () =
 	assert.deepEqual(rows.latest, rows.turns);
 });
 
+it("a worker started anew reads its history back, and the turns stay as they were", async () => {
+	const read = (done: (rows: readonly TurnRow[]) => boolean) =>
+		as(owner, async (ctx) => {
+			const graph = await ctx.get(SessionGraph, { session });
+			return [...(await until(graph.turns, done, within("the turns", ctx)))].sort(
+				(a, b) => a.turn.turn - b.turn.turn,
+			);
+		});
+	const [before] = await read((rows) => rows.length === 1);
+	// The restart ends every worker; the next message starts the session's again, with nothing in memory.
+	t = await t.restart(context);
+	await as(owner, async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+		const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+		const feed = await ctx.get(AgentConversation, { session, conversation: main });
+		await withTicks(feed, "send")!.submit(
+			{ parts: ["And sweep the floor."], whenBusy: "steer", requestId: uuidv7() },
+			ctx,
+		);
+	});
+	const rows = await read((found) => found.length === 2 && found.every((each) => each.turn.outcome === "answered"));
+	assert.deepEqual(rows[0], before);
+	assert.equal(rows[1]?.turn.prompt, "And sweep the floor.");
+	assert.equal(rows[1]?.began, before?.began);
+});
+
 it("someone with no role in the session is refused its turns", async () => {
 	await assert.rejects(
 		as(stranger, async (ctx) => {

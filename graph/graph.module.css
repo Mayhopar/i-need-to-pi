@@ -78,10 +78,6 @@
 	cursor: grabbing;
 }
 
-.canvas:focus-visible {
-	box-shadow: inset 0 0 0 2px var(--semantic-color-focus-ring);
-}
-
 .world {
 	position: absolute;
 	inset-block-start: 0;
@@ -163,9 +159,10 @@
 	border-color: var(--graph-waiting);
 }
 
+/* Selected: a second line around the card, in the text's own color. */
 .card[data-graph-selected] {
 	border-color: var(--semantic-color-text-primary);
-	background: var(--semantic-color-background-fill-selected, var(--semantic-color-background-surface));
+	box-shadow: 0 0 0 1px var(--semantic-color-text-primary);
 }
 
 .card[data-graph-kind="more"] {
@@ -177,11 +174,14 @@
 	content: none;
 }
 
-/* Running work: a ring that breathes out of the card. */
-.card[data-graph-status="running"] {
-	animation:
-		graph-in 0.25s ease-out,
-		graph-pulse 1.8s ease-out infinite;
+/* Running work: a ring that breathes out of the card, on its frame, so the card's own lines stay its own. */
+.node[data-graph-status="running"]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--semantic-dimension-radius-medium);
+	pointer-events: none;
+	animation: graph-pulse 1.8s ease-out infinite;
 }
 
 .glyph {
@@ -276,9 +276,22 @@
 	inset-inline: var(--semantic-dimension-space-padding-small);
 }
 
-.bar[data-graph-bar="corner"] {
+/* The legend at the start and the controls at the end; in a narrow view the controls stay below and the legend goes
+ * above them. */
+.bar[data-graph-bar="foot"] {
 	inset-block-end: var(--semantic-dimension-space-padding-small);
-	inset-inline-end: var(--semantic-dimension-space-padding-small);
+	inset-inline: var(--semantic-dimension-space-padding-small);
+	flex-wrap: wrap-reverse;
+	align-items: flex-end;
+	justify-content: space-between;
+}
+
+.corner {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: auto;
 }
 
 .group {
@@ -303,11 +316,9 @@
 }
 
 .legend {
-	position: absolute;
-	z-index: 1;
-	inset-block-end: var(--semantic-dimension-space-padding-small);
-	inset-inline-start: var(--semantic-dimension-space-padding-small);
-	max-inline-size: calc(100% - 20rem);
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 40rem;
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 	background: var(--semantic-color-background-surface);
@@ -404,6 +415,17 @@
 	inset-block: 0;
 	inset-inline-end: 0;
 	inline-size: min(20rem, 90%);
+}
+
+/* In a slim view (a pane beside a chat) they take its foot, so the cards above stay in sight. */
+.details[data-graph-over="foot"] {
+	inset-block: auto 0;
+	inset-inline: 0;
+	inline-size: auto;
+	block-size: auto;
+	max-block-size: 55%;
+	border-inline-start: 0;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
 }
 
 .detailsHead {
@@ -542,7 +564,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.card,
-	.card[data-graph-status="running"],
+	.node[data-graph-status="running"]::after,
 	.edge[data-graph-live] {
 		animation: none;
 	}

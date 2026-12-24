@@ -139,7 +139,7 @@ it("marks a call without a result interrupted once its turn is over", () => {
 	]);
 });
 
-it("names a turn without a prompt, and counts the calls not kept", () => {
+it("names a turn without a prompt, and counts the earlier calls it has no node for", () => {
 	const rows = [
 		row("1", turn(1, { prompt: null })),
 		row("1", turn(2, { prompt: null, from: "reviewer", dropped: 4, steps: [step("a")] })),
@@ -148,7 +148,7 @@ it("names a turn without a prompt, and counts the calls not kept", () => {
 	assert.deepEqual(tree(nodes).slice(1), [
 		"s:a > t:a:1:1 [turn done] Earlier work",
 		"s:a > t:a:1:2 [turn done] Report from reviewer",
-		"t:a:1:2 > t:a:1:2::dropped [more done] 4 earlier calls not kept",
+		"t:a:1:2 > t:a:1:2::dropped [more done] +4 earlier calls",
 		"t:a:1:2 > c:a:1:2:a [tool done] bash",
 	]);
 });
