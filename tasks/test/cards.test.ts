@@ -15,8 +15,11 @@ import {
 	PRIORITIES,
 	PRIORITY_LABELS,
 	SESSION_LABELS,
+	saveChange,
 	sessionName,
 	sessionState,
+	startStep,
+	taskOf,
 } from "../cards.ts";
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
@@ -123,12 +126,18 @@ it("takes Cmd+Enter and Ctrl+Enter as save, and no other key", () => {
 	assert.equal(isSave({ key: "Enter", metaKey: true, ctrlKey: false, isComposing: true }), false);
 });
 
-it("says a task to a new session as its title, then its description", () => {
-	assert.equal(firstMessage({ title: "Fix the rail", description: "" }), "Fix the rail");
-	assert.equal(firstMessage({ title: "Fix the rail", description: "  \n" }), "Fix the rail");
+it("says a task to a new session as its title, then its description, then its id on the board", () => {
 	assert.equal(
-		firstMessage({ title: "Fix the rail", description: "It jumps.\nSee the foot.\n" }),
-		"Fix the rail\n\nIt jumps.\nSee the foot.",
+		firstMessage({ id: "t1", title: "Fix the rail", description: "" }),
+		"Fix the rail\n\n(Task t1 on the Tasks board.)",
+	);
+	assert.equal(
+		firstMessage({ id: "t1", title: "Fix the rail", description: "  \n" }),
+		"Fix the rail\n\n(Task t1 on the Tasks board.)",
+	);
+	assert.equal(
+		firstMessage({ id: "t1", title: "Fix the rail", description: "It jumps.\nSee the foot.\n" }),
+		"Fix the rail\n\nIt jumps.\nSee the foot.\n\n(Task t1 on the Tasks board.)",
 	);
 });
 
@@ -142,16 +151,55 @@ it("reads a session's state from what its row asks and whether it answered", () 
 	assert.equal(sessionState({ attention: "working", summary: null }), "working");
 	assert.equal(sessionState({ attention: "needs-you", summary: { answeredAt: 5 } }), "needs-you");
 	assert.equal(sessionState({ attention: "failed", summary: { answeredAt: 5 } }), "failed");
-	assert.equal(sessionState({ attention: "none", summary: { answeredAt: 5 } }), "done");
+	assert.equal(sessionState({ attention: "none", summary: { answeredAt: 5 } }), "idle");
 	assert.equal(sessionState({ attention: "none", summary: null }), "started");
 	assert.equal(sessionState({ attention: "none", summary: {} }), "started");
 	assert.deepEqual(
-		(["started", "working", "needs-you", "done", "failed"] as const).map((state) => SESSION_LABELS[state]),
-		["Started", "Working", "Needs you", "Done", "Failed"],
+		(["started", "working", "needs-you", "idle", "failed"] as const).map((state) => SESSION_LABELS[state]),
+		["Started", "Working", "Needs you", "Idle", "Failed"],
 	);
 });
 
 it("keeps a card's session through a change", () => {
 	const linked = { ...card("t"), session: "s1" };
 	assert.equal(changed(linked, { column: "done" })?.session, "s1");
+});
+
+it("saves what the form changed since it opened, not what others changed meanwhile", () => {
+	const opened = card("t", { title: "Old", description: "text", priority: "low", column: "backlog" });
+	const draft = {
+		title: opened.title,
+		description: opened.description,
+		priority: opened.priority,
+		column: opened.column,
+	};
+	// Nothing touched: nothing to save, whatever the card is now.
+	assert.deepEqual(saveChange(opened, draft), {});
+	assert.deepEqual(saveChange(opened, { ...draft, title: " New " }), { title: "New" });
+	assert.deepEqual(saveChange(opened, { ...draft, description: "", column: "done" }), {
+		description: "",
+		column: "done",
+	});
+	assert.deepEqual(saveChange(opened, { ...draft, priority: "urgent" }), { priority: "urgent" });
+	assert.equal(saveChange(opened, { ...draft, title: "  " }), null);
+});
+
+it("reads a stored task whatever its column and priority say", () => {
+	const stored = { id: "t", title: "A", description: "", priority: "high", column: "review", createdAt: 3 };
+	assert.deepEqual(taskOf(stored), stored);
+	assert.deepEqual(taskOf({ ...stored, priority: "someday", column: "icebox" }), {
+		...stored,
+		priority: "none",
+		column: "backlog",
+	});
+});
+
+it("decides what Start does by how the task's session stands", () => {
+	assert.equal(startStep({ session: "none", sent: false }), "make");
+	assert.equal(startStep({ session: "removed", sent: true }), "make");
+	assert.equal(startStep({ session: "removed", sent: false }), "make");
+	assert.equal(startStep({ session: "live", sent: false }), "send");
+	assert.equal(startStep({ session: "live", sent: true }), "started");
+	assert.equal(startStep({ session: "archived", sent: true }), "archived");
+	assert.equal(startStep({ session: "archived", sent: false }), "archived");
 });
