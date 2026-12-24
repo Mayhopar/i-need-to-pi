@@ -1,8 +1,8 @@
 {
 	"name": "i-need-to-pi",
 	"private": true,
-	"version": "1.3.0",
-	"description": "A calm, clean look for Pi Roam: colors, frame, icons, plan limits and status.",
+	"version": "1.4.0",
+	"description": "A calm, clean look for Pi Roam, with plan limits, a status line, a task board and an agent graph.",
 	"type": "module",
 	"license": "MIT",
 	"repository": "github:Mayhopar/i-need-to-pi",
@@ -14,7 +14,9 @@
 			"facelift",
 			"framelift",
 			"limits",
-			"status"
+			"status",
+			"tasks",
+			"graph"
 		]
 	},
 	"peerDependencies": {
