@@ -63,7 +63,18 @@ Pure logic (the columns and priorities, checking an input, filtering, grouping b
 
 Only after the first slice is complete and checked, in commits of its own. A card gets "Start session": a new Coding session whose first message is the card's title and description, the card linked to it and moved to In progress; the card then shows the session's state and a press opens it.
 
-To verify against Pi Roam 1.10 before building: making a session from server code (`makeWorkspace` with `SessionWorkspace`, recipes.md "I want to make a session and send it an input"), sending its first input as the person (`SessionControl.send`), and reading a session's state without waking its worker (the session's row facts). If any of the three has no clean way, the slice is left out and the report says what is missing.
+Verified against Pi Roam 1.10 and built, each part the way a built-in plugin does it:
+
+| Part | Pi Roam's API |
+| --- | --- |
+| Making the session | `Board.start({ task })`, for a person only. `makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: person })` (`/v1/server`, `/v1/sessions`), as the onboarding plugin makes its session. It is made in Global. |
+| Its model and folder | Left to the session defaults (`nearestDefaults`, `/v1/server/sessions`); where they name no model, the first one a provider offers (`SessionModels.list`, `/v1/providers`, read as the server), as Coding's start screen picks. With no model at all the start is refused, and nothing is made. |
+| The first message | `SessionControl.send({ text, author: person, requestId })` (`/v1/sessions`) through the server's host, as a widget's send is delivered. The text is the title, a blank line, the description. |
+| The link | A second table, `tasksPlugin.table("sessions", …)`, a row per task that started one; written with the move to In progress in one transaction. The task's stored row is unchanged, so the first slice's data needs no migration. A task starts one session, once. |
+| The state on the card | `useWorkspace(session, ["activity"])` (`/v1/web`): the session's row facts in Pi, followed, kept by the server (`attention`: none, working, needs-you, failed; with none, its summary's `answeredAt` says done or only started). No worker is asked or woken. |
+| Opening it | A link, `useLinks().href({ kind: "workspace", workspace }, { kind: "default" })`: where the session itself opens, which is Coding. |
+
+Left out: starting in a project of the person's choice (it is Global, always), unlinking a card from its session, and a tool for agents to start one.
 
 ## What is left out, and why
 
