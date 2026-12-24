@@ -87,3 +87,17 @@ Left out: starting in a project of the person's choice (it is Global, always), u
 
 - **People who are not owners** don't see the board: a plain remote has no roles, and `admitOwner` is the one admission Pi gives for it. Sharing per person would mean a thing kind with ticks, which is more than one Pi-wide board needs.
 - **The owner's own Pi** is not touched by any check: the plugin is tried on Pi Roam's test server and a headless Chromium (`tasks/test/e2e.test.ts`, `tasks/test/page.test.ts`), which skip where Pi Roam is not installed.
+
+## 0.2.0: from an app to a row under Global
+
+The owner saw the app in Switch app and asked for it "just in the left sidebar under Global". So:
+
+- **No app.** `appView` is gone: no entry in Switch app, no `?app=local.tasks.app`.
+- **A door.** A thing kind, `tasksPlugin.thing("tasks", { state: {}, methods: {}, ticks: { read }, seed: { name: "Tasks", input: {} } })`, served by `thingServer` with nothing in it, and `thingPage` with one view in the main area (`area: "main"`), the board. Pi seeds one at its root, so Coding's rail lists it among Global's things by itself (it is content: a kind with a view of its own), with the kind's icon, and a press opens it in Coding's main area. No rail section of the plugin's own was needed.
+- **Still one board.** The thing holds nothing; `Board` and the store are as they were, and no stored schema or contract changed (the new kind is at version 1; the plugin is 0.2.0).
+- **Move, remove, archive.** A seeded thing is fixed: Pi refuses to remove or move it, and things are not archived. A place can hide it; hiding, or turning the plugin off, removes the row and no task.
+- **A second one.** A seeded kind has no make: New… does not offer it.
+- **Who sees the row.** The kind's one tick has no rung named, which makes it Admin's: an Editor or a guest of Pi gets no row. An Admin of Pi who is no owner, or someone the thing is shared with, gets the row and "Not available" behind it, as the board still admits owners alone.
+- **The phone.** The row is in the rail's drawer (☰); the title bar names the board, so the board draws no title of its own.
+- **The look.** Coding insets a thing's view, so the board has no padding of its own, and a column's least width went from 13rem to 10.5rem so five fit beside the rail at 1280.
+- **Sessions.** A card's session link is a plain link in Coding now (`useLinks().href(target)`), which stays in Coding.

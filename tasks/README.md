@@ -2,7 +2,7 @@
 
 A task board for [Pi Roam](https://github.com/earendil-works/pi): one board for this Pi, with five columns (Backlog, In progress, Blocked, Review, Done), for you and for your agents.
 
-Open it as an app: ⌘K → **Switch app…** → **Tasks**, or the address `/?app=local.tasks.app`. An owner can make it the app Pi starts in (Preferences → This Pi → Start app).
+Open it from the sidebar: **Tasks**, among Global's things. The board opens in the main area, the sidebar still there. The row shows while the sidebar's things switch (the layers button at its foot) shows content or all things.
 
 - **New task** takes a title, a plain-text description, a priority and the column it starts in. Cmd/Ctrl+Enter adds it.
 - **Move** a card by dragging it onto a column, or with the column picker on the card (the way on a phone and with a keyboard).
@@ -19,7 +19,7 @@ Agents get five tools: `local__tasks__tools__list`, `__add`, `__move`, `__update
 
 ## How it works
 
-The tasks are kept in Pi's own store on the server, at most 500 of them. A started session gets the model and the folder of Global's Session defaults; where the defaults name no model, the first one a provider offers, as Pi's own start screen picks. How a session stands is read from Pi's list of sessions, never from the session's agent, so looking at the board starts nothing. Pi's owners see the board; other people of the Pi don't. **Every agent of every session in this Pi can read and change the whole board**, whoever started the session, unless its place switches the tools off: the board is built for a Pi with one owner.
+The tasks are kept in Pi's own store on the server, at most 500 of them. A started session gets the model and the folder of Global's Session defaults; where the defaults name no model, the first one a provider offers, as Pi's own start screen picks. How a session stands is read from Pi's list of sessions, never from the session's agent, so looking at the board starts nothing. The row in the sidebar is a thing Pi makes once, at Global. Nobody can move or delete it, and New… offers no second one. It holds nothing: the tasks are in the store, so hiding the row, or turning the plugin off and on, loses none. Pi's owners see the board; other people of the Pi don't get the row, except an Admin of Pi who is no owner (or someone the row is shared with), who gets the row and "Not available" behind it. **Every agent of every session in this Pi can read and change the whole board**, whoever started the session, unless its place switches the tools off: the board is built for a Pi with one owner.
 
 ## License
 
