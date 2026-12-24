@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.14.0]
+
+- Drag chats, projects and pinned chats in the sidebar into the order you want. Reset order in a row's menu goes back to Pi's.
+- Drag a chat onto a project, or between its chats, to move it there, and past the last chat to take it out.
+
 ## [0.13.2]
 
 - Named Framelift.
