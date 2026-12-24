@@ -87,6 +87,8 @@ export const STEPS_MAX = 40;
 export const TEXT_MAX = 300;
 /** How many characters of a call's one-line summary are kept. */
 export const SUMMARY_MAX = 80;
+/** How many characters of a call's id, a tool's name and a sender's name are kept (own.ts's bounds are above them). */
+const NAME_MAX = 200;
 
 /** `text` trimmed, at most `max` characters, an ellipsis ending a cut one; nothing for nothing. */
 export function clip(text: string, max: number): string | null {
@@ -156,8 +158,9 @@ function foldFact(kept: Kept, fact: Fact): readonly number[] {
 	switch (fact.kind) {
 		case "input": {
 			// A subagent's report goes on in the turn it arrives in: the work it starts belongs to that prompt.
-			if (fact.author === "subagent") turn ??= open(null, fact.name);
-			else turn = open(clip(fact.text, TEXT_MAX), fact.author === "person" ? null : fact.name);
+			const name = fact.name.slice(0, NAME_MAX);
+			if (fact.author === "subagent") turn ??= open(null, name);
+			else turn = open(clip(fact.text, TEXT_MAX), fact.author === "person" ? null : name);
 			turn.outcome = null;
 			break;
 		}
@@ -170,8 +173,8 @@ function foldFact(kept: Kept, fact: Fact): readonly number[] {
 			turn ??= open(null, null);
 			for (const call of fact.calls) {
 				turn.steps.push({
-					id: call.id,
-					tool: call.tool,
+					id: call.id.slice(0, NAME_MAX),
+					tool: call.tool.slice(0, NAME_MAX),
 					summary: summaryOf(call.args),
 					startedAt: fact.at,
 					endedAt: null,
@@ -187,7 +190,7 @@ function foldFact(kept: Kept, fact: Fact): readonly number[] {
 				turn.dropped += over;
 			}
 			turn.reply = clip(fact.text, TEXT_MAX) ?? turn.reply;
-			turn.error = fact.error;
+			turn.error = fact.error === null ? null : clip(fact.error, TEXT_MAX);
 			turn.outcome =
 				fact.calls.length > 0
 					? null
@@ -200,8 +203,9 @@ function foldFact(kept: Kept, fact: Fact): readonly number[] {
 		}
 		case "result": {
 			// Its call is in the newest turn, or in the one before when an input came between the two.
-			const home = kept.turns.findLast((each) => each.steps.some((step) => step.id === fact.call));
-			const step = home?.steps.find((each) => each.id === fact.call);
+			const call = fact.call.slice(0, NAME_MAX);
+			const home = kept.turns.findLast((each) => each.steps.some((step) => step.id === call));
+			const step = home?.steps.find((each) => each.id === call);
 			if (home === undefined || step === undefined) return changed;
 			step.endedAt = fact.at;
 			if (fact.durationMs !== null) step.startedAt = fact.at - fact.durationMs;

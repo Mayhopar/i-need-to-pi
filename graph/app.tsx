@@ -32,7 +32,12 @@ export function GraphAppView({ path, focus }: AppProps) {
 		focus?.kind === "workspace" && path.at(-1)?.kind === SessionWorkspace.name ? focus.workspace : undefined;
 	const beside = narrow ? undefined : shown;
 	const top = path[0]?.workspace;
-	const nodes = useMemo(() => (read.kind === "ready" ? buildGraph(read.value.sessions, SCOPE) : null), [read]);
+	// No session: nothing to draw, and the view says so (a lone "Agents" card would say nothing).
+	const nodes = useMemo(
+		() =>
+			read.kind !== "ready" ? null : read.value.sessions.length === 0 ? [] : buildGraph(read.value.sessions, SCOPE),
+		[read],
+	);
 	const actionsOf = useCallback(
 		(node: GraphNode): readonly NodeAction[] => {
 			if (node.session === null) return [];

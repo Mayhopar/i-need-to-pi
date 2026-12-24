@@ -43,6 +43,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { SessionGraph, type TurnRow } from "../own.ts";
 
+const BUNDLE = process.env.GRAPH_E2E_BUNDLE;
+
 let page: OpenedPage;
 let folder: FolderPath;
 let pi: WorkspaceId;
@@ -74,7 +76,13 @@ const shot = (name: string) => page.browser.screenshot(join(SHOTS, `graph-${name
 before(async () => {
 	folder = ids.folder(await mkdtemp(join(tmpdir(), "graph-page-")));
 	page = await openPage(
-		{ plugins: [TEST_MODEL_PROVIDER, join(import.meta.dirname, "..")], as: machineOwner, viewport: DESKTOP },
+		{
+			// With `GRAPH_E2E_BUNDLE` (the bundle's folder, under a name other than `graph`) the bundle's other plugins
+			// load too: the graph in the bundle's own look.
+			plugins: [TEST_MODEL_PROVIDER, join(import.meta.dirname, ".."), ...(BUNDLE === undefined ? [] : [BUNDLE])],
+			as: machineOwner,
+			viewport: DESKTOP,
+		},
 		context,
 	);
 	await page.server.host.root(async (ctx) => {
@@ -197,6 +205,14 @@ it("the app draws every recent session, its details and the session beside", asy
 	await browser.wait(`document.querySelector('[data-graph-node="s:${notes}"]') === null`);
 	assert.equal(await browser.evaluate(`document.querySelector('[data-graph-node="s:${fix}"]') !== null`), true);
 	await shot("app-active-only");
+	await browser.evaluate(
+		`[...document.querySelectorAll('[data-graph] button')].find((b) => b.textContent === 'Active only').click()`,
+	);
+	// Live: a turn begun while the page shows appears with no reload.
+	await say(notes, "And next week?", (rows) => rows.some((row) => row.turn.prompt === "And next week?"));
+	await browser.wait(
+		`[...document.querySelectorAll('[data-graph-node]')].some((node) => node.getAttribute('aria-label').startsWith('Turn: And next week?'))`,
+	);
 	assert.deepEqual(browser.errors, []);
 });
 
@@ -246,5 +262,11 @@ it("the pane hangs a subagent under the turn that spawned it", async () => {
 	await browser.wait(`document.querySelector('[data-graph-details]') !== null`);
 	assert.match(await browser.text("[data-graph-details]"), /Review the diff of the cart\./);
 	await shot("pane-subagent");
+	// Its details' button, as a double-click: the subagent's own tab.
+	await browser.evaluate(
+		`[...document.querySelectorAll('[data-graph-details] button')].find((b) => b.textContent === 'Open subagent').click()`,
+	);
+	await browser.wait(`location.href.includes('pi.subagents')`);
+	await shot("pane-subagent-opened");
 	assert.deepEqual(browser.errors, []);
 });

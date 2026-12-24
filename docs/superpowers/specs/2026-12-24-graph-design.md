@@ -28,18 +28,23 @@ Agents ─┬─ webshop ───┬─ Fix login ──── "the login butto
   dashed and move; an error has the negative color on its border too. Nothing moves under `prefers-reduced-motion`.
 - Finished turns and subagents start collapsed (a session's newest turn stays open). More than 8 tool calls under one
   parent fold into "+N earlier steps".
-- Click: a details panel (status, how long, started when, input and output as far as kept). Double-click, or the
-  panel's button: the session opens.
+- Click: a details panel (status, how long, started when, input and output as far as kept): beside the canvas, over
+  its end in a narrow view, over its foot in a slim one (a pane). Double-click, or the panel's button: the session
+  opens.
+- The first picture waits until every session's facts are read (2.5 s at most), so it is whole and its one fit frames
+  all of it; the fit follows a resize of the view until the person pans or zooms, and data never moves the view.
 - Toolbar: Active only, Expand, Collapse. Corner: Running N (jumps to running work, again for the next), − % + Fit.
   Keys: `+` `-` `0` `J` `Esc`. Drag or scroll pans; ⌘/ctrl + scroll or a pinch zooms. A legend with the counts.
 
 Two places:
 
 1. **The app "Agent Graph"** in the app switcher: every session touched in the last 12 hours, plus any at work or
-   waiting for the person, at most 20, each with its newest turn. Selecting "Open beside" (or a double-click) puts
-   that session, whole, in a pane to the right of the graph (`SessionFrame`); "Open in Coding" moves there.
+   waiting for the person, at most 20, each with its newest turn (its newest 6 calls, the earlier ones counted on a
+   card "+N earlier calls"). Selecting "Open beside" (or a double-click) puts that session, whole, in a pane to the
+   right of the graph (`SessionFrame`): it is the address's focus within this app, so Back and a reload keep it;
+   "Close chat" goes back to the graph alone, "Open in Coding" moves there. On a phone a session opens in Coding.
 2. **A side pane** in a session's "+" menu in Coding, "Agent Graph": that session alone, its last 8 turns. The session
-   itself is the root (no Agents and Project columns in a narrow pane).
+   itself is the root (no Agents and Project columns in a narrow pane). A double-click on a subagent opens its tab.
 
 ## Goals
 
@@ -85,9 +90,10 @@ session worker (open while the agent works)            server                   
 - `/v1/worker`: `WorkerRuntime`, Durable's `EntryRecord`, `ConversationRecord`; `/v1/worker/harness`: `SessionHarness`
   (`durable.observeCommits`, `durable.commit(tx.scanConversations)`, `durable.conversation(id).entries`),
   `SessionSettings` (main, the subagents, archived).
-- `/v1/web`: `appView`, `useSelection`, `useTargetNames`, `useHeld`, `useLinks`, `useWorkspace`, `plugin` (the side
-  entry's token), icons; `/v1/web/sessions`: `useSessionAgent`; `/v1/web/transcript`: `SessionParts`, `sidePart`;
-  `/v1/web/coding`: `SessionFrame`, `CodingApp`.
+- `/v1/web`: `appView`, `useSelection`, `useTargetNames`, `useHeld`, `useLinks`, `useWorkspace`, `useNarrowViewport`,
+  `plugin` (the side entry's token); `/v1/web/sessions`: `useSessionAgent`; `/v1/web/transcript`: `SessionParts`,
+  `sidePart`, `useOpenConversation`, `WorkingMark`; `/v1/web/coding`: `SessionFrame`; `/v1/coding`: `CodingApp`;
+  `/v1/web/chrome`: `TitleBarTitle`. Elanor: `Button`, `IconButton`.
 
 ### Own names (`local.graph.*`)
 
@@ -114,7 +120,9 @@ the turns that changed.
 
 - Session: needs input when the World's attention says `needs-you`; else its summary's run: busy → running, failed →
   error, stopped → interrupted; idle → done once it answered, idle before.
-- Turn: the newest turn of a conversation takes the conversation's run; older ones are done.
+- Turn: the newest turn of a conversation takes the conversation's run; older ones are done, or as they ended
+  (failed, stopped). A turn stays running while a subagent hanging under it works, also once the main agent rests
+  ("Waiting for 1 subagent").
 - Tool call: with a result, done or error; without one, running while its turn runs, else interrupted.
 - Subagent: its run; idle with no activity yet → queued (it is starting).
 - A conversation at work whose digest has no turn yet (the plugin was installed while it ran) shows a turn "Current
@@ -122,6 +130,18 @@ the turns that changed.
 
 A subagent hangs under the main conversation's shown turn that began last before the subagent did; one older than the
 shown turns shows under the session only while it works.
+
+## Checked
+
+- `node --test graph/test/`: the fold of entries into turns, the nodes built from a session's facts, the layout and
+  the view's arithmetic.
+- `graph/e2e/feed.e2e.ts`, on Pi Roam's own test server (a real server, a real worker process, a scripted model): a
+  worker's turns reach a reader through the server; a worker started anew reads its history back to the same turns;
+  someone with no role in the session is refused.
+- `graph/e2e/page.e2e.ts`, the same server with headless Chromium: the app and the pane drawn from real sessions (a
+  running call, a long turn, a subagent), the details, the session beside, the controls, a turn arriving live, and no
+  error in the page's console. Its screenshots are what the look was judged from, with and without the bundle's other
+  plugins, light and dark.
 
 ## Left out, and why
 

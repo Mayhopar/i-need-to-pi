@@ -6,6 +6,7 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
+	memo,
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
@@ -123,7 +124,7 @@ function Dot({ status }: { readonly status: NodeStatus }) {
 	return <span aria-hidden="true" className={styles.dot} data-graph-status={status} />;
 }
 
-function Card({
+const Card = memo(function Card({
 	item,
 	selected,
 	opens,
@@ -213,9 +214,9 @@ function Card({
 			</div>
 		</div>
 	);
-}
+});
 
-function Edges({ layout }: { readonly layout: Layout }) {
+const Edges = memo(function Edges({ layout }: { readonly layout: Layout }) {
 	return (
 		<svg aria-hidden="true" className={styles.edges} height={layout.height} width={layout.width}>
 			{layout.edges.map((edge) => {
@@ -237,7 +238,7 @@ function Edges({ layout }: { readonly layout: Layout }) {
 			})}
 		</svg>
 	);
-}
+});
 
 function Details({
 	node,
