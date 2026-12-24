@@ -6,6 +6,7 @@ import {
 	changed,
 	cleanTitle,
 	columnsOf,
+	firstMessage,
 	isSave,
 	LABELS,
 	matches,
@@ -13,6 +14,9 @@ import {
 	ordered,
 	PRIORITIES,
 	PRIORITY_LABELS,
+	SESSION_LABELS,
+	sessionName,
+	sessionState,
 } from "../cards.ts";
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
@@ -117,4 +121,37 @@ it("takes Cmd+Enter and Ctrl+Enter as save, and no other key", () => {
 	assert.equal(isSave({ key: "Enter", metaKey: false, ctrlKey: false }), false);
 	assert.equal(isSave({ key: "s", metaKey: true, ctrlKey: false }), false);
 	assert.equal(isSave({ key: "Enter", metaKey: true, ctrlKey: false, isComposing: true }), false);
+});
+
+it("says a task to a new session as its title, then its description", () => {
+	assert.equal(firstMessage({ title: "Fix the rail", description: "" }), "Fix the rail");
+	assert.equal(firstMessage({ title: "Fix the rail", description: "  \n" }), "Fix the rail");
+	assert.equal(
+		firstMessage({ title: "Fix the rail", description: "It jumps.\nSee the foot.\n" }),
+		"Fix the rail\n\nIt jumps.\nSee the foot.",
+	);
+});
+
+it("names the session by the task's title, on one line, within a name's bound", () => {
+	assert.equal(sessionName("Fix the rail"), "Fix the rail");
+	assert.equal(sessionName("Fix\n the   rail"), "Fix the rail");
+	assert.equal(sessionName("x".repeat(500)).length, 200);
+});
+
+it("reads a session's state from what its row asks and whether it answered", () => {
+	assert.equal(sessionState({ attention: "working", summary: null }), "working");
+	assert.equal(sessionState({ attention: "needs-you", summary: { answeredAt: 5 } }), "needs-you");
+	assert.equal(sessionState({ attention: "failed", summary: { answeredAt: 5 } }), "failed");
+	assert.equal(sessionState({ attention: "none", summary: { answeredAt: 5 } }), "done");
+	assert.equal(sessionState({ attention: "none", summary: null }), "started");
+	assert.equal(sessionState({ attention: "none", summary: {} }), "started");
+	assert.deepEqual(
+		(["started", "working", "needs-you", "done", "failed"] as const).map((state) => SESSION_LABELS[state]),
+		["Started", "Working", "Needs you", "Done", "Failed"],
+	);
+});
+
+it("keeps a card's session through a change", () => {
+	const linked = { ...card("t"), session: "s1" };
+	assert.equal(changed(linked, { column: "done" })?.session, "s1");
 });

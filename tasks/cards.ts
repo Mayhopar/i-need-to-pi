@@ -1,6 +1,7 @@
 // The board's rules, with nothing of Pi in them: the five columns and the priorities with their words, what a new
-// card is, what a change leaves of one, the order cards keep, the filter by title, and which key press saves. The
-// server and the page both go by these, and the tests read this file alone.
+// card is, what a change leaves of one, the order cards keep, the filter by title, which key press saves, and for a
+// task that starts a session: the session's name, its first message and how its state reads. The server and the page
+// both go by these, and the tests read this file alone.
 
 /** The columns, in the board's order. */
 export const COLUMNS = ["backlog", "in-progress", "blocked", "review", "done"] as const;
@@ -42,6 +43,8 @@ export type Card = {
 	readonly column: Column;
 	/** When it was made, in milliseconds. */
 	readonly createdAt: number;
+	/** The session it started, once it did. */
+	readonly session?: string | undefined;
 };
 
 /** What a new task may say; all but the title has a default. */
@@ -120,4 +123,42 @@ export function isSave(event: {
 	readonly isComposing?: boolean;
 }): boolean {
 	return event.key === "Enter" && (event.metaKey || event.ctrlKey) && event.isComposing !== true;
+}
+
+/** The longest name Pi gives a session. */
+const NAME_MAX = 200;
+
+/** The name of the session a task starts: its title on one line, cut at a name's bound. */
+export function sessionName(title: string): string {
+	return title.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+}
+
+/** What a task says to the session it starts: its title, then its description where it has one. */
+export function firstMessage(card: Pick<Card, "title" | "description">): string {
+	const description = card.description.trim();
+	return description === "" ? card.title : `${card.title}\n\n${description}`;
+}
+
+/** How a task's session stands, as its card says it. */
+export type SessionState = "started" | "working" | "needs-you" | "done" | "failed";
+
+/** A session's state as people read it. */
+export const SESSION_LABELS: Readonly<Record<SessionState, string>> = {
+	started: "Started",
+	working: "Working",
+	"needs-you": "Needs you",
+	done: "Done",
+	failed: "Failed",
+};
+
+/**
+ * A session's state from its row in Pi: what it asks of its viewers now (`attention`), and, when it asks nothing,
+ * whether it has answered yet (its summary's `answeredAt`): done, or only started.
+ */
+export function sessionState(activity: {
+	readonly attention: "none" | "working" | "needs-you" | "failed";
+	readonly summary: Readonly<Record<string, unknown>> | null;
+}): SessionState {
+	if (activity.attention !== "none") return activity.attention;
+	return typeof activity.summary?.answeredAt === "number" ? "done" : "started";
 }
