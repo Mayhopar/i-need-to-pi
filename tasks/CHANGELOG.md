@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- The board opens beside the chat: the sidebar's Tasks row, pressed while a session shows, opens it in a pane on the right, and it is in that area's "+" menu.
+- The board fits a narrow pane.
+
 ## [0.2.0]
 
 - Tasks is a row under Global in the sidebar and opens beside it; it is no longer an app in Switch app.

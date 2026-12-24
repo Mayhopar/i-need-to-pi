@@ -1,12 +1,16 @@
-// The plugin on the page: the board as the main view of its thing (the row "Tasks" under Global in Coding's rail), and
-// the agent tools' switches in Settings (Agent tools).
+// The plugin on the page: the board as a view of a session's side area (in its "+" menu, and where the rail's Tasks
+// row opens it while a session shows: door.tsx), as the main view of its thing (the same row with no session
+// showing), and the agent tools' switches in Settings (Agent tools).
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CheckRow, TaskAltIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
-import { BoardScreen } from "./board.tsx";
+import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { BoardPane, BoardScreen } from "./board.tsx";
+import { RailDoor } from "./door.tsx";
 import { messages } from "./messages.ts";
 import { TASKS_SWITCHES, TasksKind, TasksToolsKind, TasksView } from "./own.ts";
+import { TasksPane } from "./own.web.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -15,6 +19,15 @@ export default defineFacet((_host, self) => {
 		icon: TaskAltIcon,
 		views: [{ id: TasksView, title: messages.message("view"), area: "main", component: BoardScreen, read: [] }],
 	});
+	self.contribute(SessionParts, [
+		sidePart({
+			token: TasksPane,
+			title: messages.message("app"),
+			icon: TaskAltIcon,
+			component: BoardPane,
+			commands: RailDoor,
+		}),
+	]);
 	switchesPage(self, TasksToolsKind, {
 		makeRow: CheckRow,
 		title: messages.message("app"),

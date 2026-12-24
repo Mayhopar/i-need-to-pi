@@ -299,5 +299,91 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		});
+
+		it("opens beside a session's chat from the rail, and from the area's +", async () => {
+			const { browser } = page;
+			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+			const provider = await testing.testModelProvider(
+				page.server,
+				{ workspace: pi, by: page.as, script: ["Here."] },
+				context,
+			);
+			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
+			const session = await page.server.host.root(async (root) => {
+				const made = await server.makeWorkspace(
+					await root.get(server.Things, {}),
+					sessions.SessionWorkspace,
+					{ workspace: pi, name: "Beside", input: { model }, by: { kind: "person", person: page.as.person } },
+					root,
+				);
+				return made.workspace;
+			}, context);
+			await page.open(`/at/w/${session}?app=pi.coding.app`);
+			const composer = `document.querySelector('[role="textbox"][aria-label="Message"]')`;
+			await browser.wait(`${composer} !== null`);
+			await shot("14-session");
+			if (look.startsWith("phone")) await browser.click("[data-coding-rail-open]");
+			await browser.click(TASKS_ROW);
+			await browser.wait(`document.querySelector('[data-tasks-pane] [data-tasks="ready"]') !== null`);
+
+			// Still that session, its chat where it was, the board in a pane of its area.
+			assert.match(
+				await browser.evaluate<string>("location.pathname"),
+				new RegExp(`${session}/-/~side/local\\.tasks\\.pane$`),
+			);
+			const width = await browser.evaluate<number>(
+				`document.querySelector('[data-tasks-pane]').getBoundingClientRect().width`,
+			);
+			if (!look.startsWith("phone")) {
+				assert.ok(await browser.evaluate(`${composer}.checkVisibility()`), "the chat's composer is still in view");
+				assert.ok(width >= 300 && width <= 640, `a narrow pane (${width}px)`);
+			}
+
+			// The board works at that width: a task added, moved by its picker, filtered.
+			await browser.click("[data-tasks-pane] [data-tasks-new]");
+			await browser.type("[data-tasks-title]", "In a pane");
+			await browser.click("[data-tasks-save]");
+			await browser.wait(`${card("In a pane", "backlog")} !== undefined`);
+			await browser.wait(`document.querySelector('[data-tasks-title]') === null`);
+			await browser.evaluate(`${card("In a pane")}.setAttribute("data-test-pick", "")`);
+			await browser.click("[data-test-pick] [aria-label^='Column of']");
+			await pick("In progress");
+			await browser.wait(`${card("In a pane", "in-progress")} !== undefined`);
+			await browser.type("[data-tasks-pane] [data-tasks-filter]", "nothing like it");
+			await browser.wait(`${card("In a pane")} === undefined`);
+			await browser.click('[data-tasks-pane] [aria-label="Clear the filter"]');
+			await browser.wait(`${card("In a pane")} !== undefined`);
+			await shot("15-beside");
+			assert.ok(
+				await browser.evaluate(
+					`(() => { const pane = document.querySelector('[data-tasks-pane]').getBoundingClientRect(); ` +
+						`const columns = document.querySelector('[data-tasks-pane] [data-tasks-column]').parentElement; ` +
+						`const head = document.querySelector('[data-tasks-pane] [data-tasks-new]').getBoundingClientRect(); ` +
+						`return pane.bottom <= innerHeight + 1 && columns.scrollWidth > columns.clientWidth && head.right <= pane.right && head.left >= pane.left; })()`,
+				),
+				"the pane fits the window, its columns scroll sideways, New task is inside it",
+			);
+
+			// Closed, it is in the area's "+" menu; open, the rail's row shows it again and opens no second one.
+			await browser.click('[aria-label="Close Tasks"]');
+			await browser.wait(`document.querySelector('[data-tasks-pane]') === null`);
+			await browser.click("[data-coding-add]");
+			// The entry's own words, in the desktop's menu or the phone's sheet: the innermost element saying them.
+			const item = `[...document.querySelectorAll('[role="menu"] *, [role="dialog"] *')].filter((e) => e.textContent.trim() === "Tasks").at(-1)`;
+			await browser.wait(`${item} !== undefined`);
+			await shot("16-plus");
+			await browser.evaluate(`${item}.setAttribute("data-test-plus", "")`);
+			await browser.click("[data-test-plus]");
+			await browser.wait(`document.querySelector('[data-tasks-pane] [data-tasks="ready"]') !== null`);
+			if (look.startsWith("phone")) await browser.click("[data-coding-rail-open]");
+			await browser.click(TASKS_ROW);
+			await new Promise((done) => setTimeout(done, 300));
+			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-tasks-pane]').length`), 1);
+			assert.match(await browser.evaluate<string>("location.pathname"), new RegExp(`${session}/-/~side/`));
+
+			assert.deepEqual(await browser.leave(), []);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		});
 	});
 }
