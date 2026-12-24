@@ -2,7 +2,7 @@
 
 [Paradev](https://github.com/paradevai/paradev)'s window look for [Pi Roam](https://github.com/earendil-works/pi): the sidebar and the title bar are one lighter frame, the content is a darker card inside it, and the open tab is a pill. In light the frame is pale, and the card and whatever is open are white with a fine edge.
 
-The sidebar keeps Pi's own layout, with an Archive button on each chat you point at, your name at its foot and its collapse button at the top bar's start. Pi's icons are redrawn as thin outlines, corners share one 4 to 8px scale with smooth curves, links are mauve, and the composer's footer stands level with the sidebar's foot.
+The sidebar keeps Pi's own layout, with an Archive button on each chat you point at, your initial at its foot and its collapse button in the top bar. Pi's icons are redrawn as thin outlines, corners share one 4 to 8px scale with smooth curves, links are mauve, and the composer's footer stands level with the sidebar's foot.
 
 ## Apps beside the chat
 
@@ -14,7 +14,7 @@ The button at the top right of the window opens the right panel of a chat.
 
 On a phone one view shows at a time: the button shows Apps, or the last view, in the chat's place, and the chat again.
 
-Your name is at the bottom left of the sidebar and opens your settings; with the sidebar collapsed it is your initial. On a phone, and on pages without the sidebar (Home, the whole graph), it stays at the top right. The sidebar's collapse button is at the start of the top bar; on a phone Pi's own ☰ opens the sidebar.
+Your account is your initial at the bottom left of the sidebar: it opens your settings, and pointing at it says your name. On a phone, and on pages without the sidebar (Home, the whole graph), your name stays at the top right. The sidebar's collapse button is in the top bar, over the left edge of the content: it moves with that edge as you drag the sidebar wider or narrower, and when the edge would take it under the app's own controls at the top left (a collapsed sidebar in the Mac app) it stops right after them. On a phone Pi's own ☰ opens the sidebar.
 
 ## Drag the sidebar
 

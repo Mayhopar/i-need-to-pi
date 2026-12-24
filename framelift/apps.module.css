@@ -92,23 +92,30 @@
 	color: var(--semantic-color-text-primary);
 }
 
-/* A button of ours in the title bar: quiet, and filled while what it shows is open. */
-.barButton > svg {
-	inline-size: 18px;
-	block-size: 18px;
+/* A button of ours in the title bar: its box is the foot's buttons' own (frame.css, one rule for both); its icon,
+ * drawn by us, takes the size Pi's icons have there. */
+header [data-frame-bar-button] > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
 }
 
-.barButton[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-	color: var(--semantic-color-text-primary);
-}
-
-/* The sidebar toggle's place at the bar's start. Over a row the bar shares with the app only the bar's slots take
- * presses and everything keeps to the row's end: this one takes them too, at the row's start. */
+/* The sidebar toggle's place: from the bar's start to the content area's left edge, the toggle at its end, so the
+ * toggle stands over that edge and travels with it (`--frame-content-start`, bar.tsx). The room before the toggle is
+ * the place's own padding, never less than none: where the edge lies left of the bar's start (a narrow or collapsed
+ * sidebar beside a host's controls, which the bar's start keeps clear of), the toggle stops there, right after them.
+ * Padding, not a margin: the place's box is what a row shared with the app keeps its tabs out of, and it must grow and
+ * shrink for the row to follow. Presses pass through the room; the toggle takes its own. */
 .railPlace {
 	display: flex;
 	flex: none;
 	align-items: center;
+	/* The bar's start: its padding, or a host's controls' room where that is more (the chrome's own rule). */
+	--bar-start: max(var(--bar-padding, 0px), var(--titlebar-area-x, 0px));
+	padding-inline-start: max(0px, var(--frame-content-start, 0px) - var(--bar-start));
+	pointer-events: none;
+}
+
+.railPlace > * {
 	pointer-events: auto;
 }
 
@@ -116,38 +123,40 @@
 	display: none;
 }
 
+/* Over a row the bar shares with the app the bar starts where the host's controls end, with no padding of its own, and
+ * everything keeps to the row's end: the place keeps to its start, a small step in at the least. */
 header[data-top-bar="row"] > .railPlace {
+	--bar-start: var(--titlebar-area-x, 0px);
 	margin-inline-end: auto;
-	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	padding-inline-start: max(
+		var(--semantic-dimension-space-padding-small),
+		var(--frame-content-start, 0px) -
+		var(--bar-start)
+	);
 }
 
-/* The account at the sidebar's foot: first in its row, taking the room the foot's buttons leave, the name giving way. */
+/* The account at the sidebar's foot: the initial's circle alone, in a box of the foot's buttons' size. */
 .account.account {
-	flex: 0 1 auto;
-	gap: var(--semantic-dimension-space-gap-small);
+	flex: none;
+	justify-content: center;
+	inline-size: var(--frame-control);
+	block-size: var(--frame-control);
 	min-inline-size: 0;
-	padding-inline: var(--semantic-dimension-space-padding-xx-small, 2px) var(--semantic-dimension-space-padding-x-small);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	font-weight: 500;
+	padding: 0;
+	border-radius: 50%;
 	text-decoration: none;
-	--person-initial-size: 22px;
+	--person-initial-size: 24px;
+}
+
+/* A circle, where Framelift eases every other corner into its sides. */
+.account.account,
+.account [data-person-initial] {
+	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is newer than the linter's list. */
+	corner-shape: round;
 }
 
 /* The initial's circle, a step off the frame it stands on. */
 .account [data-person-initial] {
 	background: color-mix(in oklab, var(--semantic-color-text-primary) 14%, transparent);
-}
-
-.accountName {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.accountChevron {
-	display: inline-flex;
-	flex: none;
-	color: var(--semantic-color-icon-secondary);
-	font-size: 14px;
+	color: var(--semantic-color-text-primary);
 }

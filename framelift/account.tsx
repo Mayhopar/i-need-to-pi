@@ -1,16 +1,15 @@
-// The account at the sidebar's foot, at its start: the person's initial in a circle, their name and a chevron, a link
-// to their own settings over the page shown (the one the title bar's account is). The foot has no slot, so a section
+// The account at the sidebar's foot, at its start: the person's initial in a circle and nothing else, their name its
+// tooltip and its accessible name; a link to their own settings over the page shown (the one the title bar's account is). The foot has no slot, so a section
 // of the rail puts it there by a portal, as Limits puts its rings; while it is there the title bar draws no account
 // (bar.tsx reads `footAccount`). A desktop's sidebar only: on a phone Pi's own account stays in the bar.
 
-import { ButtonLink } from "@earendil-works/elanor-react";
+import { ButtonLink, Tooltip } from "@earendil-works/elanor-react";
 import { useMe, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute, PersonInitial } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import styles from "./apps.module.css";
-import { ChevronDownIcon } from "./apps-icons.tsx";
 
 let mounted = 0;
 const listeners = new Set<() => void>();
@@ -56,20 +55,27 @@ export function FootAccount() {
 	useEffect(() => (drawn ? mount() : undefined), [drawn]);
 	if (!drawn) return null;
 	return createPortal(
-		<ButtonLink
-			aria-label={`${name}, your settings`}
-			className={styles.account}
-			data-frame-account=""
-			density="compact"
-			hierarchy="tertiary"
-			href={href(MeModalRoute)}
-		>
-			<PersonInitial name={name} size="small" />
-			<span className={styles.accountName}>{name}</span>
-			<span className={styles.accountChevron}>
-				<ChevronDownIcon />
-			</span>
-		</ButtonLink>,
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<ButtonLink
+						aria-label={`${name}, your settings`}
+						className={styles.account}
+						data-frame-account=""
+						density="compact"
+						hierarchy="tertiary"
+						href={href(MeModalRoute)}
+					/>
+				}
+			>
+				<PersonInitial name={name} size="small" />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side="top">
+					<Tooltip.Popup>{name}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>,
 		foot,
 	);
 }

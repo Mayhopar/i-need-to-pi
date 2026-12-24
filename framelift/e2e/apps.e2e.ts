@@ -193,9 +193,26 @@ for (const look of ["desktop", "app", "phone"] as const) {
 		};
 
 		if (look !== "phone") {
-			it("the account is at the sidebar's foot and the sidebar's toggle at the bar's start", async () => {
+			/** The toggle's and the content card's left edges. */
+			const edges = async () => {
+				// What a move changed is laid out and drawn a frame later.
+				await js("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+				return edgesNow();
+			};
+			const edgesNow = async () => ({
+				toggle: (await box(SIDEBAR))!.left,
+				card: (await box("[data-coding-app] > main"))!.left,
+			});
+			/** What draws an icon button's box, as the page computed it. */
+			const drawn = (selector: string) =>
+				js<Record<string, string>>(
+					`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const s = getComputedStyle(e); const b = getComputedStyle(e, '::before'); const i = e.querySelector('svg').getBoundingClientRect(); return { width: s.width, height: s.height, radius: s.borderTopLeftRadius, background: s.backgroundColor, color: s.color, cursor: s.cursor, display: s.display, justify: s.justifyContent, hit: b.width + ' ' + b.height, icon: i.width + ' ' + i.height, centred: String(Math.abs(i.left + i.width / 2 - (e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2)) < 0.6), density: e.dataset.density, hierarchy: e.dataset.hierarchy, semantic: e.dataset.semantic, button: String(e.hasAttribute('data-icon-button')) }; })()`,
+				);
+
+			it("the account is an initial at the sidebar's foot, and the sidebar's toggle travels with the content's edge", async () => {
 				await openSession();
-				// The account: at the foot's start, a round initial, the name and a chevron; none in the title bar.
+				// The account: at the foot's start, the round initial alone, in a box of the foot's buttons' size; its name
+				// is its accessible name and its tooltip. None in the title bar.
 				const account = (await box("[data-frame-account]"))!;
 				const foot = (await box("[data-coding-rail-foot]"))!;
 				const gear = (await box("[data-coding-pi-settings]"))!;
@@ -203,41 +220,90 @@ for (const look of ["desktop", "app", "phone"] as const) {
 					account.left - foot.left < 24 && account.right <= gear.left,
 					JSON.stringify({ account, foot, gear }),
 				);
+				assert.deepEqual([account.width, account.bottom - account.top], [gear.width, gear.bottom - gear.top]);
 				assert.equal(await exists("header[data-title-bar] [data-account]"), false);
-				assert.match(await page.browser.text("[data-frame-account]"), /^O\s*Olegmayhopar$/);
+				assert.equal(await page.browser.text("[data-frame-account]"), "O");
+				assert.equal(await attr("[data-frame-account]", "aria-label"), "Olegmayhopar, your settings");
 				assert.equal(await box("[data-coding-rail-collapse]"), null);
-				// The toggle: the first control of the title bar, in the window's top row.
+				const at = (await box("[data-frame-account]"))!;
+				await page.browser.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					x: (at.left + at.right) / 2,
+					y: (at.top + at.bottom) / 2,
+				});
+				await page.browser.wait(
+					`[...document.querySelectorAll('[role="tooltip"], [data-side]')].some((tip) => tip.textContent === 'Olegmayhopar')`,
+				);
+				await shot("account-tip");
+				await page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 450 });
+				// The toggle: in the window's top row, over the content card's left edge.
 				const toggle = (await box(SIDEBAR))!;
 				const bar = (await box("header[data-title-bar]"))!;
-				assert.ok(
-					toggle.left < 80 && toggle.top >= bar.top && toggle.bottom <= bar.bottom + 1,
-					JSON.stringify({ toggle, bar }),
-				);
+				assert.ok(toggle.top >= bar.top && toggle.bottom <= bar.bottom + 1, JSON.stringify({ toggle, bar }));
+				const expanded = await edges();
+				assert.ok(Math.abs(expanded.toggle - expanded.card) <= 1 && expanded.card > 200, JSON.stringify(expanded));
 				assert.equal(await attr(SIDEBAR, "aria-expanded"), "true");
 				await shot("frame");
 				await dark("frame");
+				// It travels with that edge while the splitter is dragged: looked at with the button still held.
+				let held: Awaited<ReturnType<typeof edges>> | undefined;
+				const splitter = (await box("[data-coding-splitter]"))!;
+				await page.browser.drag("[data-coding-splitter]", splitter.left + 90, 400, async () => {
+					held = await edges();
+					await shot("dragging");
+				});
+				assert.ok(held !== undefined && Math.abs(held.toggle - held.card) <= 1, JSON.stringify(held));
+				assert.ok(Math.abs(held.card - expanded.card - 90) <= 3, JSON.stringify({ held, expanded }));
+				const wide = await edges();
+				assert.ok(Math.abs(wide.toggle - wide.card) <= 1, JSON.stringify(wide));
 				if (look === "app") {
-					// The Mac app draws its own buttons at the bar's start and tells the page their room
-					// (`--titlebar-area-x`, set by its bridge): the bar keeps its items, the toggle among them, clear of it.
-					// Only the bar's own rule is checked, with the variables set by hand; the Mac app itself is not run.
+					// The Mac app draws its own controls at the bar's start and tells the page their room
+					// (`--titlebar-area-x`, set by its bridge). Only the bar's own rule is checked, with the variables set by
+					// hand; the Mac app itself is not run. With the edge right of that room, the toggle is at the edge.
 					await js(
-						`document.documentElement.style.setProperty('--titlebar-area-x', '240px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 240px)')`,
+						`document.documentElement.style.setProperty('--titlebar-area-x', '300px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 300px)')`,
 					);
-					const beside = (await box(SIDEBAR))!;
-					assert.ok(beside.left >= 240 && beside.left < 280, JSON.stringify(beside));
-					await shot("frame-host-buttons");
+					const beside = await edges();
+					assert.ok(Math.abs(beside.toggle - beside.card) <= 1 && beside.card > 300, JSON.stringify(beside));
+					await shot("host-controls-expanded");
+					// The edge dragged left of that room: the toggle stops right after the controls, and no further.
+					let stopped: Awaited<ReturnType<typeof edges>> | undefined;
+					const now = (await box("[data-coding-splitter]"))!;
+					await page.browser.drag("[data-coding-splitter]", now.left - 220, 400, async () => {
+						stopped = await edges();
+						await shot("host-controls-dragging");
+					});
+					assert.ok(
+						stopped !== undefined && stopped.card < 300 && stopped.toggle === 300,
+						JSON.stringify(stopped),
+					);
+					// Collapsed, the edge is far left of it: the toggle stays right after the controls.
+					await page.browser.click(SIDEBAR);
+					await waitFor("[data-coding-sidebar][data-collapsed]");
+					await page.browser.wait(
+						`document.querySelector(${JSON.stringify(SIDEBAR)}).getBoundingClientRect().left === 300`,
+					);
+					assert.ok((await edges()).card < 100);
+					await shot("host-controls-collapsed");
+					await page.browser.click(SIDEBAR);
+					await waitGone("[data-coding-sidebar][data-collapsed]");
 					await js(
 						`document.documentElement.style.removeProperty('--titlebar-area-x'), document.documentElement.style.removeProperty('--titlebar-area-width')`,
 					);
 				}
-				// Collapsed: the sidebar is its icons, the account its initial, the toggle where it was.
+				// Collapsed: the sidebar is its icons, the account the same initial, the toggle at the card's edge again,
+				// or at the bar's start where that is further right.
 				await page.browser.click(SIDEBAR);
 				await waitFor("[data-coding-sidebar][data-collapsed]");
 				await waitAttr(SIDEBAR, "aria-expanded", "false");
 				assert.equal(await attr(SIDEBAR, "aria-label"), "Expand sidebar");
 				const small = (await box("[data-frame-account]"))!;
-				assert.ok(small.width <= 40, JSON.stringify(small));
-				assert.deepEqual(await box(SIDEBAR), toggle);
+				assert.deepEqual([small.width, small.bottom - small.top], [account.width, account.bottom - account.top]);
+				const collapsed = await edges();
+				console.log(
+					`${look}: collapsed, the card starts at ${collapsed.card} and the toggle at ${collapsed.toggle}`,
+				);
+				assert.ok(collapsed.toggle >= collapsed.card - 1 && collapsed.toggle < 100, JSON.stringify(collapsed));
 				await shot("sidebar-collapsed");
 				// The account opens the person's own settings, as the bar's did.
 				await page.browser.click("[data-frame-account]");
@@ -248,6 +314,38 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await page.browser.click(SIDEBAR);
 				await waitGone("[data-coding-sidebar][data-collapsed]");
 				await waitAttr(SIDEBAR, "aria-expanded", "true");
+				const back = await edges();
+				assert.ok(Math.abs(back.toggle - back.card) <= 1, JSON.stringify(back));
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("the bar's icon buttons have the box of the buttons at the sidebar's foot", async () => {
+				await openSession();
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				await page.browser.click(`[data-frame-pin="${GRAPH}"]`);
+				await waitFor(`[data-frame-pinned="${GRAPH}"]`);
+				// The pointer away from every button: none is hovered.
+				await page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 450 });
+				const foot = await drawn("[data-coding-things-switch]");
+				console.log(`${look}: a foot button is ${JSON.stringify(foot)}`);
+				assert.deepEqual(await drawn(SIDEBAR), foot);
+				assert.deepEqual(await drawn(`[data-frame-pinned="${GRAPH}"]`), foot);
+				// Pressed, as the foot's pressed button (Settings, while Pi's settings show) is.
+				const panel = await drawn(PANEL);
+				assert.equal(await attr(PANEL, "aria-pressed"), "true");
+				await shot("boxes");
+				await dark("boxes");
+				await page.browser.click(`[data-frame-pin="${GRAPH}"]`);
+				await page.browser.click(PANEL);
+				await waitGone(APPS);
+				assert.deepEqual(await drawn(PANEL), foot);
+				await page.browser.click("[data-coding-pi-settings]");
+				await waitAttr("[data-coding-pi-settings]", "data-coding-pi-settings", "on");
+				await page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 450 });
+				assert.deepEqual(panel, await drawn("[data-coding-pi-settings]"));
+				await shot("foot-pressed");
+				await page.browser.click("[data-coding-pi-settings]");
 				assert.deepEqual(page.browser.errors, []);
 			});
 

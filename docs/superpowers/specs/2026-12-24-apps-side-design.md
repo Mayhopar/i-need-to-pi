@@ -31,7 +31,7 @@ Tasks say they are apps.
 3. **Pins.** Each launcher row has a pin. A pinned app is an icon button just before the toggle: a press opens it
    beside the chat, or closes it while it is the pane shown. On a page with no session, a pinned app with a
    full-screen form opens that (Agent Graph); one with none is not drawn. Nothing is pinned at first.
-4. **The account** leaves the title bar's end for the sidebar's foot, at its start: round initial, name, chevron,
+4. **The account** leaves the title bar's end for the sidebar's foot, at its start: the round initial alone (0.15.1; at first with the name and a chevron),
    the same link (the person's own settings).
 5. **The sidebar's collapse** leaves the foot for the title bar's start.
 
@@ -56,3 +56,9 @@ Tasks say they are apps.
 - The session's things not open (the "+" menu's second group) and New… are not in the launcher.
 - Tasks has no full-screen form as an app, so its pin shows only where a session does.
 - No keys for the toggle; Pi's "Show sidebar", "Hide sidebar" and "Close side panel" commands stay as they are.
+
+## After the owner's first look (Framelift 0.15.1)
+
+- **Boxes.** The bar's three kinds of buttons are Elanor icon buttons marked `data-frame-bar-button`, and the stylesheet's one rule for the foot's buttons names them too (size, radius, the square behind a pointed-at icon). So that the sidebar's toggle is such a button and not Elanor's sidebar trigger, which has a look of its own, it runs Coding's own "Show sidebar" or "Hide sidebar" command (`commandsAt`, `runCommand`), as the right panel's toggle runs Pi's zoom. A pressed button looks as the foot's pressed one does (Settings while Pi's settings show): Elanor's own fill, no rule of ours.
+- **Account.** The initial alone, in a box of that size; the name is the link's accessible name and its tooltip.
+- **The toggle travels.** Its place in the bar is a box from the bar's start to the content area's left edge, the toggle at its end: `padding-inline-start: max(0px, var(--frame-content-start) - <the bar's start>)`. The bar's start is the chrome's own (`max(--bar-padding, --titlebar-area-x)`: a host's controls' room), so the clamp is the stylesheet's and the toggle stops right after those controls. `--frame-content-start` is the one thing measured: the content area's left edge, by a `ResizeObserver` on the sidebar and the content area, set on the page's root. Padding and not a margin, because a row the bar shares with the app (a browser tab) keeps its tabs out of the place's box and follows it only as it resizes.

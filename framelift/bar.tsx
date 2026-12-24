@@ -3,11 +3,13 @@
 //
 // `Bar` replaces Pi's `TitleBarView` over the built-in one: it takes our two items out of the bar's row and draws
 // them in the places Pi's model has at the bar's two ends (`home`, `account`), so they keep their place and never fold
-// into ⋯. `RailToggle` is declared by a section of the rail, inside Elanor's sidebar, whose trigger it is: the item's
-// portal keeps that context. `AppsBar` is mounted for the page's life (`pageHold`) and reaches the session's area
+// into ⋯. `RailToggle` is declared by a section of the rail, so it is there exactly while a desktop's sidebar is, and
+// runs Coding's own sidebar command. It stands over the content area's left edge and travels with it: the toggle tells the
+// stylesheet where that edge is (`--frame-content-start`, measured when the sidebar's size changes), and the
+// stylesheet keeps it from going left of the bar's own start, where a host draws its controls (apps.module.css). `AppsBar` is mounted for the page's life (`pageHold`) and reaches the session's area
 // through the page's store (area.tsx).
 
-import { IconButton, Sidebar, Tooltip } from "@earendil-works/elanor-react";
+import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import {
 	TitleBarItem,
@@ -16,11 +18,11 @@ import {
 	useTitleRowRegion,
 } from "@earendil-works/pi-roam/v1/web/chrome";
 import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
-import { useDrawingApp } from "@earendil-works/pi-roam/v1/web/kit";
+import { commandsAt, runCommand, useDrawingApp } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ReactNode, useEffect, useState } from "react";
 import { useFootAccount } from "./account.tsx";
 import styles from "./apps.module.css";
-import { type Area, type PinAt, panelDoes, panelPressed, partOfPane, pinDoes, pinPressed } from "./apps.ts";
+import { type Area, edgeOf, type PinAt, panelDoes, panelPressed, partOfPane, pinDoes, pinPressed } from "./apps.ts";
 import { PanelLeftIcon, PanelRightIcon } from "./apps-icons.tsx";
 import { type AppRow, AppsPane, areas, chatOf, openApp, useAreas, usePins, useRows, zoom } from "./area.tsx";
 import type { AreasNow } from "./areas.ts";
@@ -85,13 +87,54 @@ function useCollapsed(): boolean {
 	return collapsed;
 }
 
+/** Coding's own "Show sidebar" and "Hide sidebar": on a desktop, whichever applies is handled by its frame. */
+const SIDEBAR_COMMANDS = ["pi.coding.show-sidebar", "pi.coding.hide-sidebar"];
+
 /**
- * The sidebar's expand and collapse control, in the title bar. Drawn from inside the desktop's sidebar; on a phone the
+ * Expands or collapses Coding's sidebar: its own command, run as a key or the command menu runs it, so the bar's
+ * button is an icon button like any other and not Elanor's sidebar trigger, which has a look of its own.
+ */
+function toggleSidebar(): void {
+	const handled = commandsAt(document.querySelector("[data-coding-app]")).find((each) =>
+		SIDEBAR_COMMANDS.includes(each.command),
+	);
+	if (handled !== undefined) runCommand(handled.command, () => handled.handler.run(undefined), undefined);
+}
+
+/** The property on the page's root that says where the content area starts (px from the window's left). */
+const CONTENT_START = "--frame-content-start";
+
+/**
+ * While `on`, keeps `--frame-content-start` at the content area's left edge: measured when the sidebar's size changes
+ * (each move of its splitter, a collapse, an expand), never on a timer. Taken back when it goes.
+ */
+function useContentStart(on: boolean): void {
+	useEffect(() => {
+		const sidebar = document.querySelector("[data-coding-sidebar]");
+		const main = document.querySelector("[data-coding-app] > main");
+		if (!on || sidebar === null || main === null) return;
+		const { style } = document.documentElement;
+		const measure = () => style.setProperty(CONTENT_START, edgeOf(main.getBoundingClientRect().left));
+		measure();
+		// The content area's right edge stays put, so its own size changes whenever its left edge moves.
+		const observer = new ResizeObserver(measure);
+		observer.observe(sidebar);
+		observer.observe(main);
+		return () => {
+			observer.disconnect();
+			style.removeProperty(CONTENT_START);
+		};
+	}, [on]);
+}
+
+/**
+ * The sidebar's expand and collapse control, in the title bar. Declared from inside the desktop's sidebar; on a phone the
  * sidebar is a drawer, which Pi's own ☰ opens, so nothing.
  */
 export function RailToggle() {
 	const narrow = useNarrowViewport();
 	const collapsed = useCollapsed();
+	useContentStart(!narrow);
 	if (narrow) return null;
 	const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
 	return (
@@ -99,13 +142,13 @@ export function RailToggle() {
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					render={
-						<Sidebar.Trigger
+						<IconButton
 							aria-expanded={!collapsed}
 							aria-label={label}
-							// biome-ignore lint/a11y/useValidAriaValues: a disclosure says aria-expanded, not Elanor's default toggle state (as Pi's own).
-							aria-pressed={undefined}
-							className={styles.barButton}
+							data-frame-bar-button=""
 							data-frame-sidebar-toggle=""
+							density="compact"
+							onClick={toggleSidebar}
 						/>
 					}
 				>
@@ -282,9 +325,8 @@ function BarButton({
 					<IconButton
 						aria-label={label}
 						aria-pressed={pressed}
-						className={styles.barButton}
+						data-frame-bar-button=""
 						density="compact"
-						hierarchy="tertiary"
 						onClick={onClick}
 						{...data}
 					/>

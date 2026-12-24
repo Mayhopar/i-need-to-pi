@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.1]
+
+- The top bar's buttons have the same box as the buttons at the sidebar's foot.
+- The account at the sidebar's foot is your initial alone; point at it for your name.
+- The sidebar's collapse button stands over the content's left edge and moves with it as you drag the sidebar wider or narrower. It never goes under the app's own controls at the top left.
+
 ## [0.15.0]
 
 - Apps beside the chat: a button at the top right opens the right panel, with a list of what can open there. With views open it hides them and shows them again as they were.
