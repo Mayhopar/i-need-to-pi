@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- Agent Graph is an app of the right panel: open it from the Apps list beside a chat, and pin it there to get its top-bar button back. The fixed button is gone.
+
 ## [0.3.0]
 
 - On a session, the top bar's button opens the graph on the right of the chat instead of leaving it; press again to close.

@@ -528,12 +528,6 @@
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 }
 
-/* The title bar's button (bar.tsx): pressed while the graph shows, on the square its hover fills. */
-.door[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-	color: var(--semantic-color-text-primary);
-}
-
 /* The app: the graph, and the session opened beside it. */
 .split {
 	display: flex;

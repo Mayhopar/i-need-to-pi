@@ -28,7 +28,7 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 Six plugins, each with its own switch:
 
 - **[Facelift](facelift/README.md)**: the colors, light and dark
-- **[Framelift](framelift/README.md)**: the sidebar, tabs and icons
+- **[Framelift](framelift/README.md)**: the sidebar, tabs and icons, and the apps beside a chat
 - **[Limits](limits/README.md)**: the Claude and Codex rings
 - **[Status](status/README.md)**: what's going on, above the chat input
 - **[Tasks](tasks/README.md)**: a five-column board for you and your agents

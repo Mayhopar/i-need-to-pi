@@ -2,7 +2,19 @@
 
 [Paradev](https://github.com/paradevai/paradev)'s window look for [Pi Roam](https://github.com/earendil-works/pi): the sidebar and the title bar are one lighter frame, the content is a darker card inside it, and the open tab is a pill. In light the frame is pale, and the card and whatever is open are white with a fine edge.
 
-The sidebar keeps Pi's own layout, with an Archive button on each chat you point at. Pi's icons are redrawn as thin outlines, corners share one 4 to 8px scale with smooth curves, links are mauve, and the composer's footer stands level with the sidebar's foot.
+The sidebar keeps Pi's own layout, with an Archive button on each chat you point at, your name at its foot and its collapse button at the top bar's start. Pi's icons are redrawn as thin outlines, corners share one 4 to 8px scale with smooth curves, links are mauve, and the composer's footer stands level with the sidebar's foot.
+
+## Apps beside the chat
+
+The button at the top right of the window opens the right panel of a chat.
+
+- **Nothing open there:** it shows **Apps**, a list of what can open beside the chat: the bundle's apps first (Tasks, Agent Graph), then every other view Pi offers under **+** (Files, Terminals, Changes and so on). Press one and it opens where the list was.
+- **Views open:** it hides them, and the chat takes the room. Press again and they are back as they were, also after a reload. Opening a view while they are hidden shows them all again.
+- **Pin an app** with the pin on its row. A pinned app is a button in the top bar, just before the panel button: press it to open the app beside the chat, again to close it. On a page with no chat, a pinned Agent Graph opens the whole graph, and a press goes back; apps with nothing to show there are not drawn. Nothing is pinned at first. Pins are kept in this browser or app.
+
+On a phone one view shows at a time: the button shows Apps, or the last view, in the chat's place, and the chat again.
+
+Your name is at the bottom left of the sidebar and opens your settings; with the sidebar collapsed it is your initial. On a phone, and on pages without the sidebar (Home, the whole graph), it stays at the top right. The sidebar's collapse button is at the start of the top bar; on a phone Pi's own ☰ opens the sidebar.
 
 ## Drag the sidebar
 
@@ -15,7 +27,11 @@ The desktop app draws its own back, forward, Pi and server buttons at the top of
 
 ## How it works
 
-One stylesheet, `frame.css`, the Archive button, dragging, and the icons, which are swapped by the shape Pi draws. Your order is only `order` in CSS: Pi's list underneath stays its own. The stylesheet finds Pi's parts by their data attributes. If an update renames one, that part goes back to its usual look. Phones keep Pi's layout.
+One stylesheet, `frame.css`, the Archive button, dragging, the apps' parts, and the icons, which are swapped by the shape Pi draws. Your order is only `order` in CSS: Pi's list underneath stays its own. The stylesheet finds Pi's parts by their data attributes. If an update renames one, that part goes back to its usual look. Phones keep Pi's layout.
+
+Hiding the views is Pi's own "Zoom pane" on the chat (Cmd+; then Z does the same), run for you; Pi keeps it with the rest of a chat's arrangement.
+
+**For a plugin's view to be listed as an app**, add a field to the side entry it gives Pi: `{ ...sidePart({ … }), bundleApp: { order: 20 } }`. Lower `order` comes first. An app with a full-screen form adds `whole: { app, open, leave }` (the app's id, and two functions: go there, come back); its pin then also shows on pages with no chat. Pi ignores the field, and the plugin loads the same without Framelift.
 
 ## License
 

@@ -295,30 +295,41 @@ it("the pane hangs a subagent under the turn that spawned it", async () => {
 	assert.deepEqual(browser.errors, []);
 });
 
-/** The door's state, and whether it lies inside the viewport, unhidden. */
+/**
+ * The graph pinned to the title bar, as a person pins it in the launcher beside a chat (Framelift keeps the pins in
+ * this browser): the cases below press that button.
+ */
+const pin = () => page.browser.evaluate(`localStorage.setItem('local.frame.pins', '["local.graph.pane"]')`);
+
+/** The pinned graph's button: its state, and whether it lies inside the viewport, unhidden. */
 const door = () =>
 	page.browser.evaluate<{ pressed: string | null; seen: boolean } | null>(
-		`(() => { const b = document.querySelector('[data-graph-door]'); if (!b) return null; const r = b.getBoundingClientRect(); return { pressed: b.getAttribute('aria-pressed'), seen: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; })()`,
+		`(() => { const b = document.querySelector('[data-frame-pinned*=graph]'); if (!b) return null; const r = b.getBoundingClientRect(); return { pressed: b.getAttribute('aria-pressed'), seen: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; })()`,
 	);
 
-it("on a session the title bar's button opens the graph beside the chat, and closes it", async () => {
+it("on a session the pinned graph's button opens the graph beside the chat, and closes it", async () => {
 	const { browser } = page;
 	const session = `/w/${pi}/${home}/${fix}`;
 	const pane = `document.querySelector('[data-coding-session] [data-graph]')`;
+	// Nothing is pinned at first: no button of the graph's in the bar.
 	await page.open(`${session}?app=pi.coding.app`);
-	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	await browser.wait(`document.querySelector('[data-frame-panel-toggle]') !== null`);
+	assert.equal(await door(), null);
+	await pin();
+	await page.open(`${session}?app=pi.coding.app`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]') !== null`);
 	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
 	// Coding keeps a session's open views: a pane left open by an earlier case is closed first, by the button.
 	if ((await door())?.pressed === "true") {
-		await browser.click("[data-graph-door]");
+		await browser.click("[data-frame-pinned*=graph]");
 		await browser.wait(`${pane} === null`);
 	}
-	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'false'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]').getAttribute('aria-pressed') === 'false'`);
 	assert.deepEqual(await door(), { pressed: "false", seen: true });
 	// A press: the pane on the right, the chat still there on the left, the same session, the button pressed.
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(`${pane} !== null && document.querySelectorAll('[data-graph-kind="turn"]').length === 2`);
-	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]').getAttribute('aria-pressed') === 'true'`);
 	assert.equal(await browser.evaluate<string>("location.pathname.split('/-/')[0]"), session);
 	const sides = await browser.evaluate<{ chat: number; graph: number; composer: boolean }>(
 		`(() => { const chat = [...document.querySelectorAll('[data-coding-session] *')].find((e) => e.childElementCount === 0 && e.textContent === 'Now wait for the deploy').getBoundingClientRect(); return { chat: chat.right, graph: ${pane}.getBoundingClientRect().left, composer: document.querySelector('[data-coding-session] [contenteditable], [data-coding-session] textarea') !== null }; })()`,
@@ -346,7 +357,7 @@ it("on a session the title bar's button opens the graph beside the chat, and clo
 	await browser.wait(
 		`document.querySelector('[data-coding-session]')?.innerText.includes('Summarize my week') && ${pane} !== null`,
 	);
-	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]').getAttribute('aria-pressed') === 'true'`);
 	await shot("side-all-other-session");
 	// Back to this session alone, for whoever opens a pane next.
 	await browser.evaluate(
@@ -354,9 +365,9 @@ it("on a session the title bar's button opens the graph beside the chat, and clo
 	);
 	await browser.wait(`document.querySelector('[data-graph-node="s:${fix}"]') === null`);
 	// A press again: the pane closes, the session stays.
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(`${pane} === null`);
-	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'false'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]').getAttribute('aria-pressed') === 'false'`);
 	assert.equal(
 		await browser.evaluate<boolean>(`location.pathname.startsWith(${JSON.stringify(`/w/${pi}/${notes}`)})`),
 		true,
@@ -388,11 +399,11 @@ it("with no session on the page the button opens the whole graph and goes back",
 	const { browser } = page;
 	const settings = `/w/${pi}/settings`;
 	await page.open(settings);
-	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]') !== null`);
 	assert.deepEqual(await door(), { pressed: "false", seen: true });
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(`document.querySelector('[data-graph-app]') !== null`);
-	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'true'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]')?.getAttribute('aria-pressed') === 'true'`);
 	assert.match(await browser.evaluate<string>("location.search"), /app=local\.graph\.app/);
 	await browser.wait(`document.querySelectorAll('[data-graph-kind="tool"]').length > 0`);
 	await shot("bar-graph");
@@ -402,7 +413,7 @@ it("with no session on the page the button opens the whole graph and goes back",
 	await browser.evaluate(
 		`document.documentElement.style.setProperty('--titlebar-area-x', '90px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 90px)')`,
 	);
-	assert.ok((await browser.box("[data-graph-door]")).x >= 90);
+	assert.ok((await browser.box("[data-frame-pinned*=graph]")).x >= 90);
 	await browser.evaluate(
 		`document.documentElement.style.removeProperty('--titlebar-area-x'), document.documentElement.style.removeProperty('--titlebar-area-width')`,
 	);
@@ -413,11 +424,11 @@ it("with no session on the page the button opens the whole graph and goes back",
 	await browser.wait(`document.querySelector('[data-graph-side] [data-coding-session]') !== null`);
 	assert.equal((await door())?.pressed, "true");
 	const before = (await browser.history()).urls.length;
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(
 		`location.pathname === ${JSON.stringify(settings)} && document.querySelector('[data-graph-app]') === null`,
 	);
-	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'false'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]')?.getAttribute('aria-pressed') === 'false'`);
 	assert.equal((await browser.history()).urls.length, before);
 	assert.deepEqual(browser.errors, []);
 });
@@ -426,8 +437,8 @@ it("the button opened at the graph's own address goes home", async () => {
 	const { browser } = page;
 	await page.open("/?app=local.graph.app");
 	await browser.evaluate("sessionStorage.clear()");
-	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'true'`);
-	await browser.click("[data-graph-door]");
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]')?.getAttribute('aria-pressed') === 'true'`);
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(
 		`document.querySelector('[data-graph-app]') === null && !location.search.includes('local.graph.app')`,
 	);
@@ -442,14 +453,14 @@ it("on a phone the button shows the graph in the chat's place, and a press bring
 	const { browser } = page;
 	await browser.size(PHONE);
 	await page.open(`/w/${pi}/${home}/${fix}?app=pi.coding.app`);
-	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]') !== null`);
 	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
 	console.log(`phone: the button ${(await door())?.seen ? "shows in the bar" : "is folded away"}`);
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(`document.querySelector('[data-coding-session] [data-graph]') !== null`);
-	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	await browser.wait(`document.querySelector('[data-frame-pinned*=graph]').getAttribute('aria-pressed') === 'true'`);
 	await shot("side-phone");
-	await browser.click("[data-graph-door]");
+	await browser.click("[data-frame-pinned*=graph]");
 	await browser.wait(`document.querySelector('[data-coding-session] [data-graph]') === null`);
 	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
 	await browser.size(DESKTOP);

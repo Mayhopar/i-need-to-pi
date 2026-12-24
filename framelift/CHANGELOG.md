@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0]
+
+- Apps beside the chat: a button at the top right opens the right panel, with a list of what can open there. With views open it hides them and shows them again as they were.
+- Pin an app in that list to keep its button in the top bar.
+- Your name moved from the top right to the bottom left of the sidebar.
+- The sidebar's collapse button moved from its foot to the top bar's start.
+
 ## [0.14.0]
 
 - Drag chats, projects and pinned chats in the sidebar into the order you want. Reset order in a row's menu goes back to Pi's.

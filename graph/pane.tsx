@@ -2,7 +2,7 @@
 // says what it draws: this session alone (its last turns with their tool calls and its subagents), or every recent
 // session as the full-screen graph shows them; the choice is kept in the browser. A double-click on a subagent, or on
 // a call of its, opens that subagent's tab; on another session's card, that session, with this pane beside it.
-// While it shows it tells the title bar's button how to close it (door.ts).
+// While it shows it tells the plugin's command how to close it (door.ts).
 
 import { SegmentedControl } from "@earendil-works/elanor-react";
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";

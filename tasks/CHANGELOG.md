@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Tasks is first in the Apps list beside a chat, and can be pinned to the top bar there.
+
 ## [0.3.0]
 
 - The board opens beside the chat: the sidebar's Tasks row, pressed while a session shows, opens it in a pane on the right, and it is in that area's "+" menu.
