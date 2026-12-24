@@ -101,3 +101,14 @@ The owner saw the app in Switch app and asked for it "just in the left sidebar u
 - **The phone.** The row is in the rail's drawer (☰); the title bar names the board, so the board draws no title of its own.
 - **The look.** Coding insets a thing's view, so the board has no padding of its own, and a column's least width went from 13rem to 10.5rem so five fit beside the rail at 1280.
 - **Sessions.** A card's session link is a plain link in Coding now (`useLinks().href(target)`), which stays in Coding.
+
+## 0.3.0: beside the chat
+
+The owner: "apps must open in the right side". He means what the Claude desktop app does: the chat stays on the left and a panel on its right shows what is opened. In Pi that is a session's side area in Coding.
+
+- **A side entry.** `sidePart({ token: plugin("local.tasks").sidePart<undefined>("pane"), title, icon, component, commands })` contributed to `SessionParts` (`/v1/web/transcript`): the board is a view of every session's area, in its "+" menu ("Tasks"), one tab, at the address `…/<session>/-/~side/local.tasks.pane`. It is the same board component in a wrapper that insets it (a pane insets nothing).
+- **The rail's row.** Pi's rail links a thing of Global to its own screen, which takes the session's place, and gives a plugin no say in what a row's press does (`CodingRailRows` has a look, a menu and `prehold`, no press; `RailRowView` can be replaced only whole). So the side entry's `commands` part, which Coding mounts (drawing nothing) exactly while a session with a side area shows and hands the area's opener, listens for a plain press on the row of the board's own thing and opens the pane instead (`door.tsx`; `door.ts` says which press, tested). A press with a modifier key or the middle button goes through as a link. With no session showing nothing listens, so the row opens the thing's main view, as in 0.2.0. This is the one part that leans on Pi's markup (`a[data-coding-thing]` and the thing's address ending `/t/<thing>`): if an update changes either, the row opens the board in the main area again and the "+" entry still works.
+- **Narrow.** The board sizes by its own width (a CSS container), not the window's: under 34rem a column takes 72% of it and the rest scroll sideways; the filter and New task share one row down to about 20rem.
+- **A card's session** is a plain link, as before: it opens that session in Coding (the pane belongs to the session it was opened in and stays there).
+- **Phone.** A session's side area is a strip of tabs there: the row (in the drawer) and "+" open the board as a tab beside Chat; the drawer closes.
+- **Nothing stored changed**: no table, no contract. The plugin is 0.3.0.
