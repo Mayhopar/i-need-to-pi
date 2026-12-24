@@ -68,4 +68,4 @@ To verify against Pi Roam 1.10 before building: making a session from server cod
 ## What is left out, and why
 
 - **People who are not owners** don't see the board: a plain remote has no roles, and `admitOwner` is the one admission Pi gives for it. Sharing per person would mean a thing kind with ticks, which is more than one Pi-wide board needs.
-- **Page tests:** the plugin's views are not tested in a browser here (the bundle has no test harness for pages, and local Node is older than Pi Roam's test server needs).
+- **The owner's own Pi** is not touched by any check: the plugin is tried on Pi Roam's test server and a headless Chromium (`tasks/test/e2e.test.ts`, `tasks/test/page.test.ts`), which skip where Pi Roam is not installed.

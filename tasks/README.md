@@ -1,0 +1,24 @@
+# Tasks
+
+A task board for [Pi Roam](https://github.com/earendil-works/pi): one board for this Pi, with five columns (Backlog, In progress, Blocked, Review, Done), for you and for your agents.
+
+Open it as an app: **Tasks** among the apps on Home, or ⌘K → Switch app → Tasks.
+
+- **New task** takes a title, a plain-text description, a priority and the column it starts in. Cmd/Ctrl+Enter adds it.
+- **Move** a card by dragging it onto a column, or with the column picker on the card (the way on a phone and with a keyboard).
+- **Press a card's title** to change it or delete it. Cmd/Ctrl+Enter saves.
+- **Filter by title** with the field above the board.
+
+Every change shows at once on every page that has the board open, whoever made it.
+
+## Agents
+
+Agents get five tools: `local__tasks__tools__list`, `__add`, `__move`, `__update` and `__remove`. They are told to list before adding, to touch only the tasks of their own work, and that a turn ending does not make a task done. Each tool has its own switch per place under Settings → Agent tools → Tasks.
+
+## How it works
+
+The tasks are kept in Pi's own store on the server, at most 500 of them. Pi's owners see the board; other people of the Pi don't. Any session's agents can reach it unless their place switches the tools off.
+
+## License
+
+[MIT](../LICENSE), with [third-party notices](../THIRD-PARTY-NOTICES.md). Icons from [Lucide](https://lucide.dev).
