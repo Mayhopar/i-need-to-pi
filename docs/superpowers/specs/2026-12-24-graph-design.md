@@ -1,0 +1,136 @@
+# Agent Graph
+
+## Intent
+
+A live map of what every agent is doing, as bb's Agent Graph was: instead of opening sessions one by one to find out
+what an agent or its subagents are up to, glance at one picture. Plugin `local.graph` in `graph/`, title "Agent Graph".
+
+## What the person sees
+
+Left to right, one card per node, a line from each parent to its children:
+
+```text
+Agents ─┬─ webshop ───┬─ Fix login ──── "the login button does…" ─┬─ read  src/login.ts
+        │             │                                            ├─ bash  npm test          (pulsing)
+        │             │                                            └─ reviewer ─┬─ read  …
+        │             │                                                         └─ bash  …    (pulsing)
+        │             └─ Deploy ─────── "ship it"  ▸ 12
+        └─ Personal ──── Notes ──────── "summarize my week"  ▸ 3
+```
+
+- **Agents → Project → Session → Turn → Tool call**, and **Turn → Subagent → its tool calls**. A project is the
+  workspace a session lives in; sessions right under Pi sit under "Personal".
+- A turn is labeled with the prompt that started it. A subagent's report and a hook's continuation go on in the turn
+  they arrive in. A turn whose prompt lies further back than what was read is "Earlier work".
+- A card: an icon for its type (and, for a tool call, for what it does: shell, edit, read, web, other), its label, a
+  quieter second line, a chevron with the count of children. Its left edge and icon take the color of its **status**
+  alone: running, needs input, queued, done, error, interrupted, idle. Running cards pulse and the lines into them are
+  dashed and move; an error has the negative color on its border too. Nothing moves under `prefers-reduced-motion`.
+- Finished turns and subagents start collapsed (a session's newest turn stays open). More than 8 tool calls under one
+  parent fold into "+N earlier steps".
+- Click: a details panel (status, how long, started when, input and output as far as kept). Double-click, or the
+  panel's button: the session opens.
+- Toolbar: Active only, Expand, Collapse. Corner: Running N (jumps to running work, again for the next), − % + Fit.
+  Keys: `+` `-` `0` `J` `Esc`. Drag or scroll pans; ⌘/ctrl + scroll or a pinch zooms. A legend with the counts.
+
+Two places:
+
+1. **The app "Agent Graph"** in the app switcher: every session touched in the last 12 hours, plus any at work or
+   waiting for the person, at most 20, each with its newest turn. Selecting "Open beside" (or a double-click) puts
+   that session, whole, in a pane to the right of the graph (`SessionFrame`); "Open in Coding" moves there.
+2. **A side pane** in a session's "+" menu in Coding, "Agent Graph": that session alone, its last 8 turns. The session
+   itself is the root (no Agents and Project columns in a narrow pane).
+
+## Goals
+
+- bb's graph, controls and layout, on Pi's sessions.
+- Live while agents work, with no timer and without starting the worker of a session that rests.
+- Status colors only, from Pi's tokens; light and dark.
+
+## Non-goals
+
+bb's CLI and any agent tool; settings (the numbers above are constants); workflows and child threads (Pi has
+neither); a color-mode switch; a transcript of its own (the session's is one double-click away).
+
+## How it maps onto Pi
+
+What Pi keeps where decides the design:
+
+| Fact | Where it is | Cost of reading |
+| --- | --- | --- |
+| Sessions, their place, name, last touch, attention, run summary | the World (server) | free, live: a Selection |
+| A session's conversations and subagents: name, run (busy with its step and tool names, failed, stopped, idle), last activity | the agent thing `pi.sessions.agent` (server) | free, live |
+| Entries: prompts, tool calls, results | Durable, in the session's **worker** | `AgentConversation` starts the worker and streams every token |
+
+So turns and tool calls can't be read from the page without waking each session. The plugin therefore has a **worker
+facet** that, in every session's worker while it is open anyway, folds committed entries into a small digest and
+reports it to a **server facet**, which stores it; the page reads only the server. This is how Pi's own search plugin
+indexes transcripts (`plugins/search/worker.ts`), and how this bundle's Limits reports.
+
+```text
+session worker (open while the agent works)            server                              page
+  Durable.observeCommits ─ fold ─▶ GraphFeed.report ─▶ table local.graph.turns ─▶ SessionGraph{session} ─▶ graph
+                                                       World ──────────────────▶ RecentSessions (Selection)
+                                                       agent thing ────────────▶ useSessionAgent
+```
+
+### Contracts used (Pi Roam 1.10)
+
+- `/v1`: `plugin`, `defineFacet`, `contribute`, schema makers, `Server`, `SessionId`, `PI_WORKSPACE`,
+  `touchedWithin`, `attention`, `anyOf`, `withAbortSignal`.
+- `/v1/server`: `serveSelections`, `SessionAccess`, `callerKey`; `/v1/server/sessions`: `SessionRemoved` (the digest of
+  a removed session is deleted).
+- `/v1/sessions`: `SessionWorkspace` (the Selection's kind), `AgentKind`, `SessionSummary`, `RunState`.
+- `/v1/harness`: `ConversationKey`, `conversationKey`, `INPUT_ENTRY`, `inputAuthor`, `saidParts`.
+- `/v1/worker`: `WorkerRuntime`, Durable's `EntryRecord`, `ConversationRecord`; `/v1/worker/harness`: `SessionHarness`
+  (`durable.observeCommits`, `durable.commit(tx.scanConversations)`, `durable.conversation(id).entries`),
+  `SessionSettings` (main, the subagents, archived).
+- `/v1/web`: `appView`, `useSelection`, `useTargetNames`, `useHeld`, `useLinks`, `useWorkspace`, `plugin` (the side
+  entry's token), icons; `/v1/web/sessions`: `useSessionAgent`; `/v1/web/transcript`: `SessionParts`, `sidePart`;
+  `/v1/web/coding`: `SessionFrame`, `CodingApp`.
+
+### Own names (`local.graph.*`)
+
+- `recent-sessions`: a Selection of `SessionWorkspace`, `depth: "below"`, `where: anyOf(touchedWithin(12h),
+  attention("working", "needs-you"))`, newest touch first. The page takes its first 20 rows under Pi.
+- `feed`: a remote on the server for a session's worker alone (`report`).
+- `session`: a remote on the server per session, `SessionGraph { session }`, for whoever has Read on that session's
+  agent thing (`SessionAccess`, live) and the server; state `latest` (each conversation's newest turn, its newest 6
+  tool calls: the app) and `turns` (everything kept: the pane).
+- `turns`: a table, one row per kept turn: session, conversation, turn (its first entry's id), `began` (the
+  conversation's first entry's time) and `owner` (the conversation that spawned it), `data` (the turn, JSON).
+- `app`, `pane`: the app's id and the side entry's token.
+
+### The digest
+
+Per conversation the worker keeps the newest 8 turns of the main conversation and the newest 1 of each subagent not
+archived; per turn the newest 40 tool calls (older ones counted), each with its tool, a one-line summary of its
+arguments, when it started and ended, whether it failed, and at most 300 characters of input and of output. At a
+worker's start it reads back at most 160 entries of the main conversation and 96 of a subagent (in pages of 32,
+stopping once the turns are whole); after that it reads nothing: each commit hands it the entry. A report carries only
+the turns that changed.
+
+### Status
+
+- Session: needs input when the World's attention says `needs-you`; else its summary's run: busy → running, failed →
+  error, stopped → interrupted; idle → done once it answered, idle before.
+- Turn: the newest turn of a conversation takes the conversation's run; older ones are done.
+- Tool call: with a result, done or error; without one, running while its turn runs, else interrupted.
+- Subagent: its run; idle with no activity yet → queued (it is starting).
+- A conversation at work whose digest has no turn yet (the plugin was installed while it ran) shows a turn "Current
+  run" with the tools the agent thing names: live, from the server alone.
+
+A subagent hangs under the main conversation's shown turn that began last before the subagent did; one older than the
+shown turns shows under the session only while it works.
+
+## Left out, and why
+
+- **Queued inputs** (a message waiting behind a run): Durable keeps them in the worker (`pi.inbox`), the server knows
+  none. "Queued" is used for a starting subagent only.
+- **Tokens while a model answers**: an entry is committed when a model response or a tool result is whole, so a tool
+  call appears when the model finished asking for it and settles at its result. Between commits the turn's second line
+  says what the agent thing reports (thinking, the tools running, compacting).
+- **Sessions that have not run since the plugin was installed** have no digest: they show as a session card with their
+  subagents and no turns until their worker next opens (open the session, or send it a message).
+- **Nested calls of a code mode script** are counted on the script's card, not drawn as nodes.
+- **Arrow-key navigation, virtualized rendering**: bb's open ideas, not in bb either.
