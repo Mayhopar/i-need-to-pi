@@ -15,10 +15,12 @@ const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1/testing"),
 	import("@earendil-works/pi-roam/v1/worker"),
 	import("../own.ts"),
+	import("@earendil-works/pi-roam/v1/server"),
+	import("@earendil-works/pi-roam/v1/sessions"),
 ]).catch(() => null);
 
 describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node are needed" : false }, () => {
-	const [v1, testing, worker, own] = kit!;
+	const [v1, testing, worker, own, server, sessions] = kit!;
 	const context = v1.BACKGROUND_CONTEXT;
 	type Server = Awaited<ReturnType<typeof testing.testServer>>;
 	type Harness = Awaited<ReturnType<typeof testing.testHarness>>;
@@ -129,5 +131,63 @@ describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node a
 		);
 		assert.equal(cards?.[0]?.id, task.id);
 		assert.deepEqual(t.errors, []);
+	});
+
+	it("starts a session from a task: its first message the task, the card linked and in progress", async () => {
+		const who = await testing.owner(t, context);
+		const pi = await t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+		await testing.testModelProvider(t, { workspace: pi, by: who, script: ["On it."] }, context);
+
+		await onBoard(who, async (board, ctx) => {
+			const wait = (what: string) => testing.within(what, ctx);
+			const task = await board.add({ title: "Fix the rail", description: "It jumps." }, ctx);
+			const started = await board.start({ task: task.id }, ctx);
+			assert.equal(started.column, "in-progress");
+			assert.ok(started.session !== undefined, "the card names its session");
+			await assert.rejects(board.start({ task: task.id }, ctx), /started its session already/);
+			const cards = await v1.until(board.cards, (now) => now?.[0]?.session !== undefined, wait("the linked card"));
+			assert.deepEqual(cards, [started]);
+
+			// The session: named by the task, the person's, and answering the task's words.
+			const session = v1.sessionOf(started.session);
+			const place = await ctx.get(v1.Workspace, { workspace: started.session });
+			const info = await v1.until(place.info, (now) => now !== undefined, wait("the session's info"));
+			assert.equal(info?.name, "Fix the rail");
+			const said = await t.host.root(async (root) => {
+				const control = await root.get(sessions.SessionControl, { session });
+				for (;;) {
+					const answer = await control.answer({ entries: 20 }, root);
+					if (answer.state === "idle" && answer.answers.length > 0) return answer.answers;
+					await new Promise((done) => setTimeout(done, 100));
+				}
+			}, wait("the session's answer"));
+			assert.equal(said.at(-1)?.text, "On it.");
+			// What the card reads of it, with no worker asked: it answered and asks nothing more.
+			const activity = await v1.until(
+				v1.withTicks(place, "read")?.activity ?? place.activity,
+				(now) => now?.attention === "none" && typeof now.summary?.answeredAt === "number",
+				wait("the session at rest"),
+			);
+			assert.equal(activity?.attention, "none");
+		});
+
+		assert.deepEqual(t.errors, []);
+	});
+
+	it("lets no agent start a session through the board", async () => {
+		h = await testing.testHarness(t, { plugins: [ROOT] }, context);
+		h.respond([
+			worker.fauxAssistantMessage(
+				[
+					worker.fauxToolCall("codemode", {
+						code: 'return Object.keys(tools).filter((name) => name.startsWith("local__tasks__"));',
+					}),
+				],
+				{ stopReason: "toolUse" },
+			),
+			worker.fauxAssistantMessage([worker.fauxText("Done.")]),
+		]);
+		assert.equal((await h.ask("Which task tools are there?", context)).status, "done");
+		assert.doesNotMatch(h.results()[0]!.text, /start/);
 	});
 });

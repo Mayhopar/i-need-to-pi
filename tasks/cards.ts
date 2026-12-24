@@ -35,7 +35,7 @@ export const DESCRIPTION_MAX = 20_000;
 export const TASKS_MAX = 500;
 
 /** A task as the board keeps it. */
-export type Card = {
+export type Task = {
 	readonly id: string;
 	readonly title: string;
 	readonly description: string;
@@ -43,9 +43,10 @@ export type Card = {
 	readonly column: Column;
 	/** When it was made, in milliseconds. */
 	readonly createdAt: number;
-	/** The session it started, once it did. */
-	readonly session?: string | undefined;
 };
+
+/** A task as the board shows it: with the session it started, once it did. */
+export type Card = Task & { readonly session?: string | undefined };
 
 /** What a new task may say; all but the title has a default. */
 export type NewCard = {
@@ -56,7 +57,7 @@ export type NewCard = {
 };
 
 /** What a change may name; a field left out stays. */
-export type CardChange = Partial<Pick<Card, "title" | "description" | "priority" | "column">>;
+export type CardChange = Partial<Pick<Task, "title" | "description" | "priority" | "column">>;
 
 /** `raw` without the space around it; null when nothing is left. */
 export function cleanTitle(raw: string): string | null {
@@ -65,7 +66,7 @@ export function cleanTitle(raw: string): string | null {
 }
 
 /** The card `input` makes, in the backlog with no priority unless it says otherwise; null without a title. */
-export function newCard<Id extends string>(input: NewCard, id: Id, now: number): (Card & { readonly id: Id }) | null {
+export function newCard<Id extends string>(input: NewCard, id: Id, now: number): (Task & { readonly id: Id }) | null {
 	const title = cleanTitle(input.title);
 	if (title === null) return null;
 	return {
@@ -79,7 +80,7 @@ export function newCard<Id extends string>(input: NewCard, id: Id, now: number):
 }
 
 /** `card` with the fields `change` names; null when it would leave no title. */
-export function changed<C extends Card>(card: C, change: CardChange): C | null {
+export function changed<C extends Task>(card: C, change: CardChange): C | null {
 	const title = change.title === undefined ? card.title : cleanTitle(change.title);
 	if (title === null) return null;
 	return {
@@ -92,18 +93,18 @@ export function changed<C extends Card>(card: C, change: CardChange): C | null {
 }
 
 /** The cards in the order they were made (the id settles a tie). */
-export function ordered<C extends Card>(cards: readonly C[]): C[] {
+export function ordered<C extends Task>(cards: readonly C[]): C[] {
 	return [...cards].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** Whether `card`'s title holds `query`, whatever the case; an empty query takes every card. */
-export function matches(card: Pick<Card, "title">, query: string): boolean {
+export function matches(card: Pick<Task, "title">, query: string): boolean {
 	const wanted = query.trim().toLowerCase();
 	return wanted === "" || card.title.toLowerCase().includes(wanted);
 }
 
 /** Every column in order, each with its cards that pass `query`, in the order they were made. */
-export function columnsOf<C extends Card>(
+export function columnsOf<C extends Task>(
 	cards: readonly C[],
 	query: string,
 ): { readonly column: Column; readonly label: string; readonly cards: readonly C[] }[] {
@@ -134,7 +135,7 @@ export function sessionName(title: string): string {
 }
 
 /** What a task says to the session it starts: its title, then its description where it has one. */
-export function firstMessage(card: Pick<Card, "title" | "description">): string {
+export function firstMessage(card: Pick<Task, "title" | "description">): string {
 	const description = card.description.trim();
 	return description === "" ? card.title : `${card.title}\n\n${description}`;
 }
