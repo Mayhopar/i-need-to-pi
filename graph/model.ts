@@ -23,6 +23,8 @@ export type GraphNode = {
 	readonly status: NodeStatus;
 	/** The session it belongs to (what a double-click opens); none for the root and a project. */
 	readonly session: string | null;
+	/** The subagent's conversation it is or belongs to; none for the main conversation's nodes. */
+	readonly conversation: string | null;
 	readonly startedAt: number | null;
 	readonly completedAt: number | null;
 	/** A turn's prompt, a call's arguments, a subagent's task. */
@@ -176,6 +178,9 @@ function groupStatus(children: readonly NodeStatus[]): NodeStatus {
 
 const NO_META: Readonly<Record<string, string>> = {};
 
+/** Whose a call's node is: its session, and its subagent's conversation (null: the main one's). */
+type Of = { readonly session: string; readonly conversation: string | null };
+
 /** A node with nothing but what every node has. */
 function node(
 	id: string,
@@ -193,6 +198,7 @@ function node(
 		sublabel: null,
 		status,
 		session: null,
+		conversation: null,
 		startedAt: null,
 		completedAt: null,
 		input: null,
@@ -204,14 +210,7 @@ function node(
 }
 
 /** The nodes of `turn`'s calls under `parent`: a count of those not kept, then each call. */
-function stepNodes(
-	parent: string,
-	prefix: string,
-	session: string,
-	turn: Turn,
-	running: boolean,
-	into: GraphNode[],
-): void {
+function stepNodes(parent: string, prefix: string, of: Of, turn: Turn, running: boolean, into: GraphNode[]): void {
 	if (turn.dropped > 0)
 		into.push(
 			node(
@@ -220,24 +219,21 @@ function stepNodes(
 				"more",
 				count(turn.dropped, "earlier call not kept", "earlier calls not kept"),
 				"done",
-				{
-					session,
-					sublabel: "Open the session to see them",
-				},
+				{ ...of, sublabel: "Open the session to see them" },
 			),
 		);
-	for (const step of turn.steps) into.push(stepNode(parent, prefix, session, step, running));
+	for (const step of turn.steps) into.push(stepNode(parent, prefix, of, step, running));
 }
 
 /** One call's node: done or failed with its result, else running while its turn runs, else interrupted. */
-function stepNode(parent: string, prefix: string, session: string, step: Step, running: boolean): GraphNode {
+function stepNode(parent: string, prefix: string, of: Of, step: Step, running: boolean): GraphNode {
 	const status: NodeStatus =
 		step.endedAt !== null ? (step.failed ? "error" : "done") : running ? "running" : "interrupted";
 	const meta: Record<string, string> = {};
 	if (step.tool !== toolLabel(step.tool)) meta.Tool = step.tool;
 	if (step.nested > 0) meta["Calls inside"] = String(step.nested);
 	return node(`${prefix}:${step.id}`, parent, "tool", toolLabel(step.tool), status, {
-		session,
+		...of,
 		sublabel: step.summary ?? (step.nested > 0 ? count(step.nested, "call inside", "calls inside") : null),
 		startedAt: step.startedAt,
 		completedAt: step.endedAt,
@@ -249,12 +245,12 @@ function stepNode(parent: string, prefix: string, session: string, step: Step, r
 }
 
 /** The tools a busy run names, as running calls under `parent`: what shows of a run no turn was reported for. */
-function liveNodes(parent: string, prefix: string, session: string, run: RunFacts, into: GraphNode[]): void {
+function liveNodes(parent: string, prefix: string, of: Of, run: RunFacts, into: GraphNode[]): void {
 	if (run.kind !== "busy") return;
 	run.tools.forEach((tool, at) => {
 		into.push(
 			node(`${prefix}:${at}`, parent, "tool", toolLabel(tool), "running", {
-				session,
+				...of,
 				startedAt: run.startedAt,
 				look: lookOf(tool),
 				meta: tool === toolLabel(tool) ? NO_META : { Tool: tool },
@@ -283,6 +279,7 @@ function newestTurn(rows: readonly TurnRow[], conversation: string): TurnRow | u
 function sessionNodes(facts: SessionFacts, parent: string | null, scope: Scope, into: GraphNode[]): NodeStatus {
 	const { session } = facts;
 	const id = `s:${session}`;
+	const mainOf: Of = { session, conversation: null };
 	const status = sessionStatus(facts);
 	const rows = facts.rows ?? [];
 	const subagents = facts.subagents ?? [];
@@ -349,7 +346,7 @@ function sessionNodes(facts: SessionFacts, parent: string | null, scope: Scope, 
 				},
 			}),
 		);
-		stepNodes(own, `c:${session}:${facts.main}:${turn.turn}`, session, turn, byRun === "running", into);
+		stepNodes(own, `c:${session}:${facts.main}:${turn.turn}`, mainOf, turn, byRun === "running", into);
 		subagentNodes(own);
 	});
 	if (turns.length === 0 && mainRun.kind === "busy") {
@@ -361,7 +358,7 @@ function sessionNodes(facts: SessionFacts, parent: string | null, scope: Scope, 
 				startedAt: mainRun.startedAt,
 			}),
 		);
-		liveNodes(own, `c:${session}:${facts.main}:live`, session, mainRun, into);
+		liveNodes(own, `c:${session}:${facts.main}:live`, mainOf, mainRun, into);
 	}
 	subagentNodes(id);
 	return status;
@@ -386,9 +383,10 @@ function subagentNode(
 	const row = newestTurn(rows, subagent.conversation);
 	const status: NodeStatus = subagent.starting ? "queued" : runStatus(subagent.run, row?.turn.outcome ?? null);
 	const id = `a:${session}:${subagent.conversation}`;
+	const of: Of = { session, conversation: subagent.conversation };
 	into.push(
 		node(id, parent, "subagent", subagent.name, status, {
-			session,
+			...of,
 			sublabel: subagent.starting
 				? "Starting"
 				: (stepWords(subagent.run) ?? (row === undefined ? null : turnSublabel(row.turn, null))),
@@ -400,15 +398,8 @@ function subagentNode(
 		}),
 	);
 	if (row !== undefined)
-		stepNodes(
-			id,
-			`c:${session}:${subagent.conversation}:${row.turn.turn}`,
-			session,
-			row.turn,
-			status === "running",
-			into,
-		);
-	else liveNodes(id, `c:${session}:${subagent.conversation}:live`, session, subagent.run, into);
+		stepNodes(id, `c:${session}:${subagent.conversation}:${row.turn.turn}`, of, row.turn, status === "running", into);
+	else liveNodes(id, `c:${session}:${subagent.conversation}:live`, of, subagent.run, into);
 }
 
 /** The graph of `sessions` (newest first) as `scope` says (see the file's head). */

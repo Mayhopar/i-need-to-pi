@@ -25,6 +25,7 @@ function node(id: string, parentId: string | null, extra: Partial<GraphNode> = {
 		sublabel: null,
 		status: "done",
 		session: "s",
+		conversation: null,
 		startedAt: null,
 		completedAt: null,
 		input: null,

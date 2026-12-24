@@ -86,6 +86,7 @@ function foldKids(parent: GraphNode, kids: GraphNode[], overrides: ReadonlyMap<s
 		sublabel: "Click to show",
 		status: "done",
 		session: parent.session,
+		conversation: parent.conversation,
 		startedAt: null,
 		completedAt: null,
 		input: null,

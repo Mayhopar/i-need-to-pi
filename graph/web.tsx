@@ -1,0 +1,18 @@
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { appView } from "@earendil-works/pi-roam/v1/web";
+import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { GraphAppView } from "./app.tsx";
+import { GraphIcon } from "./icons.tsx";
+import { messages } from "./messages.ts";
+import { GraphApp, GraphPane } from "./own.web.ts";
+import { GraphPaneView } from "./pane.tsx";
+
+export default defineFacet((_host, self) => {
+	// In the app switcher: every recent session's graph.
+	appView(self, { id: GraphApp, title: messages.message("title"), icon: GraphIcon, component: GraphAppView });
+	// In a session's "+" menu in Coding: that session's graph, beside its chat.
+	self.contribute(SessionParts, [
+		sidePart({ token: GraphPane, title: messages.message("title"), icon: GraphIcon, component: GraphPaneView }),
+	]);
+	self.contribute(Translations, messages.translations);
+});

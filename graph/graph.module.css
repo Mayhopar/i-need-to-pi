@@ -1,0 +1,553 @@
+/* The graph view (graph.tsx): the canvas, its cards and lines, the bars floating over it and the details panel.
+ * Pi's tokens only. A color says a status and nothing else; a node's type is its icon and its column. */
+
+.root {
+	--graph-running: var(--semantic-color-icon-information);
+	--graph-waiting: var(--semantic-color-icon-warning);
+	--graph-queued: color-mix(
+		in oklab,
+		var(--semantic-color-icon-information) 55%,
+		var(--semantic-color-icon-secondary)
+	);
+	--graph-done: var(--semantic-color-icon-positive);
+	--graph-error: var(--semantic-color-icon-negative);
+	--graph-interrupted: color-mix(
+		in oklab,
+		var(--semantic-color-icon-warning) 60%,
+		var(--semantic-color-icon-secondary)
+	);
+	--graph-idle: var(--semantic-color-icon-secondary);
+	--graph-line: color-mix(in oklab, var(--semantic-color-text-secondary) 45%, transparent);
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	block-size: 100%;
+	inline-size: 100%;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.root [data-graph-status="running"] {
+	--c: var(--graph-running);
+}
+.root [data-graph-status="waiting"] {
+	--c: var(--graph-waiting);
+}
+.root [data-graph-status="queued"] {
+	--c: var(--graph-queued);
+}
+.root [data-graph-status="done"] {
+	--c: var(--graph-done);
+}
+.root [data-graph-status="error"] {
+	--c: var(--graph-error);
+}
+.root [data-graph-status="interrupted"] {
+	--c: var(--graph-interrupted);
+}
+.root [data-graph-status="idle"] {
+	--c: var(--graph-idle);
+}
+
+.stage {
+	position: relative;
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* The canvas: dragged to pan, a dot grid that moves and scales with the picture. */
+.canvas {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	outline: none;
+	background-color: var(--semantic-color-background-canvas);
+	background-image: radial-gradient(
+		color-mix(in oklab, var(--semantic-color-text-secondary) 28%, transparent) 1px,
+		transparent 1px
+	);
+}
+
+.canvas:active {
+	cursor: grabbing;
+}
+
+.canvas:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+.world {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	transform-origin: 0 0;
+}
+
+.edges {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.edge {
+	fill: none;
+	stroke: var(--graph-line);
+	stroke-width: 1.25;
+	transition: d 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.edge[data-graph-live] {
+	stroke: var(--c);
+	stroke-width: 1.75;
+	stroke-dasharray: 6 6;
+	animation: graph-dash 0.8s linear infinite;
+}
+
+.node {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.card {
+	position: relative;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	block-size: 100%;
+	padding-inline: 12px 6px;
+	overflow: hidden;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	cursor: pointer;
+	outline: none;
+	text-align: start;
+	animation: graph-in 0.25s ease-out;
+}
+
+/* The status: the card's leading edge. */
+.card::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	inline-size: 3px;
+	background: var(--c);
+}
+
+.card:hover {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.card:focus-visible {
+	box-shadow: 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+.card[data-graph-status="error"] {
+	border-color: var(--graph-error);
+}
+
+.card[data-graph-status="waiting"] {
+	border-style: dashed;
+	border-color: var(--graph-waiting);
+}
+
+.card[data-graph-selected] {
+	border-color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-selected, var(--semantic-color-background-surface));
+}
+
+.card[data-graph-kind="more"] {
+	border-style: dashed;
+	background: transparent;
+}
+
+.card[data-graph-kind="more"]::before {
+	content: none;
+}
+
+/* Running work: a ring that breathes out of the card. */
+.card[data-graph-status="running"] {
+	animation:
+		graph-in 0.25s ease-out,
+		graph-pulse 1.8s ease-out infinite;
+}
+
+.glyph {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 26px;
+	block-size: 26px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--c) 14%, transparent);
+	color: var(--c);
+	font-size: 15px;
+}
+
+.words {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.label,
+.sublabel {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.label {
+	font-weight: var(--semantic-font-weight-ui-emphasis, 500);
+}
+
+.sublabel {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.working {
+	flex: none;
+	color: var(--c);
+}
+
+.fold {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	block-size: 24px;
+	margin: 0;
+	padding: 0 3px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.fold:hover,
+.fold:focus-visible {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.dot {
+	display: inline-block;
+	flex: none;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--c);
+}
+
+/* What floats over the canvas: the toolbar, the corner's controls, the legend. */
+.bar {
+	position: absolute;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	pointer-events: none;
+}
+
+.bar > * {
+	pointer-events: auto;
+}
+
+.bar[data-graph-bar="top"] {
+	inset-block-start: var(--semantic-dimension-space-padding-small);
+	inset-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.bar[data-graph-bar="corner"] {
+	inset-block-end: var(--semantic-dimension-space-padding-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-small);
+}
+
+.group {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.group [aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.scale {
+	inline-size: 3.2em;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.legend {
+	position: absolute;
+	z-index: 1;
+	inset-block-end: var(--semantic-dimension-space-padding-small);
+	inset-inline-start: var(--semantic-dimension-space-padding-small);
+	max-inline-size: calc(100% - 20rem);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.legend summary {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	cursor: pointer;
+	list-style: none;
+}
+
+.legend summary::-webkit-details-marker {
+	display: none;
+}
+
+.legendBody {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+.count {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.count b {
+	color: var(--semantic-color-text-primary);
+	font-weight: inherit;
+}
+
+/* Open, the legend's body says the counts: its heading doesn't repeat them. */
+.legend[open] summary .count {
+	display: none;
+}
+
+.hint {
+	flex-basis: 100%;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* What the canvas says with nothing to draw. */
+.notice {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--semantic-dimension-space-padding-medium);
+	pointer-events: none;
+}
+
+.notice > div {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 28rem;
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+	pointer-events: auto;
+}
+
+.notice[data-graph-notice="error"] > div {
+	color: var(--semantic-color-text-negative);
+}
+
+/* The details: beside the canvas where there is room, over its end where there isn't. */
+.details {
+	box-sizing: border-box;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: 20rem;
+	block-size: 100%;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.details[data-graph-over] {
+	position: absolute;
+	z-index: 2;
+	inset-block: 0;
+	inset-inline-end: 0;
+	inline-size: min(20rem, 90%);
+}
+
+.detailsHead {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+
+.detailsHead h2 {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 500);
+	overflow-wrap: anywhere;
+}
+
+.kind {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.detailsBody {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+	user-select: text;
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.facts strong {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 500);
+}
+
+.meta {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.meta dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.meta dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.block h3 {
+	margin: 0 0 var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.block pre {
+	max-block-size: 16rem;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	overflow: auto;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.detailsFoot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+/* The app: the graph, and the session opened beside it. */
+.split {
+	display: flex;
+	block-size: 100%;
+	inline-size: 100%;
+	min-block-size: 0;
+}
+
+.split > [data-graph-side] {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: min(46%, 44rem);
+	min-inline-size: 22rem;
+	min-block-size: 0;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+@keyframes graph-dash {
+	to {
+		stroke-dashoffset: -24;
+	}
+}
+
+@keyframes graph-pulse {
+	0% {
+		box-shadow: 0 0 0 0 color-mix(in oklab, var(--c) 50%, transparent);
+	}
+	70%,
+	100% {
+		box-shadow: 0 0 0 7px transparent;
+	}
+}
+
+@keyframes graph-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.card,
+	.card[data-graph-status="running"],
+	.edge[data-graph-live] {
+		animation: none;
+	}
+	.node,
+	.edge {
+		transition: none;
+	}
+}
