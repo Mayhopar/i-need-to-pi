@@ -1,0 +1,71 @@
+# Tasks: design
+
+Part 2 of 3 of moving the bb setup to Pi Roam (Status, then Tasks, then Agent Graph). A plugin inside `i-need-to-pi`, with its own switch. The design was agreed with the owner; this document says how it maps onto Pi Roam 1.10.
+
+## Intent
+
+In bb the owner kept a task board (`bb-plugin-thread-kanban`): standalone tasks in five columns, which he and his agents both moved. Pi Roam has no such board. Tasks brings it back as an app of Pi, with the same behavior and I need to Pi's look.
+
+## What the person sees
+
+An app named Tasks, beside Pi's other apps (Home's tiles, ⌘K's Switch app):
+
+```
+ Tasks                                    [ Filter by title…      ]   [ + New task ]
+ ◌ Backlog 3        ◉ In progress 1    ⚠ Blocked 0     ◎ Review 1      ✓ Done 4
+ ┌───────────────┐  ┌───────────────┐                  ┌─────────────┐ ┌───────────┐
+ │ Search in app │  │ Tasks plugin  │   No tasks       │ Status fix  │ │ …         │
+ │ Backlog ▾ ⚑ H │  │ In progress ▾ │                  │ Review ▾    │ │           │
+ └───────────────┘  └───────────────┘                  └─────────────┘ └───────────┘
+```
+
+- **Five fixed columns:** Backlog, In progress, Blocked, Review, Done, each with its count. On a narrow screen the columns scroll sideways.
+- **A card:** its title, the column selector (which moves it: the way for a keyboard and a phone), and its priority where it has one. A press on the title opens the task.
+- **Drag** a card onto another column to move it.
+- **New task:** a sheet with title, description (plain text), priority and the column it starts in. Cmd/Ctrl+Enter saves.
+- **A task opened:** the same fields, Save (Cmd/Ctrl+Enter), and Delete, which asks first.
+- **Filter by title:** a field above the board; the columns show only cards whose title contains it.
+- **Live:** one board for this Pi. A change by a person or an agent shows at once on every page that has the board open.
+
+## Goals
+
+- bb's board behavior, for people and for agents.
+- Stored in Pi on the server; nothing in the browser.
+- Looks like it came with Pi: Elanor's controls, the design tokens Facelift sets, thin icons, no card inside a card.
+
+## Non-goals
+
+Assignees, attachments, due dates, several boards, custom columns, settings, an order of the owner's own within a column (cards stay in the order they were made, as in bb), bb's All / Active / Done switch.
+
+## How it maps onto Pi Roam
+
+Folder `tasks/`, plugin `local.tasks`, version 0.1.0, requires `pi.harness`.
+
+| Part | Pi Roam's API |
+| --- | --- |
+| The board's data | A table `tasksPlugin.table("tasks", …)`, one row per task, keyed by the task's id (`uuidv7()`), behind a store `tasksPlugin.local("store", …)` (as `limits/server.ts`). At most 500 tasks. |
+| What pages and agents hold | `Board = tasksPlugin.remote("board", { params: {}, hostAddress: () => Server(), admission: obj({}), state: { cards: arr(Card) }, methods: { list, add, move, update, remove } })` in `own.ts`. `cards` is a followed state: every holder sees a change when it commits. |
+| Who may hold it | The Pi's owners (`admitOwner`, `/v1/server`) and any session's worker (`principal.kind === "worker"`), which is how agents reach it. |
+| The app | `appView(self, { id: tasksPlugin.app("app"), title, icon, component })` (`/v1/web`): listed with Pi's apps, drawn at `/?app=local.tasks.app`. It shows the board wherever it is asked to draw: the board is the Pi's, not a place's. |
+| Reading and calling on the page | `useHeld(Board, {}, ["cards"])`, calls through `useAction(held)`; a move shows at once by React's `useOptimistic`, as Pi's docs say to. |
+| Sheets | `SheetFrame` with `useSheet()` (`/v1/web`): a modal on a desktop, a full sheet on a phone, closed by Back. |
+| Agent tools | An agent tools kind, `tasksPlugin.thing("tools", toolSwitches(["list", "add", "move", "update", "remove"], "Tasks"))` (`/v1/harness`), seeded in Pi, served by `serveToolSwitches` (`/v1/server/harness`), its tools given by `switchedTools` and `switchesTools` (`/v1/worker/harness`), its Settings by `switchesPage` (`/v1/web/harness`): exactly as Pi's docs plugin gives `pi__docs__tools__*`. Agents get `local__tasks__tools__list`, `__add`, `__move`, `__update`, `__remove`, each calling `Board` for one call (`chord`). A place can switch each off under Settings → Agent tools. |
+
+Pure logic (the columns and priorities, checking an input, filtering, grouping by column, what a change to a card is) lives in `cards.ts`, tested with `node --test tasks/test/`.
+
+### Differences from bb, on purpose
+
+- `update` takes only the fields to change (Pi's rule: a method changes what it names), so an agent can set a priority without resending the text. bb's CLI had no update; its RPC did.
+- `add` by an agent takes description, priority and column too (bb's CLI took a title only).
+- No 15 s poll and no Refresh button: the state is followed.
+
+## Second slice: a card starts a session
+
+Only after the first slice is complete and checked, in commits of its own. A card gets "Start session": a new Coding session whose first message is the card's title and description, the card linked to it and moved to In progress; the card then shows the session's state and a press opens it.
+
+To verify against Pi Roam 1.10 before building: making a session from server code (`makeWorkspace` with `SessionWorkspace`, recipes.md "I want to make a session and send it an input"), sending its first input as the person (`SessionControl.send`), and reading a session's state without waking its worker (the session's row facts). If any of the three has no clean way, the slice is left out and the report says what is missing.
+
+## What is left out, and why
+
+- **People who are not owners** don't see the board: a plain remote has no roles, and `admitOwner` is the one admission Pi gives for it. Sharing per person would mean a thing kind with ticks, which is more than one Pi-wide board needs.
+- **Page tests:** the plugin's views are not tested in a browser here (the bundle has no test harness for pages, and local Node is older than Pi Roam's test server needs).
