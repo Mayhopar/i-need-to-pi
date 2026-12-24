@@ -2,7 +2,7 @@
 
 A task board for [Pi Roam](https://github.com/earendil-works/pi): one board for this Pi, with five columns (Backlog, In progress, Blocked, Review, Done), for you and for your agents.
 
-Open it as an app: **Tasks** among the apps on Home, or ⌘K → Switch app → Tasks.
+Open it as an app: ⌘K → **Switch app…** → **Tasks**, or the address `/?app=local.tasks.app`. An owner can make it the app Pi starts in (Preferences → This Pi → Start app).
 
 - **New task** takes a title, a plain-text description, a priority and the column it starts in. Cmd/Ctrl+Enter adds it.
 - **Move** a card by dragging it onto a column, or with the column picker on the card (the way on a phone and with a keyboard).

@@ -8,7 +8,7 @@ In bb the owner kept a task board (`bb-plugin-thread-kanban`): standalone tasks 
 
 ## What the person sees
 
-An app named Tasks, beside Pi's other apps (Home's tiles, ⌘K's Switch app):
+An app named Tasks, beside Pi's other apps (⌘K's Switch app; an owner's Home shows only Pi's own two tiles):
 
 ```
  Tasks                                    [ Filter by title…      ]   [ + New task ]
