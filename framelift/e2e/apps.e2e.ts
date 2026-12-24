@@ -320,8 +320,17 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await page.browser.wait(`!(${hidden})`);
 				await waitAttr(PANEL, "aria-pressed", "true");
 				assert.deepEqual(await box("[data-coding-session] [data-graph]"), before);
-				// Hidden again, with the chat focused already. A view asked for shows the area: here the launcher's own
-				// entry in the chat's "+".
+				// Hidden again, from a view that has the focus: the focus goes to the chat first (a step, so Back shows the
+				// views again). A view asked for shows the area too: here the launcher's own entry in the chat's "+".
+				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
+				await page.browser.wait("location.pathname.endsWith('/~side/local.graph.pane')");
+				await page.browser.click(PANEL);
+				await page.browser.wait(hidden);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				assert.equal(await attr("[data-coding-area]", "data-coding-area"), "transcript");
+				await js("history.back()");
+				await page.browser.wait(`!(${hidden})`);
+				await waitAttr(PANEL, "aria-pressed", "true");
 				await page.browser.click(PANEL);
 				await page.browser.wait(hidden);
 				await page.browser.click("[data-coding-add]");
