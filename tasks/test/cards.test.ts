@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import {
+	type Card,
+	COLUMNS,
+	changed,
+	cleanTitle,
+	columnsOf,
+	isSave,
+	LABELS,
+	matches,
+	newCard,
+	ordered,
+	PRIORITIES,
+	PRIORITY_LABELS,
+} from "../cards.ts";
+
+const card = (id: string, over: Partial<Card> = {}): Card => ({
+	id,
+	title: id,
+	description: "",
+	priority: "none",
+	column: "backlog",
+	createdAt: 0,
+	...over,
+});
+
+it("has bb's five columns and priorities, each with its words", () => {
+	assert.deepEqual(COLUMNS, ["backlog", "in-progress", "blocked", "review", "done"]);
+	assert.deepEqual(
+		COLUMNS.map((column) => LABELS[column]),
+		["Backlog", "In progress", "Blocked", "Review", "Done"],
+	);
+	assert.deepEqual(PRIORITIES, ["none", "urgent", "high", "medium", "low"]);
+	assert.equal(PRIORITY_LABELS.none, "No priority");
+	assert.equal(PRIORITY_LABELS.urgent, "Urgent");
+});
+
+it("trims a title and refuses an empty one", () => {
+	assert.equal(cleanTitle("  Ship it \n"), "Ship it");
+	assert.equal(cleanTitle(" \t\n"), null);
+	assert.equal(cleanTitle(""), null);
+});
+
+it("makes a card in the backlog with no priority unless told", () => {
+	assert.deepEqual(newCard({ title: " A " }, "t1", 5), {
+		id: "t1",
+		title: "A",
+		description: "",
+		priority: "none",
+		column: "backlog",
+		createdAt: 5,
+	});
+	assert.deepEqual(newCard({ title: "B", description: "why", priority: "high", column: "review" }, "t2", 6), {
+		id: "t2",
+		title: "B",
+		description: "why",
+		priority: "high",
+		column: "review",
+		createdAt: 6,
+	});
+	assert.equal(newCard({ title: "  " }, "t3", 7), null);
+});
+
+it("changes only the fields named", () => {
+	const before = card("t", { title: "Old", description: "text", priority: "low", column: "review", createdAt: 9 });
+	assert.deepEqual(changed(before, { priority: "urgent" }), { ...before, priority: "urgent" });
+	assert.deepEqual(changed(before, { title: " New ", description: "" }), { ...before, title: "New", description: "" });
+	assert.deepEqual(changed(before, { column: "done" }), { ...before, column: "done" });
+	assert.deepEqual(changed(before, {}), before);
+	assert.equal(changed(before, { title: "   " }), null);
+});
+
+it("keeps cards in the order they were made", () => {
+	const cards = [card("c", { createdAt: 2 }), card("b", { createdAt: 1 }), card("a", { createdAt: 2 })];
+	assert.deepEqual(
+		ordered(cards).map(({ id }) => id),
+		["b", "a", "c"],
+	);
+});
+
+it("filters by title, whatever the case, and takes an empty filter as none", () => {
+	const one = card("t", { title: "Fix the Sidebar", description: "rail" });
+	assert.equal(matches(one, "sidebar"), true);
+	assert.equal(matches(one, "  SIDE "), true);
+	assert.equal(matches(one, ""), true);
+	assert.equal(matches(one, "   "), true);
+	assert.equal(matches(one, "rail"), false);
+});
+
+it("puts each card in its column, every column there, filtered", () => {
+	const cards = [
+		card("a", { column: "done", createdAt: 3, title: "Alpha" }),
+		card("b", { column: "backlog", createdAt: 2, title: "Beta" }),
+		card("c", { column: "backlog", createdAt: 1, title: "Alphabet" }),
+	];
+	const all = columnsOf(cards, "");
+	assert.deepEqual(
+		all.map(({ column, cards: inside }) => [column, inside.map(({ id }) => id)]),
+		[
+			["backlog", ["c", "b"]],
+			["in-progress", []],
+			["blocked", []],
+			["review", []],
+			["done", ["a"]],
+		],
+	);
+	assert.deepEqual(
+		columnsOf(cards, "alpha").map(({ cards: inside }) => inside.map(({ id }) => id)),
+		[["c"], [], [], [], ["a"]],
+	);
+});
+
+it("takes Cmd+Enter and Ctrl+Enter as save, and no other key", () => {
+	assert.equal(isSave({ key: "Enter", metaKey: true, ctrlKey: false }), true);
+	assert.equal(isSave({ key: "Enter", metaKey: false, ctrlKey: true }), true);
+	assert.equal(isSave({ key: "Enter", metaKey: false, ctrlKey: false }), false);
+	assert.equal(isSave({ key: "s", metaKey: true, ctrlKey: false }), false);
+	assert.equal(isSave({ key: "Enter", metaKey: true, ctrlKey: false, isComposing: true }), false);
+});
