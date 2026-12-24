@@ -76,7 +76,8 @@ export const ChangeArgs = obj({
  * a holder sees each change when it commits. A change names what it changes and nothing else.
  */
 export const Board = tasksPlugin.remote("board", {
-	version: 1,
+	// 2: `start`, and a card's `session`.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

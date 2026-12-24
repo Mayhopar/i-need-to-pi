@@ -39,7 +39,7 @@ Assignees, attachments, due dates, several boards, custom columns, settings, an 
 
 ## How it maps onto Pi Roam
 
-Folder `tasks/`, plugin `local.tasks`, version 0.1.0, requires `pi.harness`.
+Folder `tasks/`, plugin `local.tasks`, version 0.1.0, requires `pi.harness` (and `pi.sessions`, for the second slice).
 
 | Part | Pi Roam's API |
 | --- | --- |
@@ -70,7 +70,7 @@ Verified against Pi Roam 1.10 and built, each part the way a built-in plugin doe
 | Making the session | `Board.start({ task })`, for a person only. `makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: person })` (`/v1/server`, `/v1/sessions`), as the onboarding plugin makes its session. It is made in Global. |
 | Its model and folder | Left to the session defaults (`nearestDefaults`, `/v1/server/sessions`); where they name no model, the first one a provider offers (`SessionModels.list`, `/v1/providers`, read as the server), as Coding's start screen picks. With no model at all the start is refused, and nothing is made. |
 | The first message | `SessionControl.send({ text, author: person, requestId })` (`/v1/sessions`) through the server's host, as a widget's send is delivered. The text is the title, a blank line, the description. |
-| The link | A second table, `tasksPlugin.table("sessions", …)`, a row per task that started one; written with the move to In progress in one transaction. The task's stored row is unchanged, so the first slice's data needs no migration. A task starts one session, once. |
+| The link | A second table, `tasksPlugin.table("sessions", …)`, a row per task that started one; written with the move to In progress in one transaction. The task's stored row is unchanged, so the first slice's data needs no migration; the board's and the store's contracts are version 2, as a member change asks, so the slices can also be applied one after the other. A task starts one session, once. |
 | The state on the card | `useWorkspace(session, ["activity"])` (`/v1/web`): the session's row facts in Pi, followed, kept by the server (`attention`: none, working, needs-you, failed; with none, its summary's `answeredAt` says done or only started). No worker is asked or woken. |
 | Opening it | A link, `useLinks().href({ kind: "workspace", workspace }, { kind: "default" })`: where the session itself opens, which is Coding. |
 

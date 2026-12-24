@@ -54,7 +54,8 @@ const Links = tasksPlugin.table("sessions", {
 const Link = obj({ task: TaskId, session: WorkspaceId });
 
 const BoardStore = tasksPlugin.local("store", {
-	version: 1,
+	// 2: the links, `get` and `link`.
+	version: 2,
 	params: {},
 	members: {
 		cards: queries(obj({ card: Task }), { all: obj({}) }),
