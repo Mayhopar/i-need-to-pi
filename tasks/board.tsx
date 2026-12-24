@@ -5,10 +5,11 @@
 //
 // A card starts a session (Start session): the server makes it, says the task to it and links the two. From then on
 // the card says how the session stands, read from the session's row in Pi (its `activity`: followed, kept by the
-// server, so no worker is asked), and a press on that opens the session where Pi opens it (Coding).
+// server, so no worker is asked), and a press on that opens the session where Pi opens it (Coding). A session that
+// never got the task offers to send it again; one archived or removed says which, and a removed one a new start.
 
 import { Button, IconButton, Link } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	type AppProps,
@@ -23,7 +24,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type DragEvent, startTransition, useEffect, useOptimistic, useState } from "react";
+import { type DragEvent, startTransition, useEffect, useEffectEvent, useOptimistic, useState } from "react";
 import { type Column, changed, columnsOf, PRIORITY_LABELS, SESSION_LABELS, sessionState } from "./cards.ts";
 import { ColumnIcon, FlagIcon, PlayIcon } from "./icons.tsx";
 import { Board, type Card, type TaskId } from "./own.ts";
@@ -201,6 +202,7 @@ function CardView({
 }) {
 	// The card's own call: one card's start never makes another's busy.
 	const starting = useAction(board);
+	const start = () => void starting.run((ctx) => board.start({ task: card.id }, ctx));
 	return (
 		<article
 			className={styles.card}
@@ -226,17 +228,21 @@ function CardView({
 					value={card.column}
 				/>
 				{card.session === undefined ? (
-					<IconButton
-						aria-label={`Start a session for ${card.title}`}
-						data-tasks-start=""
-						disabled={starting.pending}
-						onClick={() => void starting.run((ctx) => board.start({ task: card.id }, ctx))}
+					<StartButton
+						label={`Start a session for ${card.title}`}
+						onStart={start}
+						pending={starting.pending}
 						title="Start session"
-					>
-						<PlayIcon />
-					</IconButton>
+					/>
 				) : (
-					<SessionLink session={card.session} />
+					<SessionLink
+						board={board}
+						onStart={start}
+						pending={starting.pending}
+						session={card.session}
+						task={card.id}
+						unsent={card.unsent === true}
+					/>
 				)}
 				{card.priority === "none" ? null : (
 					<span className={styles.priority} data-priority={card.priority}>
@@ -250,40 +256,134 @@ function CardView({
 	);
 }
 
+/** Start session, or one of its second tries: the play button, named for a screen reader and by its tooltip. */
+function StartButton({
+	label,
+	title,
+	pending,
+	onStart,
+}: {
+	readonly label: string;
+	readonly title: string;
+	readonly pending: boolean;
+	readonly onStart: () => void;
+}) {
+	return (
+		<IconButton aria-label={label} data-tasks-start="" disabled={pending} onClick={onStart} title={title}>
+			<PlayIcon />
+		</IconButton>
+	);
+}
+
 /** What a card reads of its session. */
 const ACTIVITY = ["activity"] as const;
 
 /** Where a link out of the app goes: where the target itself opens (a session: Coding). */
 const ITS_OWN = { kind: "default" } as const;
 
-/** How a card's session stands, as a link to it; plain words once the session is gone or out of the reader's reach. */
-function SessionLink({ session }: { readonly session: WorkspaceId }) {
+type SessionLinkProps = {
+	readonly board: BoardCalls;
+	readonly task: TaskId;
+	readonly session: WorkspaceId;
+	/** The session never got the task as its first message: Start sends it again. */
+	readonly unsent: boolean;
+	readonly pending: boolean;
+	readonly onStart: () => void;
+};
+
+/**
+ * How a card's session stands, as a link to it, with a second try where it never got its first message. A read that
+ * failed says so and nothing more; a session the page can no longer read is asked about on the server (`Gone`).
+ */
+function SessionLink(props: SessionLinkProps) {
+	const { session, unsent, pending, onStart } = props;
 	const hold = useWorkspace(session, ACTIVITY);
 	const links = useLinks();
 	switch (hold.kind) {
 		case "loading":
 			return null;
-		case "unavailable":
 		case "failed":
-			return (
-				<span className={styles.session} data-tasks-session="gone">
-					Session gone
-				</span>
-			);
+			return <Plain state="unavailable" />;
+		case "unavailable":
+			return <Gone {...props} />;
 		case "ready": {
 			const state = sessionState(hold.held.data.activity);
+			const label = unsent ? "Not sent" : SESSION_LABELS[state];
 			return (
-				<Link
-					aria-label={`Session: ${SESSION_LABELS[state]}. Open it.`}
-					className={styles.session}
-					data-tasks-session={state}
-					title="Open the session"
-					href={links.href({ kind: "workspace", workspace: session }, ITS_OWN)}
-				>
-					<WorkingMark working={state === "working"} />
-					{SESSION_LABELS[state]}
-				</Link>
+				<>
+					<Link
+						aria-label={`Session: ${label}. Open it.`}
+						className={styles.session}
+						data-tasks-session={unsent ? "unsent" : state}
+						href={links.href({ kind: "workspace", workspace: session }, ITS_OWN)}
+						title="Open the session"
+					>
+						<WorkingMark working={!unsent && state === "working"} />
+						{label}
+					</Link>
+					{unsent ? (
+						<StartButton
+							label="Send the task to its session again"
+							onStart={onStart}
+							pending={pending}
+							title="Send again"
+						/>
+					) : null}
+				</>
 			);
 		}
 	}
+}
+
+/** What a card says of a session it can't link to. */
+const PLAIN = {
+	archived: "Session archived",
+	removed: "Session removed",
+	unavailable: "Session unavailable",
+} as const;
+
+function Plain({ state }: { readonly state: keyof typeof PLAIN }) {
+	return (
+		<span className={styles.session} data-tasks-session={state}>
+			{PLAIN[state]}
+		</span>
+	);
+}
+
+/**
+ * A session the page can no longer read: archived (it can be restored, so the card keeps it), removed (the card may
+ * start another), or out of the reader's reach. The server says which, asked once when the read is lost.
+ */
+function Gone({ board, task, session, pending, onStart }: SessionLinkProps) {
+	const action = useAction(board);
+	const [answer, setAnswer] = useState<{ readonly session: WorkspaceId; readonly state: keyof typeof PLAIN }>();
+	const ask = useEffectEvent((signal: AbortSignal) =>
+		action.overlap((given: Context) => board.standing({ task }, withAbortSignal(signal, given))),
+	);
+	useEffect(() => {
+		const aborted = new AbortController();
+		void ask(aborted.signal).then((result) => {
+			if (aborted.signal.aborted) return;
+			const state =
+				result.kind === "done" && (result.value === "archived" || result.value === "removed")
+					? result.value
+					: "unavailable";
+			setAnswer({ session, state });
+		});
+		return () => aborted.abort();
+	}, [session]);
+	if (answer === undefined || answer.session !== session) return null;
+	return (
+		<>
+			<Plain state={answer.state} />
+			{answer.state === "removed" ? (
+				<StartButton
+					label="Start a new session for this task"
+					onStart={onStart}
+					pending={pending}
+					title="Start a new session"
+				/>
+			) : null}
+		</>
+	);
 }

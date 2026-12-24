@@ -1,11 +1,12 @@
 // A task's form, in a sheet: a new task (title, description, priority, the column it starts in) or one opened from
-// its card (the same fields, and Delete, which asks first). Cmd/Ctrl+Enter saves. Saving an opened task sends only
-// the fields that differ from the card as it is now, so a change someone else made meanwhile to another field stays.
+// its card (the same fields, and Delete, which asks first). Cmd/Ctrl+Enter saves. Saving an opened task sends, in
+// one call, only the fields the person changed since the sheet opened: the form keeps the card as it was then and
+// compares with that, so a field someone else changed meanwhile and the form never touched stays theirs.
 
 import { Button, Field, Form, Input, Stack, TextArea } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { ConfirmPopover, ErrorLine, type Owned, useAction } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	COLUMNS,
 	type Column,
@@ -16,6 +17,7 @@ import {
 	PRIORITIES,
 	PRIORITY_LABELS,
 	type Priority,
+	saveChange,
 	TITLE_MAX,
 } from "./cards.ts";
 import type { Card, TaskId } from "./own.ts";
@@ -36,14 +38,18 @@ export type BoardCalls = Owned & {
 	): Promise<unknown>;
 	move(args: { task: TaskId; column: Column }, ctx: Context): Promise<unknown>;
 	update(
-		args: { task: TaskId; title?: string; description?: string; priority?: Priority },
+		args: { task: TaskId; title?: string; description?: string; priority?: Priority; column?: Column },
 		ctx: Context,
 	): Promise<unknown>;
 	remove(args: { task: TaskId }, ctx: Context): Promise<unknown>;
 	start(args: { task: TaskId }, ctx: Context): Promise<unknown>;
+	standing(args: { task: TaskId }, ctx: Context): Promise<"none" | "live" | "archived" | "removed">;
 };
 
-/** The form of `card`, or of a new task without one; `onDone` once it saved or deleted. */
+/**
+ * The form of `card`, or of a new task without one; `onDone` once it saved or deleted, unless the form has gone by
+ * then (its sheet closed while the call was out: whatever is open now is not its to close).
+ */
 export function TaskForm({
 	card,
 	board,
@@ -53,35 +59,37 @@ export function TaskForm({
 	readonly board: BoardCalls;
 	readonly onDone: () => void;
 }) {
-	const [title, setTitle] = useState(card?.title ?? "");
-	const [description, setDescription] = useState(card?.description ?? "");
-	const [priority, setPriority] = useState<Priority>(card?.priority ?? "none");
-	const [column, setColumn] = useState<Column>(card?.column ?? "backlog");
+	// The card as it was when the form opened: what the fields start from and what a save compares with.
+	const [opened] = useState(card);
+	const [title, setTitle] = useState(opened?.title ?? "");
+	const [description, setDescription] = useState(opened?.description ?? "");
+	const [priority, setPriority] = useState<Priority>(opened?.priority ?? "none");
+	const [column, setColumn] = useState<Column>(opened?.column ?? "backlog");
 	const action = useAction(board);
+	const shown = useRef(true);
+	useEffect(() => {
+		shown.current = true;
+		return () => {
+			shown.current = false;
+		};
+	}, []);
+	const done = () => {
+		if (shown.current) onDone();
+	};
 
 	const clean = cleanTitle(title);
-	const dirty =
-		card === undefined ||
-		clean !== card.title ||
-		description !== card.description ||
-		priority !== card.priority ||
-		column !== card.column;
-	const ready = clean !== null && dirty;
+	const draft = { title, description, priority, column };
+	const change = opened === undefined ? null : saveChange(opened, draft);
+	const ready = clean !== null && (opened === undefined || (change !== null && Object.keys(change).length > 0));
 
 	const save = async () => {
-		if (clean === null || !dirty) return;
-		const result = await action.run(async (ctx) => {
-			if (card === undefined) return board.add({ title: clean, description, priority, column }, ctx);
-			const texts = {
-				...(clean === card.title ? {} : { title: clean }),
-				...(description === card.description ? {} : { description }),
-				...(priority === card.priority ? {} : { priority }),
-			};
-			if (Object.keys(texts).length > 0) await board.update({ task: card.id, ...texts }, ctx);
-			if (column !== card.column) await board.move({ task: card.id, column }, ctx);
-			return null;
-		});
-		if (result.kind === "done") onDone();
+		if (clean === null || !ready) return;
+		const result = await action.run(async (ctx) =>
+			opened === undefined
+				? board.add({ ...draft, title: clean }, ctx)
+				: board.update({ task: opened.id, ...change }, ctx),
+		);
+		if (result.kind === "done") done();
 	};
 
 	return (
@@ -132,9 +140,13 @@ export function TaskForm({
 							act="Delete"
 							onConfirm={async (ctx) => {
 								await board.remove({ task: card.id }, ctx);
-								onDone();
+								done();
 							}}
-							text="The task is removed from the board for good."
+							text={
+								card.session === undefined
+									? "The task is removed from the board for good."
+									: "The task is removed from the board for good. Its session stays and keeps running."
+							}
 							title="Delete this task?"
 							trigger={
 								<Button data-tasks-delete="" hierarchy="tertiary" semantic="negative">

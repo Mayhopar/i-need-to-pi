@@ -18,6 +18,9 @@ const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),
 	import("@earendil-works/pi-roam/v1/testing"),
 	import("@earendil-works/pi-roam/v1/server"),
+	import("@earendil-works/pi-roam/v1/sessions"),
+	import("../own.ts"),
+	import("../own.server.ts"),
 ]).catch(() => null);
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
 
@@ -27,7 +30,7 @@ const card = (title: string, column?: string) =>
 
 for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 	describe(`the board on a page (${look})`, { skip }, () => {
-		const [v1, testing, server] = kit!;
+		const [v1, testing, server, sessions, own, ownServer] = kit!;
 		const context = v1.BACKGROUND_CONTEXT;
 		let page: Awaited<ReturnType<typeof testing.openPage>>;
 		const shot = async (name: string) => {
@@ -63,6 +66,8 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				`[...document.querySelectorAll('[role="option"]')].every((o) => !o.checkVisibility())`,
 			);
 		};
+
+		const boardOf = (ctx: Parameters<Parameters<typeof page.server.host.root>[0]>[0]) => ctx.get(own.Board, {});
 
 		it("adds, moves, filters, changes and deletes a task", async () => {
 			const { browser } = page;
@@ -127,10 +132,29 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await browser.click("[data-test-open] button");
 			await browser.wait(`document.querySelector('[data-tasks-title]')?.value === "Write the report"`);
 			await shot("7-opened");
+			// Someone else changes another field while the sheet is open: the save leaves it theirs.
+			const opened = await browser.evaluate<string>(
+				`document.querySelector("[data-test-open]").getAttribute("data-tasks-card")`,
+			);
+			const elsewhere = await page.server.client(page.as, context);
+			const task = opened as Parameters<Awaited<ReturnType<typeof boardOf>>["update"]>[0]["task"];
+			await elsewhere.root(
+				async (ctx) =>
+					(await boardOf(ctx)).update({ task, description: "Changed elsewhere.", priority: "low" }, ctx),
+				context,
+			);
+			await browser.wait(`${card("Write the report")}?.querySelector('[data-priority="low"]') != null`);
 			await browser.type("[data-tasks-title]", " today");
 			await browser.click("[data-tasks-save]");
 			await browser.wait(`${card("Write the report today", "backlog")} !== undefined`);
 			await browser.wait(`document.querySelector('[data-tasks-title]') === null`);
+			const kept = await elsewhere.root(async (ctx) => (await boardOf(ctx)).list({}, ctx), context);
+			assert.deepEqual(
+				kept
+					.filter(({ id }) => id === task)
+					.map(({ title, description, priority }) => [title, description, priority]),
+				[["Write the report today", "Changed elsewhere.", "low"]],
+			);
 
 			// Deleted, after the question.
 			await browser.evaluate(`${card("Write the report today")}.setAttribute("data-test-open", "")`);
@@ -160,9 +184,39 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await browser.click("[data-tasks-start]");
 			await browser.wait(`${card("Call the bank", "in-progress")}?.querySelector('[data-tasks-session]') != null`);
 			await shot("10-started");
-			await browser.wait(`document.querySelector('[data-tasks-session="done"]') !== null`);
-			await shot("11-done");
+			await browser.wait(`document.querySelector('[data-tasks-session="idle"]') !== null`);
+			await shot("11-idle");
 			assert.equal(await browser.evaluate(`document.querySelector('[data-tasks-start]')`), null);
+
+			// Its session archived, the card says so and offers no start; restored, it links again.
+			const session = await browser.evaluate<string>(
+				`new URL(document.querySelector('[data-tasks-session]').href).pathname`,
+			);
+			const id = session.split("/").filter(Boolean).at(-1) as import("@earendil-works/pi-roam/v1").WorkspaceId;
+			type Move = NonNullable<ReturnType<typeof v1.withTicks<typeof v1.Workspace, "move">>>;
+			const onPi = async (act: (move: Move, ctx: Parameters<Move["archiveWorkspace"]>[1]) => Promise<unknown>) => {
+				const client = await page.server.client(page.as, context);
+				await client.root(async (ctx) => {
+					await act(v1.withTicks(await ctx.get(v1.Workspace, { workspace: pi }), "move")!, ctx);
+				}, context);
+			};
+			await onPi((move, ctx) => move.archiveWorkspace({ workspace: id, archived: true }, ctx));
+			await browser.wait(`document.querySelector('[data-tasks-session="archived"]') !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector('[data-tasks-start]')`), null);
+			await shot("11a-archived");
+			await onPi((move, ctx) => move.archiveWorkspace({ workspace: id, archived: false }, ctx));
+			await browser.wait(`document.querySelector('a[data-tasks-session]') !== null`);
+
+			// Removed, the card says so and starts another.
+			await onPi((move, ctx) => move.removeWorkspace({ workspace: id }, ctx));
+			await browser.wait(`document.querySelector('[data-tasks-session="removed"]') !== null`);
+			await shot("11b-removed");
+			await browser.click("[data-tasks-start]");
+			await browser.wait(`document.querySelector('a[data-tasks-session="idle"]') !== null`);
+			assert.notEqual(
+				await browser.evaluate(`new URL(document.querySelector('[data-tasks-session]').href).pathname`),
+				session,
+			);
 
 			await browser.click("[data-tasks-session]");
 			await browser.wait(
@@ -173,6 +227,48 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				"the session shows the task as its first message",
 			);
 			await shot("12-session");
+
+			assert.deepEqual(await browser.leave(), []);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		});
+
+		it("offers to send the task again where its session never got it", async () => {
+			const { browser } = page;
+			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+			const provider = await testing.testModelProvider(
+				page.server,
+				{ workspace: pi, by: page.as, script: ["On it."] },
+				context,
+			);
+			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
+			const client = await page.server.client(page.as, context);
+			const task = await client.root(
+				async (ctx) => (await ctx.get(own.Board, {})).add({ title: "Half started" }, ctx),
+				context,
+			);
+			await page.server.host.root(async (root) => {
+				const made = await server.makeWorkspace(
+					await root.get(server.Things, {}),
+					sessions.SessionWorkspace,
+					{
+						workspace: pi,
+						name: "Half started",
+						input: { model },
+						by: { kind: "person", person: page.as.person },
+					},
+					root,
+				);
+				await (await root.get(ownServer.BoardStore, {})).link({ task: task.id, session: made.workspace }, root);
+			}, context);
+
+			await page.open("/?app=local.tasks.app");
+			const mine = `[data-tasks-card="${task.id}"]`;
+			await browser.wait(`document.querySelector('${mine} [data-tasks-session="unsent"]') !== null`);
+			await shot("13-unsent");
+			await browser.click(`${mine} [data-tasks-start]`);
+			await browser.wait(`document.querySelector('${mine} [data-tasks-session="idle"]') !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector('${mine} [data-tasks-start]')`), null);
 
 			assert.deepEqual(await browser.leave(), []);
 			assert.deepEqual(browser.errors, []);

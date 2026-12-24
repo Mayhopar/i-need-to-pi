@@ -44,7 +44,6 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	min-block-size: 0;
 	overflow-x: auto;
-	scroll-snap-type: x proximity;
 }
 
 /* Five share the width down to 13rem each; narrower than that (a phone), they scroll sideways. */
@@ -56,7 +55,13 @@
 	min-inline-size: 0;
 	max-inline-size: 26rem;
 	border-radius: var(--semantic-dimension-radius-medium);
-	scroll-snap-align: start;
+}
+
+/* On a phone a column takes most of the width, the next one showing at the edge. */
+@media (max-width: 48rem) {
+	.column {
+		flex-basis: 80%;
+	}
 }
 
 /* Where a dragged card would land. */
@@ -153,9 +158,11 @@
 	outline-offset: var(--semantic-dimension-border-width-focus-ring);
 }
 
-/* The picker's quiet trigger has its own inline padding: pulled back so its words start where the title does. */
+/* The picker's quiet trigger has its own inline padding: pulled back so its words start where the title does. What
+ * doesn't fit beside it (a long word about the session) goes to a second line, never out of the card. */
 .foot {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -181,7 +188,8 @@
 }
 
 /* Asking for the person: the card's own text, not its muted one. */
-.session[data-tasks-session="needs-you"] {
+.session[data-tasks-session="needs-you"],
+.session[data-tasks-session="unsent"] {
 	color: var(--semantic-color-text-primary);
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
@@ -190,10 +198,17 @@
 	color: var(--semantic-color-text-negative);
 }
 
-.session[data-tasks-session="done"],
+.session[data-tasks-session="idle"],
 .session[data-tasks-session="started"],
-.session[data-tasks-session="gone"] {
+.session[data-tasks-session="archived"],
+.session[data-tasks-session="removed"],
+.session[data-tasks-session="unavailable"] {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* A second try stands right after what it retries. */
+.session:has(+ [data-tasks-start]) {
+	margin-inline-end: 0;
 }
 
 .foot [data-tasks-start] {
