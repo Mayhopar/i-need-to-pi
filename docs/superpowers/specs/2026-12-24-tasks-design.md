@@ -43,9 +43,9 @@ Folder `tasks/`, plugin `local.tasks`, version 0.1.0, requires `pi.harness` (and
 
 | Part | Pi Roam's API |
 | --- | --- |
-| The board's data | A table `tasksPlugin.table("tasks", …)`, one row per task, keyed by the task's id (`uuidv7()`), behind a store `tasksPlugin.local("store", …)` (as `limits/server.ts`). At most 500 tasks. |
+| The board's data | A table `tasksPlugin.table("tasks", …)`, one row per task, keyed by the task's id (`uuidv7()`), behind a store `tasksPlugin.local("store", …)` (as `limits/server.ts`). The stored cell has a schema of its own (`own.server.ts`: plain strings, no bounds, no lists), read through `taskOf`, so the wire's schema can change without the stored data changing; taking a column or a priority away is still a stored-data change. At most 500 tasks. |
 | What pages and agents hold | `Board = tasksPlugin.remote("board", { params: {}, hostAddress: () => Server(), admission: obj({}), state: { cards: arr(Card) }, methods: { list, add, move, update, remove } })` in `own.ts`. `cards` is a followed state: every holder sees a change when it commits. |
-| Who may hold it | The Pi's owners (`admitOwner`, `/v1/server`) and any session's worker (`principal.kind === "worker"`), which is how agents reach it. |
+| Who may hold it | The Pi's owners (`admitOwner`, `/v1/server`) and any session's worker (`principal.kind === "worker"`), which is how agents reach it. So every agent of every session in the Pi reads and changes the whole board, whoever started the session: right for a Pi with one owner, and to be narrowed before a Pi is shared. |
 | The app | `appView(self, { id: tasksPlugin.app("app"), title, icon, component })` (`/v1/web`): listed with Pi's apps, drawn at `/?app=local.tasks.app`. It shows the board wherever it is asked to draw: the board is the Pi's, not a place's. |
 | Reading and calling on the page | `useHeld(Board, {}, ["cards"])`, calls through `useAction(held)`; a move shows at once by React's `useOptimistic`, as Pi's docs say to. |
 | Sheets | `SheetFrame` with `useSheet()` (`/v1/web`): a modal on a desktop, a full sheet on a phone, closed by Back. |
@@ -73,6 +73,13 @@ Verified against Pi Roam 1.10 and built, each part the way a built-in plugin doe
 | The link | A second table, `tasksPlugin.table("sessions", …)`, a row per task that started one; written with the move to In progress in one transaction. The task's stored row is unchanged, so the first slice's data needs no migration; the board's and the store's contracts are version 2, as a member change asks, so the slices can also be applied one after the other. A task starts one session, once. |
 | The state on the card | `useWorkspace(session, ["activity"])` (`/v1/web`): the session's row facts in Pi, followed, kept by the server (`attention`: none, working, needs-you, failed; with none, its summary's `answeredAt` says done or only started). No worker is asked or woken. |
 | Opening it | A link, `useLinks().href({ kind: "workspace", workspace }, { kind: "default" })`: where the session itself opens, which is Coding. |
+
+After review:
+
+- A start is taken up where it stopped. The link remembers whether the session got its message (`sent`); a card whose session did not says "Not sent", and Start sends it again with the same request id, so it is taken once. A session made for a task that could not be linked is archived.
+- `Things.archivedOf` (as the onboarding plugin asks) tells an archived session (kept: it can be restored) from a removed one (Start makes a new one). A read of the session that failed says "Session unavailable" and nothing more.
+- A session whose turn ended reads "Idle", not "Done": the column says whether the task is done.
+- The form saves, in one call, what the person changed since it opened.
 
 Left out: starting in a project of the person's choice (it is Global, always), unlinking a card from its session, and a tool for agents to start one.
 
