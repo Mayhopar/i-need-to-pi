@@ -10,5 +10,6 @@ export const messages = graphPlugin.messages({
 		zoomOut: "Agent Graph: Zoom out",
 		fit: "Agent Graph: Fit to view",
 		jump: "Agent Graph: Jump to running work",
+		toggle: "Agent Graph: Open or close",
 	},
 });

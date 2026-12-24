@@ -1,7 +1,8 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, command } from "@earendil-works/pi-roam/v1/web";
+import { appView, command, pageHold } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { GraphAppView } from "./app.tsx";
+import { BarButton } from "./bar.tsx";
 import { GRAPH_COMMANDS } from "./commands.ts";
 import { GraphIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
@@ -9,8 +10,15 @@ import { GraphApp, GraphPane } from "./own.web.ts";
 import { GraphPaneView } from "./pane.tsx";
 
 export default defineFacet((_host, self) => {
-	// In the app switcher: every recent session's graph.
-	appView(self, { id: GraphApp, title: messages.message("title"), icon: GraphIcon, component: GraphAppView });
+	// Every recent session's graph. Not in the app switcher's list: its door is the title bar's button, on every page.
+	appView(self, {
+		id: GraphApp,
+		title: messages.message("title"),
+		icon: GraphIcon,
+		component: GraphAppView,
+		listed: false,
+	});
+	pageHold(self, BarButton);
 	// In a session's "+" menu in Coding: that session's graph, beside its chat.
 	self.contribute(SessionParts, [
 		sidePart({ token: GraphPane, title: messages.message("title"), icon: GraphIcon, component: GraphPaneView }),
