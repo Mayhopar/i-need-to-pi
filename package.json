@@ -13,7 +13,8 @@
 		"plugins": [
 			"facelift",
 			"framelift",
-			"limits"
+			"limits",
+			"status"
 		]
 	},
 	"peerDependencies": {
