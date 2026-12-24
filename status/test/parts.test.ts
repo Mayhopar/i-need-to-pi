@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { countsOf, gitOf, partsOf } from "../parts.ts";
+import { countsOf, dueOnFocus, FOCUS_REST_MS, gitOf, partsOf } from "../parts.ts";
 
 const none = { running: 0, failed: 0, done: 0 };
 
@@ -71,3 +71,9 @@ it("groups runs as Pi does", () =>
 		),
 		{ running: 2, failed: 1, done: 2 },
 	));
+
+it("reads again on focus only after a rest", () => {
+	assert.equal(dueOnFocus(null, 1000), true);
+	assert.equal(dueOnFocus(1000, 1000 + FOCUS_REST_MS - 1), false);
+	assert.equal(dueOnFocus(1000, 1000 + FOCUS_REST_MS), true);
+});

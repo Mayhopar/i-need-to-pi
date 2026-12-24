@@ -90,3 +90,9 @@ export function partsOf(counts: Counts, git: Git | null): readonly Part[] {
 		parts.push({ key: "ahead", text: `${count(git.ahead, git.aheadCut)} ahead of ${git.base}`, tone: "normal" });
 	return parts;
 }
+
+/** How long after a read the window's focus asks for no other: switching windows back and forth reads once. */
+export const FOCUS_REST_MS = 5000;
+
+/** Whether the window's focus at `now` asks for a read, the last one asked at `last` (null: none yet). */
+export const dueOnFocus = (last: number | null, now: number) => last === null || now - last >= FOCUS_REST_MS;

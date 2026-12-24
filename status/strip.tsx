@@ -9,7 +9,7 @@
 // ends and when the window gets the focus back, never by a timer. The last answer stays while the next loads; a read
 // that fails or is refused says nothing.
 
-import { type Context, NO_TIME, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Context, NO_TIME, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
@@ -20,7 +20,7 @@ import { ChangesPaneToken } from "@earendil-works/pi-roam/v1/web/vcs";
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AheadIcon, UncommittedIcon } from "./icons.tsx";
 import { List } from "./list.tsx";
-import { type Counts, countsOf, type Git, gitOf, type Part, partsOf } from "./parts.ts";
+import { type Counts, countsOf, dueOnFocus, type Git, gitOf, type Part, partsOf } from "./parts.ts";
 import styles from "./status.module.css";
 
 /** What the strip reads of the session's agent thing. */
@@ -70,7 +70,8 @@ export function Strip({ session }: { readonly session: SessionId }) {
 
 	if (parts.length === 0) return null;
 	return (
-		<div className={styles.strip} data-status-strip="" ref={line}>
+		// `data-subagents-bar`: Coding's frame hides the line above the input unless it holds one (its own chip's mark).
+		<div className={styles.strip} data-status-strip="" data-subagents-bar="" ref={line}>
 			<Popover.Root popup={popup}>
 				{parts.map((part) =>
 					part.key === "subagents" || part.key === "failed" ? (
@@ -165,16 +166,28 @@ function useSettled(counts: Counts): Counts {
 	return working || none || rested.running === 0 ? counts : rested;
 }
 
-/** How often to read the repository again: a count up at each drop of `busy` (a run ended) and each focus of the window. */
+/**
+ * How often to read the repository again: a count up at each drop of `busy` (a run ended) and at the window's focus,
+ * at most once per `FOCUS_REST_MS` after the last count.
+ */
 function useEnds(busy: number): number {
 	const [ends, setEnds] = useState(0);
 	const was = useRef(busy);
+	const last = useRef<number | null>(null);
 	useEffect(() => {
-		if (busy < was.current) setEnds((count) => count + 1);
+		if (busy < was.current) {
+			last.current = Date.now();
+			setEnds((count) => count + 1);
+		}
 		was.current = busy;
 	}, [busy]);
 	useEffect(() => {
-		const onFocus = () => setEnds((count) => count + 1);
+		const onFocus = () => {
+			const now = Date.now();
+			if (!dueOnFocus(last.current, now)) return;
+			last.current = now;
+			setEnds((count) => count + 1);
+		};
 		window.addEventListener("focus", onFocus);
 		return () => window.removeEventListener("focus", onFocus);
 	}, []);
@@ -191,7 +204,9 @@ function useGit(session: SessionId, generation: number): Git | null {
 	const [answer, setAnswer] = useState<{ readonly place: string; readonly git: Git | null }>();
 	const place = location === null ? undefined : `${session}\n${location.machine}\n${location.folder}`;
 	const read = useEffectEvent((at: Location, signal: AbortSignal) =>
-		action.overlap(async (ctx: Context) => {
+		// The signal ends a read no longer wanted on the machine too (a new place, a newer read), as Pi's panes do.
+		action.overlap(async (given: Context) => {
+			const ctx = withAbortSignal(signal, given);
 			const stack = await review!.stack({ at }, ctx);
 			if (stack.kind === "none" || signal.aborted) return gitOf(null, null);
 			const [first] = stack.stack.revisions;

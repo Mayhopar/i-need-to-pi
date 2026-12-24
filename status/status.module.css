@@ -1,13 +1,15 @@
 /* The strip above a session's input (strip.tsx) and the subagents' list it opens (list.tsx). Pi's tokens only: no
  * card, no edge, the composer footer's text. */
 
-/* Starts where the composer's field starts, as Pi's own bar does (`--transcript-composer-hang-inset`). */
+/* Starts where the composer's field starts, as Pi's own bar does (`--transcript-composer-hang-inset`). One row, cut
+ * at its end where it is too narrow: Coding keeps one row's room for it above the input, a second would cover the
+ * conversation's last line. */
 .strip {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-medium);
 	min-inline-size: 0;
+	overflow: hidden;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 	padding-inline: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-primary);
@@ -26,6 +28,7 @@
 	color: inherit;
 	font: inherit;
 	white-space: nowrap;
+	flex: none;
 }
 
 .part[data-status-tone="muted"] {
