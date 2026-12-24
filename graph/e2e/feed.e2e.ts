@@ -148,6 +148,57 @@ it("a worker started anew reads its history back, and the turns stay as they wer
 	assert.equal(rows[1]?.began, before?.began);
 });
 
+it("an archived subagent's turns are dropped", async () => {
+	// The main agent spawns a subagent that is archived once it answered (`once`), then answers itself. Each of the
+	// two runs a short command on its way (a conversation takes the script's answers from its start), so the
+	// subagent's turn is reported before it is archived.
+	const helped = await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: owner.person } as const;
+		const pi: WorkspaceId = await things.pi({}, ctx);
+		const code =
+			'const a = await tools.pi__subagents__tools__spawn({ name: "helper", task: "Say hi.", once: true }); return JSON.stringify(a);';
+		const provider = await testModelProvider(
+			t,
+			{
+				workspace: pi,
+				by: owner,
+				script: [callAnswer("codemode", { code }), callAnswer("bash", { command: "sleep 2" }), "Hi."],
+			},
+			context,
+		);
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const made = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{ workspace: pi, name: "Helped", input: { model }, by },
+			ctx,
+		);
+		return sessionOf(made.workspace);
+	}, context);
+	let seen = false;
+	const rows = await as(owner, async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: helped, kind: AgentKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+		const agent = await ctx.get(AgentKind.contract, { workspace: helped, thing: idOf(AgentKind, row!)! });
+		const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+		const graph = await ctx.get(SessionGraph, { session: helped });
+		const feed = await ctx.get(AgentConversation, { session: helped, conversation: main });
+		await withTicks(feed, "send")!.submit({ parts: ["Get help."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		return until(
+			graph.turns,
+			(found) => {
+				const others = found.some((each) => each.conversation !== main);
+				seen ||= others;
+				return !others && found.some((each) => each.conversation === main && each.turn.outcome === "answered");
+			},
+			within("the main conversation's turn alone", ctx),
+		);
+	});
+	assert.equal(rows.length, 1);
+	assert.equal(seen, true, "the subagent's turn was reported while it worked");
+});
+
 it("someone with no role in the session is refused its turns", async () => {
 	await assert.rejects(
 		as(stranger, async (ctx) => {

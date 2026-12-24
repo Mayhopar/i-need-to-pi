@@ -137,7 +137,7 @@ shown turns shows under the session only while it works.
   the view's arithmetic.
 - `graph/e2e/feed.e2e.ts`, on Pi Roam's own test server (a real server, a real worker process, a scripted model): a
   worker's turns reach a reader through the server; a worker started anew reads its history back to the same turns;
-  someone with no role in the session is refused.
+  an archived subagent's turns are dropped; someone with no role in the session is refused.
 - `graph/e2e/page.e2e.ts`, the same server with headless Chromium: the app and the pane drawn from real sessions (a
   running call, a long turn, a subagent), the details, the session beside, the controls, a turn arriving live, and no
   error in the page's console. Its screenshots are what the look was judged from, with and without the bundle's other

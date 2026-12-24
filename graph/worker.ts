@@ -268,7 +268,7 @@ class Reporter {
 		}
 	}
 
-	/** The conversations to follow now: the main one and each subagent not archived; the others let go. */
+	/** The conversations to follow now: the main one and each subagent not archived; the others let go, their turns dropped. */
 	async #find(durable: Harness, config: KnownSettings, context: Context): Promise<void> {
 		const found = new Map<ConversationId, ConversationRecord>();
 		let cursor: Cursor | undefined;
@@ -282,7 +282,16 @@ class Reporter {
 			}
 			cursor = page.next;
 		} while (cursor !== undefined);
-		for (const id of [...this.#followed.keys()]) if (!found.has(id)) this.#followed.delete(id);
+		// A conversation no longer followed (a subagent archived, another conversation made main) keeps no turns on the
+		// server: a restored one is found again and read back.
+		for (const [id, { record }] of [...this.#followed]) {
+			if (found.has(id)) continue;
+			this.#followed.delete(id);
+			await this.#feed.report(
+				{ conversation: conversationKey(record.id), began: 0, owner: "", keep: [], turns: [] },
+				context,
+			);
+		}
 		for (const [id, record] of found) {
 			if (this.#followed.has(id)) continue;
 			const max = conversationKey(id) === config.main ? PANE_TURNS : SUBAGENT_TURNS;
