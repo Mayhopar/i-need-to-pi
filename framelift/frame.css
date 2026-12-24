@@ -394,7 +394,9 @@ svg[data-frame-icon] > path {
 		padding-inline: 10px;
 	}
 
-	[data-coding-sidebar] [data-coding-rail-foot] > :is([data-icon-button], [data-coding-rail-collapse]) {
+	/* Our buttons in the title bar (bar.tsx) are the same buttons: this rule and the next are theirs too. */
+	[data-coding-sidebar] [data-coding-rail-foot] > :is([data-icon-button], [data-coding-rail-collapse]),
+	header[data-title-bar] [data-frame-bar-button][data-frame-bar-button] {
 		flex: none;
 		inline-size: var(--frame-control);
 		block-size: var(--frame-control);
@@ -402,7 +404,8 @@ svg[data-frame-icon] > path {
 		border-radius: var(--semantic-dimension-radius-medium);
 	}
 
-	[data-coding-sidebar] [data-coding-rail-foot] > [data-icon-button]::before {
+	[data-coding-sidebar] [data-coding-rail-foot] > [data-icon-button]::before,
+	header[data-title-bar] [data-frame-bar-button][data-frame-bar-button]::before {
 		inline-size: 100%;
 		block-size: 100%;
 	}
@@ -648,15 +651,10 @@ svg[data-frame-icon] > path {
 		margin-inline-end: auto;
 	}
 
-	/* Collapsed, the foot is a column of icons: the account is its initial, last. */
+	/* Collapsed, the foot is a column of icons: the account last. */
 	[data-coding-sidebar][data-collapsed]
 		[data-coding-rail-foot]
 		> [data-frame-account][data-frame-account][data-frame-account] {
 		order: 3;
-		padding: 0;
-	}
-
-	[data-coding-sidebar][data-collapsed] [data-coding-rail-foot] > [data-frame-account] > :not([data-person-initial]) {
-		display: none;
 	}
 }

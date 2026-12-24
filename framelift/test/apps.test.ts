@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { appOf, panelDoes, panelPressed, partOfPane, pinDoes, pinPressed, pinsOf, rowsOf, withPin } from "../apps.ts";
+import {
+	appOf,
+	edgeOf,
+	panelDoes,
+	panelPressed,
+	partOfPane,
+	pinDoes,
+	pinPressed,
+	pinsOf,
+	rowsOf,
+	withPin,
+} from "../apps.ts";
 
 const noop = () => {};
 
@@ -102,4 +113,12 @@ it("says what a pinned app's button does and reads", () => {
 	assert.equal(pinPressed({ ...none, whole: true, inWhole: true }), true);
 	// An app without a full-screen form is never "in" one.
 	assert.equal(pinDoes({ ...none, inWhole: true }), "none");
+});
+
+it("writes where the content area starts as a length, whole and never left of the window", () => {
+	assert.equal(edgeOf(304.4), "304px");
+	assert.equal(edgeOf(52.5), "53px");
+	assert.equal(edgeOf(0), "0px");
+	assert.equal(edgeOf(-12), "0px");
+	assert.equal(edgeOf(Number.NaN), "0px");
 });

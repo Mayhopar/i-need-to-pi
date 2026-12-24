@@ -145,3 +145,11 @@ export function pinDoes(at: PinAt): "leave" | "close" | "open" | "whole" | "none
 export function pinPressed(at: PinAt): boolean {
 	return (at.whole && at.inWhole) || (at.area && at.shown);
 }
+
+/**
+ * Where the content area starts (`left`: its left edge in the window, px) as the length the stylesheet places the
+ * sidebar's toggle by: whole pixels, never left of the window, `0px` for a measure that is no number.
+ */
+export function edgeOf(left: number): string {
+	return `${Number.isFinite(left) ? Math.max(0, Math.round(left)) : 0}px`;
+}

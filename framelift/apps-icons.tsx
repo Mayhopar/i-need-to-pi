@@ -50,6 +50,3 @@ export const PinIcon = () => (
 		]}
 	/>
 );
-
-/** Lucide's chevron-down. */
-export const ChevronDownIcon = () => <Icon paths={["m6 9 6 6 6-6"]} />;
