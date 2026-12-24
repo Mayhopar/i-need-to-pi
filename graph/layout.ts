@@ -208,16 +208,18 @@ const FIT_FOOT = 56;
 /**
  * The view that shows a picture of `size` in `frame`: whole and centered where it fits at `least` scale or more (never
  * above 1); else at `least`, framing `focus` (a node's corner: the newest running work) with its card's end inside, so
- * its ancestors stay in view to its left.
+ * its ancestors stay in view to its left. `room`: what the bars over the frame take at its top and its foot.
  */
 export function fitView(
 	size: { readonly width: number; readonly height: number },
 	frame: { readonly width: number; readonly height: number },
 	focus: { readonly x: number; readonly y: number } | null,
 	least: number,
+	room: { readonly top: number; readonly foot: number } = { top: FIT_TOP, foot: FIT_FOOT },
 ): View {
+	const { top } = room;
 	const roomX = frame.width - FIT_PAD * 2;
-	const roomY = frame.height - FIT_TOP - FIT_FOOT;
+	const roomY = Math.max(NODE_HEIGHT, frame.height - top - room.foot);
 	const scale = Math.min(1, Math.max(least, Math.min(roomX / size.width, roomY / size.height)));
 	const fitsX = size.width * scale <= roomX;
 	const fitsY = size.height * scale <= roomY;
@@ -228,8 +230,8 @@ export function fitView(
 			? (frame.width - size.width * scale) / 2
 			: Math.min(FIT_PAD, frame.width - FIT_PAD - (at.x + NODE_WIDTH) * scale),
 		y: fitsY
-			? FIT_TOP + (roomY - size.height * scale) / 2
-			: Math.min(FIT_TOP, (frame.height + FIT_TOP) / 2 - (at.y + NODE_HEIGHT / 2) * scale),
+			? top + (roomY - size.height * scale) / 2
+			: Math.min(top, top + roomY / 2 - (at.y + NODE_HEIGHT / 2) * scale),
 	};
 }
 
