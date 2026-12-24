@@ -36,14 +36,13 @@ import {
 	owner as machineOwner,
 	type OpenedPage,
 	openPage,
+	PHONE,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SessionGraph, type TurnRow } from "../own.ts";
-
-const BUNDLE = process.env.GRAPH_E2E_BUNDLE;
 
 let page: OpenedPage;
 let folder: FolderPath;
@@ -77,9 +76,9 @@ before(async () => {
 	folder = ids.folder(await mkdtemp(join(tmpdir(), "graph-page-")));
 	page = await openPage(
 		{
-			// With `GRAPH_E2E_BUNDLE` (the bundle's folder, under a name other than `graph`) the bundle's other plugins
-			// load too: the graph in the bundle's own look.
-			plugins: [TEST_MODEL_PROVIDER, join(import.meta.dirname, ".."), ...(BUNDLE === undefined ? [] : [BUNDLE])],
+			// The whole bundle, as the root's `package.json` lists it: the graph in the bundle's own look (Framelift
+			// restyles the title bar and the rail).
+			plugins: [TEST_MODEL_PROVIDER, join(import.meta.dirname, "../..")],
 			as: machineOwner,
 			viewport: DESKTOP,
 		},
@@ -293,5 +292,96 @@ it("the pane hangs a subagent under the turn that spawned it", async () => {
 	);
 	await browser.wait(`location.href.includes('pi.subagents')`);
 	await shot("pane-subagent-opened");
+	assert.deepEqual(browser.errors, []);
+});
+
+/** The door's state, and whether it lies inside the viewport, unhidden. */
+const door = () =>
+	page.browser.evaluate<{ pressed: string | null; seen: boolean } | null>(
+		`(() => { const b = document.querySelector('[data-graph-door]'); if (!b) return null; const r = b.getBoundingClientRect(); return { pressed: b.getAttribute('aria-pressed'), seen: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; })()`,
+	);
+
+it("the title bar's button opens the graph from any page and goes back", async () => {
+	const { browser } = page;
+	const session = `/w/${pi}/${home}/${fix}`;
+	// On a session in Coding, at Home's address, and on a Settings face.
+	for (const [name, path] of [
+		["settings", `/w/${pi}/settings`],
+		["coding", `${session}?app=pi.coding.app`],
+	] as const) {
+		await page.open(path);
+		await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+		assert.deepEqual(await door(), { pressed: "false", seen: true }, name);
+		await shot(`bar-${name}`);
+	}
+	await browser.colorScheme("dark");
+	await shot("bar-coding-dark");
+	await browser.colorScheme("light");
+	// A press: the graph, the button pressed.
+	await browser.click("[data-graph-door]");
+	await browser.wait(`document.querySelector('[data-graph-app]') !== null`);
+	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'true'`);
+	assert.match(await browser.evaluate<string>("location.search"), /app=local\.graph\.app/);
+	await browser.wait(`document.querySelectorAll('[data-graph-kind="tool"]').length > 0`);
+	await shot("bar-graph");
+	await browser.colorScheme("dark");
+	await shot("bar-graph-dark");
+	await browser.colorScheme("light");
+	// A host that draws window buttons at the bar's start tells the page their room (`--titlebar-area-x`, as the Mac
+	// app's bridge sets it): the bar keeps its items, this one among them, clear of it. Only the bar's own rule is
+	// checked here, with the variable set by hand; the Mac app itself is not run.
+	await browser.evaluate(
+		`document.documentElement.style.setProperty('--titlebar-area-x', '90px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 90px)')`,
+	);
+	assert.ok((await browser.box("[data-graph-door]")).x >= 90);
+	await shot("bar-graph-host-room");
+	await browser.evaluate(
+		`document.documentElement.style.removeProperty('--titlebar-area-x'), document.documentElement.style.removeProperty('--titlebar-area-width')`,
+	);
+	// Inside the graph, a session opened beside: still the graph, still pressed.
+	await browser.evaluate(
+		`document.querySelector('[data-graph-node="s:${notes}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-side]') !== null`);
+	assert.equal((await door())?.pressed, "true");
+	// A press again: back where the person was, the session in Coding, in the graph's place in the history.
+	const before = (await browser.history()).urls.length;
+	await browser.click("[data-graph-door]");
+	await browser.wait(
+		`location.pathname === ${JSON.stringify(session)} && document.querySelector('[data-graph-app]') === null`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'false'`);
+	assert.match(await browser.evaluate<string>("location.search"), /app=pi\.coding\.app/);
+	assert.equal((await browser.history()).urls.length, before);
+	assert.deepEqual(browser.errors, []);
+});
+
+it("the button opened at the graph's own address goes home", async () => {
+	const { browser } = page;
+	await page.open("/?app=local.graph.app");
+	await browser.evaluate("sessionStorage.clear()");
+	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'true'`);
+	await browser.click("[data-graph-door]");
+	await browser.wait(
+		`document.querySelector('[data-graph-app]') === null && !location.search.includes('local.graph.app')`,
+	);
+	assert.equal(
+		await browser.evaluate<string>("location.pathname.startsWith('/w/') || location.pathname === '/'"),
+		true,
+	);
+	assert.deepEqual(browser.errors, []);
+});
+
+it("on a phone the button stays in reach", async () => {
+	const { browser } = page;
+	await browser.size(PHONE);
+	await page.open(`/w/${pi}/${home}/${fix}?app=pi.coding.app`);
+	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	await shot("bar-phone");
+	console.log(`phone: the button ${(await door())?.seen ? "shows in the bar" : "is folded away"}`);
+	await browser.click("[data-graph-door]");
+	await browser.wait(`document.querySelector('[data-graph-app]') !== null`);
+	await shot("bar-phone-graph");
+	await browser.size(DESKTOP);
 	assert.deepEqual(browser.errors, []);
 });

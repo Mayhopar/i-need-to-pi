@@ -1,7 +1,7 @@
 {
 	"name": "local.graph",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Agent Graph",
 	"description": "A live map of what every agent is doing: projects, sessions, turns, tool calls and subagents.",
-	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.transcript"]
+	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.transcript", "pi.chrome"]
 }

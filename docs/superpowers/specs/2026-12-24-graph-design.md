@@ -38,11 +38,19 @@ Agents ─┬─ webshop ───┬─ Fix login ──── "the login butto
 
 Two places:
 
-1. **The app "Agent Graph"** in the app switcher: every session touched in the last 12 hours, plus any at work or
-   waiting for the person, at most 20, each with its newest turn (its newest 6 calls, the earlier ones counted on a
-   card "+N earlier calls"). Selecting "Open beside" (or a double-click) puts that session, whole, in a pane to the
-   right of the graph (`SessionFrame`): it is the address's focus within this app, so Back and a reload keep it;
-   "Close chat" goes back to the graph alone, "Open in Coding" moves there. On a phone a session opens in Coding.
+1. **The app "Agent Graph"**, opened by a button in the window's title bar on every page of Pi (`bar.tsx`: a
+   `TitleBarItem` in a `pageHold`, the graph icon, tooltip "Agent Graph"). While the graph draws the button is
+   pressed (`useDrawingApp`), and a press goes back to the address the person pressed it at, in place of the graph's
+   history entry (`redirect`), as the gear at Coding's rail foot leaves Settings; kept in the tab's session storage,
+   checked as a local path on the way out (`back.ts`), home when there is none. The app is `listed: false`, as Pi's
+   own Plugins page behind its chip: not in the app switcher, still drawn at its address, and "Agent Graph: Open or
+   close" in the command menu. It shows every session touched in the last 12 hours, plus any at work, at most 20,
+   each with its newest turn (its newest 6 calls, the earlier ones counted on a card "+N earlier calls"). "Open
+   beside" (or a double-click) puts that session, whole, in a pane to the right of the graph (`SessionFrame`): it is
+   the address's focus within this app, so Back and a reload keep it; "Close chat" goes back to the graph alone,
+   "Open in Coding" moves there. On a phone a session opens in Coding. The bar places the button: at the shared
+   row's end in Coding on a desktop, at the bar's start elsewhere and on a phone, folded into ⋯ where the row is too
+   tight, and clear of a host's window buttons (the bar's own padding by `--titlebar-area-x`).
 2. **A side pane** in a session's "+" menu in Coding, "Agent Graph": that session alone, its last 8 turns. The session
    itself is the root (no Agents and Project columns in a narrow pane). A double-click on a subagent opens its tab.
 

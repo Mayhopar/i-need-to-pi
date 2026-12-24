@@ -28,5 +28,14 @@ export const FitCommand: Command = { id: graphPlugin.id("fit"), title: messages.
 /** Jumps to running work, again for the next. */
 export const JumpCommand: Command = { id: graphPlugin.id("jump"), title: messages.message("jump"), keys: ["j"] };
 
-/** Every command a graph view handles, for the web facet to register. */
-export const GRAPH_COMMANDS: readonly Command[] = [ZoomInCommand, ZoomOutCommand, FitCommand, JumpCommand];
+/** Opens the graph, or goes back from it: the title bar's button, from the command menu (no key of its own). */
+export const ToggleCommand: Command = { id: graphPlugin.id("toggle"), title: messages.message("toggle") };
+
+/** Every command of the plugin, for the web facet to register. */
+export const GRAPH_COMMANDS: readonly Command[] = [
+	ZoomInCommand,
+	ZoomOutCommand,
+	FitCommand,
+	JumpCommand,
+	ToggleCommand,
+];

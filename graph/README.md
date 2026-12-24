@@ -15,8 +15,10 @@ Agents → Project → Session → Turn → Tool call
 
 ## Where it is
 
-- **The app.** Pick **Agent Graph** in the app switcher. It shows every session touched in the last 12 hours, plus anything at work or waiting for you, at most 20, each with its newest turn. Double-click a card, or choose **Open beside** in its details, and that session opens whole next to the graph, so you can answer an agent while you watch the others. **Open in Coding** goes there instead.
+- **The button in the top bar.** On every page of Pi, the graph icon in the window's top bar opens Agent Graph: every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn. While the graph shows, the button is pressed; press it again to go back to where you were. Double-click a card, or choose **Open beside** in its details, and that session opens whole next to the graph, so you can answer an agent while you watch the others. **Open in Coding** goes there instead.
 - **Beside a session.** In Coding, press **+** in a session's area and pick **Agent Graph**: that session alone, with its last 8 turns. Double-click a subagent to open its tab.
+
+The graph is not in the app switcher's list: the button is its door. The command menu has it too ("Agent Graph: Open or close"), and its address (`/?app=local.graph.app`) still works.
 
 ## Controls
 
@@ -42,6 +44,8 @@ Pi keeps a session's transcript in that session's own worker, which runs only wh
 **What is stored on the server**, per session: the last 8 turns of the main agent and the newest turn of each subagent not archived; per turn the newest 40 tool calls. Of each prompt, reply, error, tool call's arguments and tool call's output the first 300 characters are kept, as plain text. That text can hold secrets: a command you ran with a token in it, the start of a file an agent read. It stays in this Pi's own store, only people who may read a session's transcript can read its turns, and it is deleted when the session is permanently removed (archiving keeps it). Turn the plugin off and nothing more is stored; what was stored stays until then.
 
 The keys (`+`, `-`, `0`, `J`) are Pi commands: change them in Pi's keys editor.
+
+The way back is remembered when you press the button (in this tab, so a reload keeps it). If you came to the graph another way, the button takes you home.
 
 ## Good to know
 
