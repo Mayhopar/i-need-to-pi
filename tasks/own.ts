@@ -5,6 +5,7 @@
 import {
 	arr,
 	type Brand,
+	bool,
 	method,
 	num,
 	obj,
@@ -35,13 +36,19 @@ const TASK = {
 	createdAt: num(),
 };
 
-/** A task as the store keeps its row (cards.ts's `Card`, its id branded, without its session). */
+/** A task as the board reads its stored row (cards.ts's `Task`, its id branded). */
 export const Task = obj(TASK);
 export type Task = Static<typeof Task>;
 
-/** A task as the board shows it: its row, and the session it started once it did (the session's workspace). */
-export const Card = obj({ ...TASK, session: opt(WorkspaceId) });
+/**
+ * A task as the board shows it: its row, the session it started once it did (the session's workspace), and `unsent`
+ * while that session has not got its first message (Start sends it again).
+ */
+export const Card = obj({ ...TASK, session: opt(WorkspaceId), unsent: opt(bool()) });
 export type Card = Static<typeof Card>;
+
+/** How a task's session stands in Pi (cards.ts's `SessionStanding`). */
+export const Standing = oneOf("none", "live", "archived", "removed");
 
 const Title = str({ min: 1, max: TITLE_MAX });
 const Description = str({ max: DESCRIPTION_MAX });
@@ -54,7 +61,7 @@ export const AddArgs = obj({
 	column: opt(Column),
 });
 
-/** What `update` takes: the task and only the fields to change. */
+/** What the agents' `update` tool takes: the task and only the fields to change (its column is `move`'s). */
 export const UpdateArgs = obj({
 	task: TaskId,
 	title: opt(Title),
@@ -62,7 +69,7 @@ export const UpdateArgs = obj({
 	priority: opt(Priority),
 });
 
-/** What the store's one change takes: `update`'s fields and `move`'s column. */
+/** What a change takes: the task, and only the fields to change, its column among them. */
 export const ChangeArgs = obj({
 	task: TaskId,
 	title: opt(Title),
@@ -76,7 +83,7 @@ export const ChangeArgs = obj({
  * a holder sees each change when it commits. A change names what it changes and nothing else.
  */
 export const Board = tasksPlugin.remote("board", {
-	// 2: `start`, and a card's `session`.
+	// 2: `start`, `standing`, a card's `session` and `unsent`, a column in `update`.
 	version: 2,
 	params: {},
 	hostAddress: () => Server(),
@@ -87,13 +94,18 @@ export const Board = tasksPlugin.remote("board", {
 		list: method(obj({}), arr(Card)),
 		add: method(AddArgs, Card),
 		move: method(obj({ task: TaskId, column: Column }), Card),
-		update: method(UpdateArgs, Card),
+		/** Changes the fields given; the page's form sends a column with them, the agents' tool none. */
+		update: method(ChangeArgs, Card),
 		remove: method(obj({ task: TaskId })),
 		/**
-		 * Starts a session for a task that has none, as the person calling: a new session in Pi named by the task's
-		 * title, its first message the title and description; the task is linked to it and moved to In progress.
+		 * Starts a session for a task, as the person calling: a new session in Pi named by the task's title, its first
+		 * message the title, the description and the task's id; the task is linked to it and moved to In progress. For a
+		 * task whose session never got that message, sends it again; for one whose session was removed, starts anew.
+		 * Refused where the session has its message, or is archived.
 		 */
 		start: method(obj({ task: TaskId }), Card),
+		/** How a task's session stands, asked when its card can no longer read it. */
+		standing: method(obj({ task: TaskId }), Standing),
 	},
 });
 

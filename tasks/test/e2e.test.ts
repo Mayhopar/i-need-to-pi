@@ -17,10 +17,11 @@ const kit = await Promise.all([
 	import("../own.ts"),
 	import("@earendil-works/pi-roam/v1/server"),
 	import("@earendil-works/pi-roam/v1/sessions"),
+	import("../own.server.ts"),
 ]).catch(() => null);
 
 describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node are needed" : false }, () => {
-	const [v1, testing, worker, own, server, sessions] = kit!;
+	const [v1, testing, worker, own, server, sessions, ownServer] = kit!;
 	const context = v1.BACKGROUND_CONTEXT;
 	type Server = Awaited<ReturnType<typeof testing.testServer>>;
 	type Harness = Awaited<ReturnType<typeof testing.testHarness>>;
@@ -78,6 +79,10 @@ describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node a
 			);
 			await assert.rejects(board.update({ task: first.id, title: "   " }, ctx), /needs a title/);
 			await assert.rejects(board.move({ task: "nope" as typeof first.id, column: "done" }, ctx), /no task nope/);
+
+			// A form's save: fields and column in one call.
+			const saved = await board.update({ task: second.id, title: "Check it twice", column: "done" }, ctx);
+			assert.deepEqual([saved.title, saved.priority, saved.column], ["Check it twice", "high", "done"]);
 
 			await board.remove({ task: second.id }, ctx);
 			const left = await v1.until(board.cards, (cards) => cards?.length === 1, wait("one card left"));
@@ -144,6 +149,8 @@ describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node a
 			const started = await board.start({ task: task.id }, ctx);
 			assert.equal(started.column, "in-progress");
 			assert.ok(started.session !== undefined, "the card names its session");
+			assert.equal(started.unsent, undefined, "its session got its first message");
+			assert.equal(await board.standing({ task: task.id }, ctx), "live");
 			await assert.rejects(board.start({ task: task.id }, ctx), /started its session already/);
 			const cards = await v1.until(board.cards, (now) => now?.[0]?.session !== undefined, wait("the linked card"));
 			assert.deepEqual(cards, [started]);
@@ -169,8 +176,72 @@ describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node a
 				wait("the session at rest"),
 			);
 			assert.equal(activity?.attention, "none");
+
+			// Archived, the card keeps its session and Start says why it does nothing; restored, it is as before.
+			const move = v1.withTicks(await ctx.get(v1.Workspace, { workspace: pi }), "move")!;
+			await move.archiveWorkspace({ workspace: started.session, archived: true }, ctx);
+			assert.equal(await board.standing({ task: task.id }, ctx), "archived");
+			await assert.rejects(board.start({ task: task.id }, ctx), /session is archived/);
+			await move.archiveWorkspace({ workspace: started.session, archived: false }, ctx);
+			assert.equal(await board.standing({ task: task.id }, ctx), "live");
+			await assert.rejects(board.start({ task: task.id }, ctx), /started its session already/);
+
+			// Removed, the task starts another.
+			await move.removeWorkspace({ workspace: started.session }, ctx);
+			assert.equal(await board.standing({ task: task.id }, ctx), "removed");
+			const again = await board.start({ task: task.id }, ctx);
+			assert.ok(again.session !== undefined && again.session !== started.session, "a new session");
+			assert.equal(again.unsent, undefined);
+			assert.equal(await board.standing({ task: task.id }, ctx), "live");
 		});
 
+		assert.deepEqual(t.errors, []);
+	});
+
+	it("sends the task again to a session that never got it", async () => {
+		const who = await testing.owner(t, context);
+		const pi = await t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+		const provider = await testing.testModelProvider(t, { workspace: pi, by: who, script: ["On it."] }, context);
+		const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
+
+		await onBoard(who, async (board, ctx) => {
+			const task = await board.add({ title: "Fix the rail" }, ctx);
+			// A start that stopped half way: the session made and linked, its first message never sent.
+			const session = await t.host.root(async (root) => {
+				const things = await root.get(server.Things, {});
+				const made = await server.makeWorkspace(
+					things,
+					sessions.SessionWorkspace,
+					{ workspace: pi, name: "Fix the rail", input: { model }, by: { kind: "person", person: who.person } },
+					root,
+				);
+				await (await root.get(ownServer.BoardStore, {})).link({ task: task.id, session: made.workspace }, root);
+				return made.workspace;
+			}, context);
+			const half = await v1.until(
+				board.cards,
+				(now) => now?.[0]?.session !== undefined,
+				testing.within("the half-started card", ctx),
+			);
+			assert.deepEqual([half?.[0]?.session, half?.[0]?.unsent, half?.[0]?.column], [session, true, "in-progress"]);
+
+			// Start takes it up: the same session, now with its message.
+			const started = await board.start({ task: task.id }, ctx);
+			assert.deepEqual([started.session, started.unsent], [session, undefined]);
+			const said = await t.host.root(
+				async (root) => {
+					const control = await root.get(sessions.SessionControl, { session: v1.sessionOf(session) });
+					for (;;) {
+						const answer = await control.answer({ entries: 20 }, root);
+						if (answer.state === "idle" && answer.answers.length > 0) return answer.answers;
+						await new Promise((done) => setTimeout(done, 100));
+					}
+				},
+				testing.within("the session's answer", ctx),
+			);
+			assert.equal(said.length, 1, "one message, one answer");
+			await assert.rejects(board.start({ task: task.id }, ctx), /started its session already/);
+		});
 		assert.deepEqual(t.errors, []);
 	});
 

@@ -42,7 +42,9 @@ function list() {
 		name: tool("list"),
 		description:
 			"Lists the board's tasks in the order they were made, each with its id, title, description, priority, column " +
-			"and when it was made (`createdAt`, milliseconds). `column` lists one column only; return only what you need.",
+			"and when it was made (`createdAt`, milliseconds); a task that started a session names it (`session`, the " +
+			"session's workspace id; `unsent` while it waits for its first message). `column` lists one column only; " +
+			"return only what you need.",
 		parameters: obj({ column: opt(ColumnArg) }),
 		structuredOutputSchema: obj({ tasks: arr(Card) }),
 		replay: "safe",
