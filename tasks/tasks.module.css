@@ -1,20 +1,18 @@
-/* The Tasks app (board.tsx) and a task's form (task-sheet.tsx). Pi's tokens only. The board is flat: the columns
- * have no fill and no edge of their own; a card is the canvas's surface with a hairline, and nothing sits in a box
- * inside it. */
+/* The board (board.tsx) and a task's form (task-sheet.tsx). Pi's tokens only. The board is flat: the columns have
+ * no fill and no edge of their own; a card is the canvas's surface with a hairline, and nothing sits in a box inside
+ * it. */
 
-/* Fills Pi's main area (a flex column that would otherwise scroll as one) and scrolls its own parts: the columns
- * sideways where they don't fit, each column's cards down. An app draws to the main area's edges, so it insets
- * itself. */
+/* Fills the place Coding gives a thing's main view, which insets it already (so no padding of its own), and scrolls
+ * its own parts: the columns sideways where they don't fit, each column's cards down. */
 .app {
 	box-sizing: border-box;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
+	block-size: 100%;
 	min-block-size: 0;
 	min-inline-size: 0;
-	padding: var(--semantic-dimension-space-padding-large);
-	padding-block-end: 0;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 }
@@ -26,16 +24,11 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-.title {
-	margin: 0;
-	margin-inline-end: auto;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: var(--semantic-font-weight-ui-emphasis);
-}
-
+/* No title of its own: the rail's row, and on a phone the title bar, say "Tasks". */
 .filter {
 	flex: 0 1 18rem;
 	min-inline-size: 10rem;
+	margin-inline-end: auto;
 }
 
 .columns {
@@ -46,10 +39,11 @@
 	overflow-x: auto;
 }
 
-/* Five share the width down to 13rem each; narrower than that (a phone), they scroll sideways. */
+/* Five share the width down to 10.5rem each, which fits beside the rail in a window 1280 wide; narrower than that,
+ * they scroll sideways. */
 .column {
 	display: flex;
-	flex: 1 0 13rem;
+	flex: 1 0 10.5rem;
 	flex-direction: column;
 	min-block-size: 0;
 	min-inline-size: 0;

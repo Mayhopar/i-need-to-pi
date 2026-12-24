@@ -245,6 +245,47 @@ describe("the board on a server", { skip: kit === null ? "Pi Roam and its Node a
 		assert.deepEqual(t.errors, []);
 	});
 
+	it("has one door in Pi, which nobody removes or makes again, and which only Pi's admins get", async () => {
+		const who = await testing.owner(t, context);
+		const pi = await t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+		/** The door's rows as `person` is given them: waited for where `some` are expected, else after a moment. */
+		const doorsOf = async (person: Person, some: boolean) => {
+			const client = await t.client(person, context);
+			return client.root(async (ctx) => {
+				const things = await ctx.get(v1.ThingsList, { workspace: pi, kind: own.TasksKind.name, from: "" });
+				if (some) return (await v1.until(things.list, (now) => (now?.rows.length ?? 0) > 0, ctx))!.rows;
+				const listed = await things.list.watch(ctx);
+				await new Promise((done) => setTimeout(done, 500));
+				const rows = listed.value.rows;
+				await listed.stop();
+				return rows;
+			}, context);
+		};
+		const doors = await doorsOf(who, true);
+		assert.deepEqual(
+			doors.map(({ name, fixed, ticks }) => [name, fixed, ticks]),
+			[["Tasks", true, ["read"]]],
+		);
+		const client = await t.client(who, context);
+		await client.root(async (ctx) => {
+			const place = await ctx.get(v1.Workspace, { workspace: pi });
+			const move = v1.withTicks(place, "move")!;
+			await assert.rejects(move.removeThing({ thing: doors[0]!.thing }, ctx));
+			// New… offers no second one.
+			const makes = await v1.until(place.makes, (now) => now !== undefined, ctx);
+			assert.equal(makes?.includes(own.TasksKind.name), false);
+		}, context);
+		const editor = await testing.person(t, { name: "Ed", in: [pi], role: "editor" }, context);
+		assert.deepEqual(await doorsOf(editor, false), [], "an Editor of Pi gets no row");
+		const admin = await testing.person(t, { name: "Ada", in: [pi], role: "admin" }, context);
+		// An Admin of Pi who is no owner gets the row; the board behind it stays the owners'.
+		assert.equal((await doorsOf(admin, true)).length, 1);
+		await assert.rejects(
+			onBoard(admin, (board, ctx) => board.list({}, ctx)),
+			/owner/,
+		);
+	});
+
 	it("lets no agent start a session through the board", async () => {
 		h = await testing.testHarness(t, { plugins: [ROOT] }, context);
 		h.respond([

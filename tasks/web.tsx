@@ -1,15 +1,20 @@
-// The plugin on the page: the Tasks app among Pi's apps, and the agent tools' switches in Settings (Agent tools).
+// The plugin on the page: the board as the main view of its thing (the row "Tasks" under Global in Coding's rail), and
+// the agent tools' switches in Settings (Agent tools).
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, CheckRow, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, TaskAltIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
-import { BoardApp } from "./board.tsx";
+import { BoardScreen } from "./board.tsx";
 import { messages } from "./messages.ts";
-import { TASKS_SWITCHES, TasksApp, TasksToolsKind } from "./own.ts";
+import { TASKS_SWITCHES, TasksKind, TasksToolsKind, TasksView } from "./own.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { id: TasksApp, title: messages.message("app"), icon: TaskAltIcon, component: BoardApp });
+	thingPage(self, TasksKind, {
+		title: messages.message("app"),
+		icon: TaskAltIcon,
+		views: [{ id: TasksView, title: messages.message("view"), area: "main", component: BoardScreen, read: [] }],
+	});
 	switchesPage(self, TasksToolsKind, {
 		makeRow: CheckRow,
 		title: messages.message("app"),
