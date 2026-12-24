@@ -11,7 +11,7 @@ Agents → Project → Session → Turn → Tool call
 
 - A **project** is the place a session lives in. Sessions right under Pi sit under **Personal**.
 - A **turn** is named by the prompt that started it. A subagent's report goes on in the turn it arrives in.
-- A card's **color is its status**, nothing else: running, needs input, queued, done, error, interrupted or idle. Its icon says what it is, and for a tool call what it does (shell, file edit, read or search, web, script). Running work pulses, with moving lines into it.
+- A card's **color is its status**, nothing else: running, needs you, queued, done, error, interrupted or idle. "Needs you" is a session that answered since you last read it. Its icon says what it is, and for a tool call what it does (shell, file edit, read or search, web, script). Running work pulses, with moving lines into it.
 
 ## Where it is
 
@@ -37,15 +37,18 @@ Finished turns and subagents start collapsed, so the graph opens on what is happ
 
 ## How it works
 
-Pi keeps a session's transcript in that session's own worker, which runs only while the session is in use. So that the graph never has to start a worker to draw a session, the plugin adds a small part to each worker: while a session works, it notes each turn (its prompt, its tool calls, how each ended) and hands that to Pi's server, which keeps it. The graph reads only the server, live, with no timer.
+Pi keeps a session's transcript in that session's own worker, which runs only while the session is in use. So that the graph never has to start a worker to draw a session, **the plugin runs a small part in every session's worker**, whether or not the graph is open: while a session works, it notes each turn and hands it to Pi's server, which keeps it. The graph reads only the server, live, with no timer.
 
-What is kept per session: the last 8 turns of the main agent and the newest turn of each subagent; per turn the newest 40 tool calls, each with at most 300 characters of what went in and what came out. It stays in this Pi, only people who may read a session see its turns, and it goes when the session is deleted.
+**What is stored on the server**, per session: the last 8 turns of the main agent and the newest turn of each subagent not archived; per turn the newest 40 tool calls. Of each prompt, reply, error, tool call's arguments and tool call's output the first 300 characters are kept, as plain text. That text can hold secrets: a command you ran with a token in it, the start of a file an agent read. It stays in this Pi's own store, only people who may read a session's transcript can read its turns, and it is deleted when the session is permanently removed (archiving keeps it). Turn the plugin off and nothing more is stored; what was stored stays until then.
+
+The keys (`+`, `-`, `0`, `J`) are Pi commands: change them in Pi's keys editor.
 
 ## Good to know
 
 - **A session shows its turns once it has run with the plugin on.** One that hasn't run since then shows as a card with its subagents and no turns; open it or send it a message.
 - **A tool call appears when the model has finished asking for it**, not while it is still writing. Until then the turn's second line says what the agent is doing (thinking, running tools, compacting).
 - **A message waiting behind a run isn't shown.** Pi's server doesn't know of it. "Queued" is used for a subagent that is about to start.
+- **Pi 1.10 doesn't tell its server when an agent waits for an approval**, so "needs you" can't mean that yet. It means unread. In the pane beside a session nothing is unread: you are reading it.
 - **A script's inner calls** (code mode) are counted on the script's card, not drawn.
 - The app shows a turn's newest 6 tool calls; the pane beside a session shows them all.
 

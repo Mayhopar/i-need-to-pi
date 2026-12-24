@@ -24,7 +24,7 @@ Agents ─┬─ webshop ───┬─ Fix login ──── "the login butto
   they arrive in. A turn whose prompt lies further back than what was read is "Earlier work".
 - A card: an icon for its type (and, for a tool call, for what it does: shell, edit, read, web, other), its label, a
   quieter second line, a chevron with the count of children. Its left edge and icon take the color of its **status**
-  alone: running, needs input, queued, done, error, interrupted, idle. Running cards pulse and the lines into them are
+  alone: running, needs you, queued, done, error, interrupted, idle. Running cards pulse and the lines into them are
   dashed and move; an error has the negative color on its border too. Nothing moves under `prefers-reduced-motion`.
 - Finished turns and subagents start collapsed (a session's newest turn stays open). More than 8 tool calls under one
   parent fold into "+N earlier steps".
@@ -105,6 +105,10 @@ session worker (open while the agent works)            server                   
   tool calls: the app) and `turns` (everything kept: the pane).
 - `turns`: a table, one row per kept turn: session, conversation, turn (its first entry's id), `began` (the
   conversation's first entry's time) and `owner` (the conversation that spawned it), `data` (the turn, JSON).
+  `conversations`: a table, one row per reported conversation: the newest entry folded (`through`). What is stored and
+  the store's own contract use schemas without bounds (`StoredTurn`); only the wire's are bounded, since Chord
+  fingerprints bounds and a tuned one must not stop the store.
+- `zoom-in`, `zoom-out`, `fit`, `jump`: commands (`command`, `useCommand`), their default keys `=`/`+`, `-`, `0`, `J`.
 - `app`, `pane`: the app's id and the side entry's token.
 
 ### The digest
@@ -112,18 +116,23 @@ session worker (open while the agent works)            server                   
 Per conversation the worker keeps the newest 8 turns of the main conversation and the newest 1 of each subagent not
 archived; per turn the newest 40 tool calls (older ones counted), each with its tool, a one-line summary of its
 arguments, when it started and ended, whether it failed, and at most 300 characters of input and of output. At a
-worker's start it reads back at most 160 entries of the main conversation and 96 of a subagent (in pages of 32,
-stopping once the turns are whole); after that it reads nothing: each commit hands it the entry. A report carries only
-the turns that changed.
+worker's start it tells the server which conversations it follows (what is kept of any other is dropped) and gets
+back what the server kept of them; of each it reads only the entries after the newest one folded, and of a subagent
+whose turn is over nothing until its next commit. With nothing kept, or more missed than the budget, it reads back at
+most 160 entries of the main conversation and 96 of a subagent (in pages of 32, stopping once the turns are whole).
+After that it reads nothing: each commit hands it the entry. A report carries only the turns that changed.
 
 ### Status
 
-- Session: needs input when the World's attention says `needs-you`; else its summary's run: busy → running, failed →
-  error, stopped → interrupted; idle → done once it answered, idle before.
+- Session: its summary's run: busy → running, failed → error, stopped → interrupted; at rest "needs you" when it
+  answered since its viewer's read mark (`markOf`'s unread: Pi 1.10 sets the attention `needs-you` on no session, so
+  unread is the one "waiting for you" its server knows; the attention is honored where a later Pi sets it); else done
+  once it answered, idle before. In the pane nothing is unread: its reader reads it.
 - Turn: the newest turn of a conversation takes the conversation's run; older ones are done, or as they ended
   (failed, stopped). A turn stays running while a subagent hanging under it works, also once the main agent rests
   ("Waiting for 1 subagent").
-- Tool call: with a result, done or error; without one, running while its turn runs, else interrupted.
+- Tool call: with a result, done or error; without one, running while its turn runs, else interrupted. A turn at rest
+  with such a call is interrupted too, and a Stop or a failure ends a turn also while the model asked for tools.
 - Subagent: its run; idle with no activity yet → queued (it is starting).
 - A conversation at work whose digest has no turn yet (the plugin was installed while it ran) shows a turn "Current
   run" with the tools the agent thing names: live, from the server alone.

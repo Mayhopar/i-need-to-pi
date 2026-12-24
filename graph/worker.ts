@@ -2,11 +2,14 @@
 // reports the turns that changed to the server (`GraphFeed`), which keeps them for the page. Pi's own search plugin
 // indexes transcripts the same way.
 //
-// At its start it reads back the newest entries of the main conversation and of each subagent not archived, a few
-// pages at most; after that it reads nothing: Durable hands every commit's entries to its observer, which only records
-// them. One report per conversation and round of commits, never from a timer. It keeps no worker open: a worker that
-// stops before a report went out reports at its next start. Nothing here is the agent's work: a failure is reported
-// once and waits for the next commit.
+// At its start it asks the server what it kept of the conversations it follows (the main one and each subagent not
+// archived; what is kept of any other is dropped there) and goes on from that: of each it reads only the entries
+// after the newest one folded, and of a subagent whose turn is over nothing until its next commit. With nothing kept,
+// or too much missed, it reads the newest entries back, a few pages at most. After that it reads nothing: Durable
+// hands every commit's entries to its observer, which only records them. One report per conversation and round of
+// commits, never from a timer. It keeps no worker open: a worker that stops before a report went out goes on from
+// what the server has at its next start. Nothing here is the agent's work: a failure is reported once and waits for
+// the next commit.
 
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -36,9 +39,9 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { GraphFeed, PANE_TURNS, SUBAGENT_TURNS } from "./own.ts";
+import { FOLLOWED_MAX, GraphFeed, PANE_TURNS, SUBAGENT_TURNS } from "./own.ts";
 import { graphPlugin } from "./plugin.ts";
-import { type EntryLike, factsOf, fold, type Kept, type Sender } from "./turns.ts";
+import { type EntryLike, factsOf, fold, type Kept, type Sender, TEXT_MAX } from "./turns.ts";
 
 export default defineFacet((host) => {
 	contribute(host, graphPlugin.id("reporter"), (self) => {
@@ -103,9 +106,8 @@ async function follow(
 		stops.push(() => connected.stop());
 		connected.start(async (call) => {
 			if (call.kind !== "value") return;
-			reporter.interrupt();
-			// The server may have missed reports while the feed was away: every conversation whole again.
-			if (call.value.kind === "live") reporter.resend();
+			// While the feed is away nothing is recorded; back, each conversation is caught up from Durable.
+			reporter.lost(call.value.kind === "live");
 		});
 		await reporter.run(harness, settings, context);
 	} catch (error) {
@@ -123,8 +125,14 @@ type Followed = {
 	kept: Kept;
 	/** Its first entry's time (0: unknown). */
 	began: number;
-	/** Whether its newest entries were read back; until then nothing is folded or reported. */
+	/**
+	 * Whether its turns are current with Durable: until then its commits are not recorded (the catch-up reads them),
+	 * but while a catch-up reads (`reading`), which then folds what came meanwhile.
+	 */
 	booted: boolean;
+	reading: boolean;
+	/** A subagent at rest whose kept turn is over: not caught up until its next commit says it works again. */
+	dormant: boolean;
 	/** Committed entries not folded yet, oldest first. */
 	pending: EntryRecord[];
 	/** The turns to report: those changed since the last report that reached the server (`null`: all it keeps). */
@@ -158,10 +166,14 @@ class Reporter {
 					if (change.type !== "entry") continue;
 					const followed = this.#followed.get(change.value.conversationId);
 					if (followed === undefined) continue;
-					if (followed.pending.length >= PENDING_MAX) {
-						followed.pending = [];
-						followed.booted = false;
-					} else followed.pending.push(change.value);
+					if (followed.booted || followed.reading) {
+						if (followed.pending.length < PENDING_MAX) followed.pending.push(change.value);
+						else {
+							// Too much to hold: read back instead.
+							followed.pending = [];
+							followed.booted = false;
+						}
+					} else followed.dormant = false;
 					this.#wake.resolve();
 				}
 			},
@@ -175,9 +187,14 @@ class Reporter {
 		this.#wake.resolve();
 	}
 
-	resend(): void {
-		for (const followed of this.#followed.values()) followed.changed = null;
-		this.#wake.resolve();
+	/** The feed went (`live` false) or is back: what was recorded is let go, and each conversation caught up again. */
+	lost(live: boolean): void {
+		this.interrupt();
+		for (const followed of this.#followed.values()) {
+			followed.booted = false;
+			followed.pending = [];
+		}
+		if (live) this.#wake.resolve();
 	}
 
 	interrupt(): void {
@@ -247,7 +264,10 @@ class Reporter {
 			for (const followed of this.#followed.values()) {
 				if (pass.context.abortSignal?.aborted) return false;
 				try {
-					if (!followed.booted) await readBack(durable, followed, pass.context);
+					if (!followed.booted) {
+						if (followed.dormant) continue;
+						await catchUp(durable, followed, pass.context);
+					}
 					foldPending(followed);
 					await this.#report(followed, pass.context);
 				} catch (error) {
@@ -268,7 +288,10 @@ class Reporter {
 		}
 	}
 
-	/** The conversations to follow now: the main one and each subagent not archived; the others let go, their turns dropped. */
+	/**
+	 * The conversations to follow now: the main one and each subagent not archived. The server is told the set, drops
+	 * what it kept of any other, and answers what it kept of these: a conversation newly followed goes on from that.
+	 */
 	async #find(durable: Harness, config: KnownSettings, context: Context): Promise<void> {
 		const found = new Map<ConversationId, ConversationRecord>();
 		let cursor: Cursor | undefined;
@@ -282,27 +305,39 @@ class Reporter {
 			}
 			cursor = page.next;
 		} while (cursor !== undefined);
-		// A conversation no longer followed (a subagent archived, another conversation made main) keeps no turns on the
-		// server: a restored one is found again and read back.
-		for (const [id, { record }] of [...this.#followed]) {
-			if (found.has(id)) continue;
-			this.#followed.delete(id);
-			await this.#feed.report(
-				{ conversation: conversationKey(record.id), began: 0, owner: "", keep: [], turns: [] },
-				context,
-			);
-		}
-		for (const [id, record] of found) {
-			if (this.#followed.has(id)) continue;
-			const max = conversationKey(id) === config.main ? PANE_TURNS : SUBAGENT_TURNS;
-			// Followed from here on: what is committed before its read back ends is read, what comes after is recorded.
+		// Past the feed's bound the main conversation and the newest subagents are followed: ids only grow.
+		const ids = [...found.keys()]
+			.sort(
+				(a, b) => Number(conversationKey(b) === config.main) - Number(conversationKey(a) === config.main) || b - a,
+			)
+			.slice(0, FOLLOWED_MAX);
+		const fresh = ids.filter((id) => !this.#followed.has(id)).map(conversationKey);
+		const resumed = new Map(
+			(await this.#feed.resume({ conversations: ids.map(conversationKey), want: fresh }, context)).map((each) => [
+				each.conversation,
+				each,
+			]),
+		);
+		const follow = new Set(ids);
+		for (const id of [...this.#followed.keys()]) if (!follow.has(id)) this.#followed.delete(id);
+		for (const id of ids) {
+			const record = found.get(id);
+			if (record === undefined || this.#followed.has(id)) continue;
+			const key = conversationKey(id);
+			const main = key === config.main;
+			const max = main ? PANE_TURNS : SUBAGENT_TURNS;
+			const from = resumed.get(key);
+			const turns = from?.turns.slice(-max) ?? [];
 			this.#followed.set(id, {
 				record,
-				kept: { turns: [], through: 0, max },
-				began: 0,
+				kept: { turns, through: from?.through ?? 0, max },
+				began: from?.began ?? 0,
 				booted: false,
+				reading: false,
+				dormant: !main && from !== undefined && turns.length > 0 && turns.at(-1)?.outcome !== null,
 				pending: [],
-				changed: null,
+				// What the server answered it has; with nothing kept, everything is to report.
+				changed: from === undefined ? null : new Set(),
 			});
 		}
 	}
@@ -310,6 +345,8 @@ class Reporter {
 	/** Sends what changed of `followed`; a report that didn't arrive is sent again with the next. */
 	async #report(followed: Followed, context: Context): Promise<void> {
 		const { changed, kept, record } = followed;
+		// Nothing changed and nothing new folded: nothing to say. Entries that changed no turn (the prompt changing) are
+		// told with the next change; until then a start reads them again, a few at most.
 		if (changed !== null && changed.size === 0) return;
 		followed.changed = new Set();
 		const keep = kept.turns.map((turn) => turn.turn);
@@ -319,6 +356,7 @@ class Reporter {
 					conversation: conversationKey(record.id),
 					began: followed.began,
 					owner: record.owner === undefined ? "" : conversationKey(record.owner.conversationId),
+					through: kept.through,
 					keep,
 					turns: kept.turns.filter((turn) => changed === null || changed.has(turn.turn)),
 				},
@@ -343,26 +381,100 @@ class Reporter {
 	}
 }
 
-/** Folds `followed`'s recorded entries into its turns and notes which changed. */
+/**
+ * Folds `followed`'s recorded entries into its turns and notes which changed. A fold that throws leaves turns nobody
+ * can trust: they are let go and read back.
+ */
 function foldPending(followed: Followed): void {
 	const entries = followed.pending;
 	followed.pending = [];
-	for (const entry of entries)
-		for (const turn of fold(followed.kept, entry.id, factsOf(entry, said))) followed.changed?.add(turn);
+	// A conversation followed before its first entry learns here when it began: told with all it keeps.
+	if (followed.began === 0 && entries.length > 0) {
+		followed.began = timeOf(entries[0]);
+		if (followed.began !== 0) followed.changed = null;
+	}
+	try {
+		for (const entry of entries)
+			for (const turn of fold(followed.kept, entry.id, factsOf(entry, said))) followed.changed?.add(turn);
+	} catch (error) {
+		followed.booted = false;
+		followed.kept = { turns: [], through: 0, max: followed.kept.max };
+		throw error;
+	}
 }
 
 /**
- * Reads `followed`'s newest entries back, newest first, until the turns it keeps are whole or its budget is read, and
- * folds them from nothing: everything it keeps is to report.
+ * Makes `followed`'s turns current with Durable. With turns to go on from (the server's, or its own from before the
+ * feed went): nothing when its newest entry is the one folded last, else the entries after that one, a budget's worth
+ * at most. With none, with more missed than the budget, or with a newest entry older than the one folded (Durable
+ * came back from an older commit than the server's), its newest entries read back from nothing.
  */
-async function readBack(durable: Harness, followed: Followed, context: Context): Promise<void> {
+async function catchUp(durable: Harness, followed: Followed, context: Context): Promise<void> {
 	const { record } = followed;
 	const transcript = await durable.conversation(record.id, context);
 	if (transcript === undefined) return;
+	followed.reading = true;
+	try {
+		const { max, through } = followed.kept;
+		const budget = max === SUBAGENT_TURNS ? SUBAGENT_BACK : MAIN_BACK;
+		// A fork's entries start after the entry it inherited its history through.
+		const first = ((record.parent?.at ?? 0) + 1) as EntryId;
+		const newest = (await transcript.entries({ minEntryId: first, order: "descending" }, 1, undefined, context))
+			.items[0]?.id;
+		if (through > 0 && newest !== undefined && newest >= through) {
+			if (newest > through && !(await readOn(transcript, followed, budget, context)))
+				await readBack(transcript, followed, first, budget, context);
+		} else await readBack(transcript, followed, first, budget, context);
+		if (followed.began === 0) {
+			const oldest = await transcript.entries({ minEntryId: first, order: "ascending" }, 1, undefined, context);
+			followed.began = timeOf(oldest.items[0]);
+			// The server keeps it with the turns: told with them.
+			if (followed.began !== 0) followed.changed = null;
+		}
+		followed.booted = true;
+	} finally {
+		followed.reading = false;
+	}
+}
+
+/** A conversation's transcript, as far as it is read here. */
+type Transcript = NonNullable<Awaited<ReturnType<Harness["conversation"]>>>;
+
+/** Folds the entries after the newest one folded, oldest first; false, nothing folded, when they are more than `budget`. */
+async function readOn(transcript: Transcript, followed: Followed, budget: number, context: Context): Promise<boolean> {
+	const read: EntryRecord[] = [];
+	let after = followed.kept.through;
+	for (;;) {
+		context.abortSignal?.throwIfAborted();
+		const page = await transcript.entries(
+			{ minEntryId: (after + 1) as EntryId, order: "ascending" },
+			READ_SIZE,
+			undefined,
+			context,
+		);
+		read.push(...page.items);
+		const last = page.items.at(-1);
+		if (last === undefined || page.items.length < READ_SIZE) break;
+		if (read.length >= budget) return false;
+		after = last.id;
+	}
+	for (const entry of read)
+		for (const turn of fold(followed.kept, entry.id, factsOf(entry, said))) followed.changed?.add(turn);
+	return true;
+}
+
+/**
+ * Reads `followed`'s newest entries back, newest first, until the turns it keeps are whole or `budget` is read, and
+ * folds them from nothing: everything it keeps is to report.
+ */
+async function readBack(
+	transcript: Transcript,
+	followed: Followed,
+	first: EntryId,
+	budget: number,
+	context: Context,
+): Promise<void> {
 	const { max } = followed.kept;
-	const budget = max === SUBAGENT_TURNS ? SUBAGENT_BACK : MAIN_BACK;
-	// A fork's entries start after the entry it inherited its history through.
-	const first = ((record.parent?.at ?? 0) + 1) as EntryId;
 	const read: EntryRecord[] = [];
 	let starts = 0;
 	let before: EntryId | undefined;
@@ -388,14 +500,9 @@ async function readBack(durable: Harness, followed: Followed, context: Context):
 		if (last === undefined || page.items.length < READ_SIZE || last.id <= first) break;
 		before = last.id;
 	}
-	if (followed.began === 0) {
-		const oldest = await transcript.entries({ minEntryId: first, order: "ascending" }, 1, undefined, context);
-		followed.began = timeOf(oldest.items[0]);
-	}
 	const kept: Kept = { turns: [], through: 0, max };
 	for (const entry of read.reverse()) fold(kept, entry.id, factsOf(entry, said));
 	followed.kept = kept;
-	followed.booted = true;
 	followed.changed = null;
 }
 
@@ -412,8 +519,12 @@ function said(entry: EntryLike): { readonly author: Sender; readonly name: strin
 	const parts: readonly { readonly type?: string; readonly text?: string }[] =
 		typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
 	// By position, as Pi's transcript reads it: the sender block first, the mentions' expansions last.
+	// Only its start is kept: a pasted file is not joined whole to keep a line of it.
 	const words = (typeof content === "string" ? parts : saidParts(parts, entry as EntryRecord))
-		.flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
+		.flatMap((part) =>
+			part.type === "text" && typeof part.text === "string" ? [part.text.slice(0, TEXT_MAX + 1)] : [],
+		)
+		.slice(0, 8)
 		.join("\n");
 	return { author: author.kind, name: author.name, text: words };
 }

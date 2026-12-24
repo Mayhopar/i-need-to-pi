@@ -208,11 +208,36 @@ it("the app draws every recent session, its details and the session beside", asy
 	await browser.evaluate(
 		`[...document.querySelectorAll('[data-graph] button')].find((b) => b.textContent === 'Active only').click()`,
 	);
+	// The keys are Pi's commands: J jumps with no focus in the graph at all.
+	await browser.evaluate("document.activeElement?.blur()");
+	for (const type of ["keyDown", "keyUp"])
+		await browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "j",
+			code: "KeyJ",
+			windowsVirtualKeyCode: 74,
+			text: type === "keyDown" ? "j" : undefined,
+		});
+	await browser.wait(`document.querySelector('[data-graph-details]') !== null`);
+	await browser.click("[data-graph-details] [aria-label='Close details']");
+	// Read once, a session that answers again needs its reader: Notes is opened beside, closed, then asked.
+	await browser.evaluate(
+		`document.querySelector('[data-graph-node="s:${notes}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-side]')?.innerText.includes('Here is your week.')`);
+	await browser.click("[data-graph-close-side]");
+	await browser.wait(`document.querySelector('[data-graph-side]') === null`);
 	// Live: a turn begun while the page shows appears with no reload.
-	await say(notes, "And next week?", (rows) => rows.some((row) => row.turn.prompt === "And next week?"));
+	await say(notes, "And next week?", (rows) =>
+		rows.some((row) => row.turn.prompt === "And next week?" && row.turn.outcome === "answered"),
+	);
 	await browser.wait(
 		`[...document.querySelectorAll('[data-graph-node]')].some((node) => node.getAttribute('aria-label').startsWith('Turn: And next week?'))`,
 	);
+	await browser.wait(
+		`document.querySelector('[data-graph-node="s:${notes}"]').getAttribute('aria-label') === 'Session: Notes, Needs you'`,
+	);
+	await shot("app-needs-you");
 	assert.deepEqual(browser.errors, []);
 });
 

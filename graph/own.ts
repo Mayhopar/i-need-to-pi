@@ -72,6 +72,47 @@ export type Turn = Static<typeof Turn>;
 (turn: Turn): TurnOf => turn;
 
 /**
+ * A turn as the server stores it: `Turn` with no bound at all (no length, no least, no list of outcomes). Chord takes a
+ * schema's bounds into its fingerprint, so a stored cell or a store's own contract made of the bounded one would stop
+ * opening the day a bound is tuned; the wire's `Turn` may change freely, this one only with a migration.
+ */
+export const StoredTurn = obj({
+	turn: int(),
+	prompt: Text,
+	from: Text,
+	startedAt: num(),
+	endedAt: num(),
+	steps: arr(
+		obj({
+			id: str(),
+			tool: str(),
+			summary: Text,
+			startedAt: num(),
+			endedAt: union([num(), nul()]),
+			failed: bool(),
+			input: Text,
+			output: Text,
+			nested: int(),
+		}),
+	),
+	dropped: int(),
+	reply: Text,
+	outcome: Text,
+	error: Text,
+});
+export type StoredTurn = Static<typeof StoredTurn>;
+
+/**
+ * A stored turn as the wire takes it. Cast: only `GraphFeed.report` writes one, from a checked `Turn`; its calls are
+ * cut to today's `STEPS_MAX`, the one bound a later version may have lowered.
+ */
+export function turnOf(stored: StoredTurn): Turn {
+	const over = stored.steps.length - STEPS_MAX;
+	const cut = over > 0 ? { ...stored, steps: stored.steps.slice(over), dropped: stored.dropped + over } : stored;
+	return cut as Turn;
+}
+
+/**
  * One kept turn of a session: its conversation, when that conversation began (its first entry's time; 0: unknown),
  * the conversation that spawned it ("": none, a top-level one) and the turn.
  */
@@ -79,26 +120,53 @@ export const TurnRow = obj({ conversation: ConversationKey, began: num(), owner:
 export type TurnRow = Static<typeof TurnRow>;
 
 /**
- * What a worker reports of one conversation: the turns it keeps now by id (the others stored are dropped) and those
- * that changed since its last report.
+ * What a worker reports of one conversation: the newest entry it folded (`through`), the turns it keeps now by id (the
+ * others stored are dropped) and those that changed since its last report.
  */
 export const Report = obj({
 	conversation: ConversationKey,
 	began: num(),
 	owner: str({ max: 40 }),
+	through: int({ min: 0 }),
 	keep: arr(int({ min: 1 }), { max: PANE_TURNS }),
 	turns: arr(Turn, { max: PANE_TURNS }),
 });
 export type Report = Static<typeof Report>;
 
-/** Where a session's worker reports its conversations' turns. The session is the worker's own, never the report's. */
+/** The most conversations a worker follows at once: its main one and its subagents not archived. */
+export const FOLLOWED_MAX = 2000;
+
+/** What the server kept of one conversation: the newest entry folded into it, when it began, and its turns. */
+export const Resumed = obj({
+	conversation: ConversationKey,
+	through: int({ min: 0 }),
+	began: num(),
+	turns: arr(Turn, { max: PANE_TURNS }),
+});
+export type Resumed = Static<typeof Resumed>;
+
+/**
+ * Where a session's worker reports its conversations' turns. The session is the worker's own, never the call's.
+ * `resume` names the conversations the worker follows now: what is kept of any other is dropped, and what is kept of
+ * those it wants (the ones it just began to follow) is answered, so a worker goes on from it and reads back only what
+ * came after.
+ */
 export const GraphFeed = graphPlugin.remote("feed", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
 	state: {},
-	methods: { report: method(Report) },
+	methods: {
+		report: method(Report),
+		resume: method(
+			obj({
+				conversations: arr(ConversationKey, { max: FOLLOWED_MAX }),
+				want: arr(ConversationKey, { max: FOLLOWED_MAX }),
+			}),
+			arr(Resumed),
+		),
+	},
 });
 
 /**

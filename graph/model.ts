@@ -80,6 +80,8 @@ export type SessionFacts = {
 	readonly run: "idle" | "busy" | "failed" | "stopped";
 	/** How many of its conversations work now (a subagent's counts while the main one rests). */
 	readonly working: number;
+	/** Whether it answered since its viewer last read it. */
+	readonly unread: boolean;
 	/** A failure's or a stop's reason. */
 	readonly reason: string | null;
 	/** Whether it ever answered. */
@@ -139,8 +141,11 @@ function stepWords(run: RunFacts): string | null {
 	}
 }
 
-/** A conversation's status from its run, and from how its newest turn ended where the run says nothing. */
-function runStatus(run: RunFacts, outcome: Turn["outcome"]): NodeStatus {
+/**
+ * A conversation's turn's status: its run's while it says something; at rest, how the turn ended, a turn left with a
+ * call that never got its result being interrupted (a Stop, a crash) whatever else is known.
+ */
+function runStatus(run: RunFacts, turn: Pick<Turn, "outcome" | "steps"> | null): NodeStatus {
 	switch (run.kind) {
 		case "busy":
 			return "running";
@@ -149,24 +154,25 @@ function runStatus(run: RunFacts, outcome: Turn["outcome"]): NodeStatus {
 		case "stopped":
 			return "interrupted";
 		case "idle":
-			return outcome === "failed" ? "error" : outcome === "stopped" ? "interrupted" : "done";
+			if (turn?.outcome === "failed") return "error";
+			if (turn?.outcome === "stopped") return "interrupted";
+			return turn?.steps.some((step) => step.endedAt === null) === true ? "interrupted" : "done";
 	}
 }
 
-/** A session's status (see the design: attention first, then its run). */
+/**
+ * A session's status: at work; else failed or stopped; else needing its viewer, where it answered and they have not
+ * read it (Pi's own unread, the one thing its server knows of "waiting for you"); else done, or idle before its first
+ * answer.
+ */
 function sessionStatus(facts: SessionFacts): NodeStatus {
+	// Pi 1.10 sets this attention on no session; where a later one does, it says more than a run under way.
 	if (facts.attention === "needs-you") return "waiting";
-	if (facts.working > 0) return "running";
-	switch (facts.run) {
-		case "busy":
-			return "running";
-		case "failed":
-			return "error";
-		case "stopped":
-			return "interrupted";
-		case "idle":
-			return facts.answered ? "done" : "idle";
-	}
+	if (facts.working > 0 || facts.run === "busy") return "running";
+	if (facts.run === "failed") return "error";
+	if (facts.run === "stopped") return "interrupted";
+	if (facts.unread) return "waiting";
+	return facts.answered ? "done" : "idle";
 }
 
 /** The status of a group: its most pressing child's, as far as it is work going on. */
@@ -222,17 +228,25 @@ function stepNodes(parent: string, prefix: string, of: Of, turn: Turn, running: 
 				{ ...of, sublabel: "Not shown here" },
 			),
 		);
-	for (const step of turn.steps) into.push(stepNode(parent, prefix, of, step, running));
+	// A model may give two calls one id: each still has a node of its own.
+	const seen = new Map<string, number>();
+	for (const step of turn.steps) {
+		const nth = (seen.get(step.id) ?? 0) + 1;
+		seen.set(step.id, nth);
+		into.push(
+			stepNode(parent, nth === 1 ? `${prefix}:${step.id}` : `${prefix}:${step.id}#${nth}`, of, step, running),
+		);
+	}
 }
 
 /** One call's node: done or failed with its result, else running while its turn runs, else interrupted. */
-function stepNode(parent: string, prefix: string, of: Of, step: Step, running: boolean): GraphNode {
+function stepNode(parent: string, id: string, of: Of, step: Step, running: boolean): GraphNode {
 	const status: NodeStatus =
 		step.endedAt !== null ? (step.failed ? "error" : "done") : running ? "running" : "interrupted";
 	const meta: Record<string, string> = {};
 	if (step.tool !== toolLabel(step.tool)) meta.Tool = step.tool;
 	if (step.nested > 0) meta["Calls inside"] = String(step.nested);
-	return node(`${prefix}:${step.id}`, parent, "tool", toolLabel(step.tool), status, {
+	return node(id, parent, "tool", toolLabel(step.tool), status, {
 		...of,
 		sublabel: step.summary ?? (step.nested > 0 ? count(step.nested, "call inside", "calls inside") : null),
 		startedAt: step.startedAt,
@@ -325,7 +339,7 @@ function sessionNodes(facts: SessionFacts, parent: string | null, scope: Scope, 
 	turns.forEach((turn, at) => {
 		const newest = at === turns.length - 1;
 		const own = turnId(session, facts.main, turn.turn);
-		const byRun = newest ? runStatus(mainRun, turn.outcome) : runStatus({ kind: "idle" }, turn.outcome);
+		const byRun = runStatus(newest ? mainRun : { kind: "idle" }, turn);
 		// A prompt's work goes on while a subagent it started works, also once the main agent rests.
 		const waitsFor = (under.get(own) ?? []).filter((each) => each.run.kind === "busy" || each.starting).length;
 		const turnStatus: NodeStatus = byRun !== "running" && waitsFor > 0 ? "running" : byRun;
@@ -381,7 +395,7 @@ function subagentNode(
 ): void {
 	const { session } = facts;
 	const row = newestTurn(rows, subagent.conversation);
-	const status: NodeStatus = subagent.starting ? "queued" : runStatus(subagent.run, row?.turn.outcome ?? null);
+	const status: NodeStatus = subagent.starting ? "queued" : runStatus(subagent.run, row?.turn ?? null);
 	const id = `a:${session}:${subagent.conversation}`;
 	const of: Of = { session, conversation: subagent.conversation };
 	into.push(

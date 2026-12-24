@@ -4,6 +4,7 @@
 // Colgate), drawn with Pi's tokens and colored by status alone.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
+import { useCommand } from "@earendil-works/pi-roam/v1/web";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	memo,
@@ -18,6 +19,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { FitCommand, JumpCommand, ZoomInCommand, ZoomOutCommand } from "./commands.ts";
 import styles from "./graph.module.css";
 import { CloseIcon, CollapseIcon, ExpandIcon, NodeIcon } from "./icons.tsx";
 import {
@@ -41,7 +43,7 @@ import { type GraphNode, isActive, type NodeKind, type NodeStatus, type ToolLook
 
 const STATUS_LABEL: Readonly<Record<NodeStatus, string>> = {
 	running: "Running",
-	waiting: "Needs input",
+	waiting: "Needs you",
 	queued: "Queued",
 	done: "Done",
 	error: "Error",
@@ -75,6 +77,9 @@ const LOOK_LABEL: Readonly<Record<ToolLook, string>> = {
 const NARROW = 900;
 const SLIM = 640;
 
+/** The most one wheel event zooms by, in its own units (see the wheel's handler). */
+const WHEEL_MAX = 25;
+
 /** Something a node's details offer, and its double-click does (the first one). */
 export type NodeAction = { readonly label: string; readonly run: () => void };
 
@@ -94,8 +99,6 @@ export type GraphViewProps = {
 	readonly toolbar?: ReactNode;
 	/** A quiet line of the placing view's in the legend (how much is shown). */
 	readonly note?: string | undefined;
-	/** Whether the canvas takes the focus as it mounts, so its keys work at once (the app; never beside a composer). */
-	readonly focusAtStart?: boolean;
 };
 
 /** How long `ms` is, in words short enough for a card. */
@@ -338,16 +341,7 @@ function Details({
 type GestureEvent = Event & { readonly scale: number; readonly clientX: number; readonly clientY: number };
 
 /** The graph view (see the file's head). */
-export function GraphView({
-	nodes: all,
-	error,
-	empty,
-	compact,
-	actionsOf,
-	toolbar,
-	note,
-	focusAtStart = false,
-}: GraphViewProps) {
+export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolbar, note }: GraphViewProps) {
 	const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [activeOnly, setActiveOnly] = useState(false);
@@ -374,10 +368,6 @@ export function GraphView({
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
-
-	useEffect(() => {
-		if (focusAtStart) canvas.current?.focus({ preventScroll: true });
-	}, [focusAtStart]);
 
 	const nodes = useMemo(() => (all === null ? [] : activeOnly ? filterActive(all) : all), [all, activeOnly]);
 	const layout = useMemo(() => layoutGraph(nodes, overrides), [nodes, overrides]);
@@ -449,7 +439,9 @@ export function GraphView({
 			auto.current = false;
 			if (event.ctrlKey || event.metaKey) {
 				const { x, y } = at(event);
-				setView((current) => zoomAt(current, Math.exp(-event.deltaY * 0.01), x, y));
+				// A pinch comes in small deltas, a wheel's notch as 100 or more: one event is a quarter's zoom at most.
+				const delta = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, event.deltaY));
+				setView((current) => zoomAt(current, Math.exp(-delta * 0.01), x, y));
 			} else setView((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
 		};
 		let pinch = 1;
@@ -568,39 +560,23 @@ export function GraphView({
 		setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2));
 	};
 
+	// Pi's commands: its dispatch decides whether a key is theirs (a field in focus, a two-step key come first).
+	useCommand(ZoomInCommand, () => zoom(1.25));
+	useCommand(ZoomOutCommand, () => zoom(0.8));
+	useCommand(FitCommand, fit);
+	useCommand(JumpCommand, jump);
+
+	// Escape alone is the view's own: it closes the details where the focus is in the view, and is then used up.
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		switch (event.key) {
-			case "Escape":
-				if (selectedId === null) return;
-				setSelectedId(null);
-				event.stopPropagation();
-				break;
-			case "+":
-			case "=":
-				zoom(1.25);
-				break;
-			case "-":
-				zoom(0.8);
-				break;
-			case "0":
-				fit();
-				break;
-			case "j":
-			case "J":
-				jump();
-				break;
-			default:
-				return;
-		}
-		event.preventDefault();
+		if (event.key !== "Escape" || selectedId === null) return;
+		setSelectedId(null);
+		event.stopPropagation();
 	};
 
 	const nothing = all === null || layout.nodes.length === 0;
 	const shownStatuses = STATUS_ORDER.filter((status) => (counts[status] ?? 0) > 0);
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: the view's keys (zoom, fit, jump, Escape) work wherever its focus is, also on a toolbar button just pressed.
+		// biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the details wherever the view's focus is, also on a toolbar button just pressed.
 		<div className={styles.root} data-graph="" onKeyDown={onKeyDown} ref={root}>
 			<div className={styles.stage}>
 				<div className={styles.bar} data-graph-bar="top">
@@ -694,7 +670,7 @@ export function GraphView({
 				</div>
 				{/* biome-ignore lint/a11y/useKeyWithClickEvents: a click on the empty canvas closes the details, as Escape does from the keys. */}
 				<div
-					aria-label="Agent graph. Plus and minus zoom, 0 fits, J jumps to running work, Escape closes the details."
+					aria-label="Agent graph. Drag or scroll to pan; its cards are buttons. Escape closes the details."
 					className={styles.canvas}
 					onClick={(event) => {
 						if (event.target === event.currentTarget && !moved.current) setSelectedId(null);
@@ -703,6 +679,8 @@ export function GraphView({
 					onPointerDown={onPointerDown}
 					onPointerMove={onPointerMove}
 					onPointerUp={onPointerUp}
+					// A card focused by Tab beyond the edge makes the browser scroll the canvas: the view pans, it never scrolls.
+					onScroll={(event) => event.currentTarget.scrollTo(0, 0)}
 					ref={canvas}
 					role="application"
 					style={{

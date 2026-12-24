@@ -60,7 +60,6 @@ export function GraphAppView({ path, focus }: AppProps) {
 				compact={false}
 				empty="No agent was at work in the last 12 hours."
 				error={read.kind === "failed" ? read.error : null}
-				focusAtStart
 				nodes={nodes}
 				note={read.kind === "ready" && read.value.more ? `The ${SESSIONS_MAX} most recent sessions` : undefined}
 				toolbar={

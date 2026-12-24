@@ -102,7 +102,8 @@ const TELLING = ["command", "path", "file_path", "filePath", "pattern", "query",
 
 /** A call's arguments in one line: its most telling text, else its first one. */
 export function summaryOf(args: unknown): string | null {
-	const line = (text: string) => clip(text.replace(/\s+/g, " "), SUMMARY_MAX);
+	// Cut first: a file's whole content is not searched for spaces to keep 80 characters.
+	const line = (text: string) => clip(text.slice(0, SUMMARY_MAX * 4).replace(/\s+/g, " "), SUMMARY_MAX);
 	if (typeof args === "string") return line(args);
 	if (typeof args !== "object" || args === null) return null;
 	const fields = args as Record<string, unknown>;
@@ -111,11 +112,16 @@ export function summaryOf(args: unknown): string | null {
 	return null;
 }
 
-/** A call's arguments as kept text. */
+/**
+ * A call's arguments as kept text. Long texts in them are cut before they are written out: an edit's whole file is
+ * never made a string twice to keep its first line.
+ */
 function inputOf(args: unknown): string | null {
-	if (typeof args === "string") return clip(args, TEXT_MAX);
+	if (typeof args === "string") return clip(args.slice(0, TEXT_MAX + 1), TEXT_MAX);
 	try {
-		return clip(JSON.stringify(args, null, 1) ?? "", TEXT_MAX);
+		const cut = (_key: string, value: unknown) =>
+			typeof value === "string" && value.length > TEXT_MAX ? `${value.slice(0, TEXT_MAX)}…` : value;
+		return clip(JSON.stringify(args, cut, 1) ?? "", TEXT_MAX);
 	} catch {
 		return null;
 	}
@@ -191,13 +197,14 @@ function foldFact(kept: Kept, fact: Fact): readonly number[] {
 			}
 			turn.reply = clip(fact.text, TEXT_MAX) ?? turn.reply;
 			turn.error = fact.error === null ? null : clip(fact.error, TEXT_MAX);
+			// A Stop or a failure ends the turn whatever the model was asking for; else its calls keep it open.
 			turn.outcome =
-				fact.calls.length > 0
-					? null
-					: fact.stop === "aborted"
-						? "stopped"
-						: fact.stop === "error"
-							? "failed"
+				fact.stop === "aborted"
+					? "stopped"
+					: fact.stop === "error"
+						? "failed"
+						: fact.calls.length > 0
+							? null
 							: "answered";
 			break;
 		}
@@ -253,11 +260,15 @@ function partsOf(content: unknown): readonly PartLike[] {
 	return Array.isArray(content) ? (content as readonly PartLike[]) : [];
 }
 
-/** The parts' words, joined. */
+/** The start of the parts' words, joined: as much as is kept (`TEXT_MAX`, and one more so a cut shows), no more. */
 function wordsOf(parts: readonly PartLike[]): string {
-	return parts
-		.flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
-		.join("\n");
+	let words = "";
+	for (const part of parts) {
+		if (part.type !== "text" || typeof part.text !== "string") continue;
+		words += (words === "" ? "" : "\n") + part.text.slice(0, TEXT_MAX + 1 - words.length);
+		if (words.length > TEXT_MAX) break;
+	}
+	return words;
 }
 
 /**

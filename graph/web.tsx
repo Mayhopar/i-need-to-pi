@@ -1,7 +1,8 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView } from "@earendil-works/pi-roam/v1/web";
+import { appView, command } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { GraphAppView } from "./app.tsx";
+import { GRAPH_COMMANDS } from "./commands.ts";
 import { GraphIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { GraphApp, GraphPane } from "./own.web.ts";
@@ -14,5 +15,6 @@ export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({ token: GraphPane, title: messages.message("title"), icon: GraphIcon, component: GraphPaneView }),
 	]);
+	for (const each of GRAPH_COMMANDS) command(self, each);
 	self.contribute(Translations, messages.translations);
 });

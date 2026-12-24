@@ -120,7 +120,7 @@ it("a worker's turns reach the session's readers through the server", async () =
 	assert.deepEqual(rows.latest, rows.turns);
 });
 
-it("a worker started anew reads its history back, and the turns stay as they were", async () => {
+it("a worker started anew goes on from what the server kept, and the turns stay as they were", async () => {
 	const read = (done: (rows: readonly TurnRow[]) => boolean) =>
 		as(owner, async (ctx) => {
 			const graph = await ctx.get(SessionGraph, { session });

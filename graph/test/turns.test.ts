@@ -71,6 +71,55 @@ it("ends a turn at an answer without calls, by how the model stopped", () => {
 	}
 });
 
+it("lets a stop or a failure end a turn that was asking for tools", () => {
+	const stopped = kept();
+	run(stopped, [input(1, "go"), calls(2, ["a"], "", "aborted")]);
+	assert.equal(stopped.turns[0]?.outcome, "stopped");
+	const failed = kept();
+	run(failed, [input(1, "go"), calls(2, ["a"], "", "error")]);
+	assert.equal(failed.turns[0]?.outcome, "failed");
+});
+
+it("keeps little of big arguments and long output", () => {
+	const state = kept();
+	const big = "x".repeat(100_000);
+	run(state, [
+		input(1, "go"),
+		{
+			kind: "calls",
+			entry: 2,
+			at: 2000,
+			calls: [{ id: "a", tool: "write", args: { path: "a.txt", content: big, more: [big, { deep: big }] } }],
+			text: "",
+			stop: "toolUse",
+			error: null,
+		},
+	]);
+	const input0 = state.turns[0]?.steps[0]?.input ?? "";
+	assert.ok(input0.length <= 300);
+	assert.match(input0, /"path": "a.txt"/);
+	const [fact] = factsOf(
+		{
+			id: 3,
+			kind: "pi.tool-result",
+			model: [
+				{
+					role: "toolResult",
+					timestamp: 1,
+					toolCallId: "a",
+					content: [
+						{ type: "text", text: "a".repeat(200) },
+						{ type: "text", text: big },
+						{ type: "text", text: big },
+					],
+				},
+			],
+		},
+		() => undefined,
+	);
+	assert.ok(fact?.kind === "result" && fact.text.length <= 302 && fact.text.startsWith("aaa"));
+});
+
 it("keeps a subagent's report in the turn it arrives in, and opens that turn again", () => {
 	const state = kept();
 	run(state, [input(1, "review it"), calls(2, [], "Waiting."), input(3, "done", "subagent", "reviewer")]);

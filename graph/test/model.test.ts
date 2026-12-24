@@ -65,6 +65,7 @@ const session = (id: string, extra: Partial<SessionFacts> = {}): SessionFacts =>
 	attention: "none",
 	run: "idle",
 	working: 0,
+	unread: false,
 	reason: null,
 	answered: true,
 	main: "1",
@@ -102,6 +103,10 @@ it("says a session's status from its attention and its run", () => {
 	assert.equal(status({ run: "failed" }), "error");
 	assert.equal(status({ run: "stopped" }), "interrupted");
 	assert.equal(status({ answered: false }), "idle");
+	// An answer its viewer has not read needs them; work going on and a failure say more.
+	assert.equal(status({ unread: true }), "waiting");
+	assert.equal(status({ unread: true, working: 1 }), "running");
+	assert.equal(status({ unread: true, run: "failed" }), "error");
 });
 
 it("hangs turns and their calls under a session, the newest turn taking the conversation's run", () => {
@@ -137,6 +142,27 @@ it("marks a call without a result interrupted once its turn is over", () => {
 		"s:a > t:a:1:1 [turn interrupted] prompt 1",
 		"t:a:1:1 > c:a:1:1:a [tool interrupted] bash",
 	]);
+});
+
+it("marks an older turn that never got a call's result interrupted, and one that failed an error", () => {
+	const rows = [
+		row("1", turn(1, { outcome: null, steps: [step("a", { endedAt: null })] })),
+		row("1", turn(2, { outcome: "failed" })),
+		row("1", turn(3, { outcome: null, steps: [step("b")] })),
+		row("1", turn(4)),
+	];
+	const nodes = buildGraph([session("a", { rows })], { root: "session", turns: 8 });
+	assert.deepEqual(
+		nodes.filter((node) => node.kind === "turn").map((node) => node.status),
+		["interrupted", "error", "done", "done"],
+	);
+});
+
+it("gives calls that share an id nodes of their own", () => {
+	const rows = [row("1", turn(1, { steps: [step("x"), step("x"), step("x")] }))];
+	const ids = buildGraph([session("a", { rows })], { root: "session", turns: 8 }).map((node) => node.id);
+	assert.equal(new Set(ids).size, ids.length);
+	assert.deepEqual(ids.slice(2), ["c:a:1:1:x", "c:a:1:1:x#2", "c:a:1:1:x#3"]);
 });
 
 it("names a turn without a prompt, and counts the earlier calls it has no node for", () => {

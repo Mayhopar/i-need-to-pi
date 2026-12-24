@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN, type RunState, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { useHeld, useSelection, useTargetNames, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { markOf, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ConversationFacts, RunFacts, SessionFacts, TurnRow } from "./model.ts";
 import { RecentSessions, SESSIONS_MAX, SessionGraph } from "./own.ts";
@@ -115,6 +115,7 @@ function rowFacts(
 	project: SessionFacts["project"],
 	attention: SessionFacts["attention"],
 	summary: SessionSummary | null,
+	unread: boolean,
 	fed: Fed,
 ): SessionFacts {
 	return {
@@ -124,6 +125,7 @@ function rowFacts(
 		attention,
 		run: summary?.run ?? "idle",
 		working: summary?.busy ?? 0,
+		unread,
 		reason: summary?.reason ?? null,
 		answered: (summary?.answeredAt ?? 0) > 0,
 		main: fed.main ?? summary?.main ?? ROOT_MAIN,
@@ -156,7 +158,9 @@ export function useSessionFacts(session: SessionId): Read<SessionFacts> {
 		if (name === undefined || activity === undefined || !settled) return { kind: "loading" };
 		// Cast: the things layer checks a session's summary against its kind's, `SessionSummary`.
 		const summary = activity.summary as SessionSummary | null;
-		return { kind: "ready", value: rowFacts(session, name, null, activity.attention, summary, { ...agent, rows }) };
+		// Shown beside its own chat, it is being read: never "needs you" here.
+		const value = rowFacts(session, name, null, activity.attention, summary, false, { ...agent, rows });
+		return { kind: "ready", value };
 	}, [failure, name, activity, settled, session, agent, rows]);
 }
 
@@ -227,7 +231,9 @@ export function useOverview(): { readonly read: Read<Overview>; readonly feeds: 
 				row.parent === piId ? null : { id: row.parent, name: names.workspaces.get(row.parent)?.name ?? "…" };
 			// Cast: the things layer checks a session's summary against its kind's, `SessionSummary`.
 			const summary = row.summary as SessionSummary | null;
-			return rowFacts(row.row, row.name, project, row.attention, summary, told.get(row.row) ?? NOT_FED);
+			// Unread as every session list of Pi's reads it: answered since the viewer's read mark.
+			const unread = markOf(row) === "unread";
+			return rowFacts(row.row, row.name, project, row.attention, summary, unread, told.get(row.row) ?? NOT_FED);
 		});
 		return { kind: "ready", value: { sessions, more } };
 	}, [failure, rows, settled, piId, names, told, more]);
