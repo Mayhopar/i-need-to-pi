@@ -15,6 +15,18 @@
 	min-inline-size: 0;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
+	container: tasks / inline-size;
+}
+
+/* In a pane of a session's side area, which insets nothing: the board's own inset, the pane's whole height. */
+.pane {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	padding-block-end: 0;
 }
 
 .head {
@@ -26,8 +38,9 @@
 
 /* No title of its own: the rail's row, and on a phone the title bar, say "Tasks". */
 .filter {
-	flex: 0 1 18rem;
-	min-inline-size: 10rem;
+	flex: 1 1 8rem;
+	max-inline-size: 18rem;
+	min-inline-size: 6rem;
 	margin-inline-end: auto;
 }
 
@@ -51,10 +64,11 @@
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
-/* On a phone a column takes most of the width, the next one showing at the edge. */
-@media (max-width: 48rem) {
+/* Where the board itself is narrow (a pane beside the chat, a phone) a column takes most of its width, the next one
+ * showing at the edge: by the board's own width, not the window's. */
+@container tasks (max-width: 34rem) {
 	.column {
-		flex-basis: 80%;
+		flex-basis: 72%;
 	}
 }
 

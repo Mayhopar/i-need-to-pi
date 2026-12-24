@@ -1,4 +1,5 @@
-// The board: this Pi's one board, drawn as the main view of its thing ("Tasks" under Global in Coding's rail). Five
+// The board: this Pi's one board, drawn beside a session's chat (a pane of its side area) or, with no session
+// showing, as the main view of its thing ("Tasks" under Global in Coding's rail). Five
 // columns of cards, a filter by title above them, New task. A card moves by a drag onto a column or by its own column
 // picker; a press on its title opens it. The cards are read from the server's board and followed: a change by anyone,
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
@@ -57,6 +58,15 @@ export function BoardScreen() {
 		case "ready":
 			return <BoardView board={hold.held.plain} cards={hold.held.data.cards} />;
 	}
+}
+
+/** The board in a pane of a session's side area, which insets nothing itself. */
+export function BoardPane() {
+	return (
+		<div className={styles.pane} data-tasks-pane="">
+			<BoardScreen />
+		</div>
+	);
 }
 
 function BoardView({ board, cards }: { readonly board: BoardCalls; readonly cards: readonly Card[] }) {
