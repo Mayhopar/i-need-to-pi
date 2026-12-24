@@ -1,7 +1,7 @@
 {
 	"name": "local.frame",
-	"version": "0.14.0",
+	"version": "0.15.0",
 	"title": "Framelift",
 	"description": "One lighter frame around the sidebar and the title bar, a darker content card, and pill tabs.",
-	"requires": ["pi.chrome", "pi.coding", "pi.layout"]
+	"requires": ["pi.chrome", "pi.coding", "pi.layout", "pi.transcript"]
 }

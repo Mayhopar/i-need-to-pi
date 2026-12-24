@@ -134,6 +134,11 @@ header[data-top-bar="row"] > .railPlace {
 	--person-initial-size: 22px;
 }
 
+/* The initial's circle, a step off the frame it stands on. */
+.account [data-person-initial] {
+	background: color-mix(in oklab, var(--semantic-color-text-primary) 14%, transparent);
+}
+
 .accountName {
 	overflow: hidden;
 	text-overflow: ellipsis;

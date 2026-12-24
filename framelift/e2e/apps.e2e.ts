@@ -185,8 +185,11 @@ for (const look of ["desktop", "app", "phone"] as const) {
 		const pane = (part: string) => `[data-coding-session] [data-pane-tab="side:${part}"]`;
 		const dark = async (name: string) => {
 			await page.browser.colorScheme("dark");
+			// The colours ease from one scheme to the other: the picture waits for them.
+			await new Promise((done) => setTimeout(done, 400));
 			await shot(`${name}-dark`);
 			await page.browser.colorScheme("light");
+			await new Promise((done) => setTimeout(done, 400));
 		};
 
 		if (look !== "phone") {
@@ -213,6 +216,20 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				assert.equal(await attr(SIDEBAR, "aria-expanded"), "true");
 				await shot("frame");
 				await dark("frame");
+				if (look === "app") {
+					// The Mac app draws its own buttons at the bar's start and tells the page their room
+					// (`--titlebar-area-x`, set by its bridge): the bar keeps its items, the toggle among them, clear of it.
+					// Only the bar's own rule is checked, with the variables set by hand; the Mac app itself is not run.
+					await js(
+						`document.documentElement.style.setProperty('--titlebar-area-x', '240px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 240px)')`,
+					);
+					const beside = (await box(SIDEBAR))!;
+					assert.ok(beside.left >= 240 && beside.left < 280, JSON.stringify(beside));
+					await shot("frame-host-buttons");
+					await js(
+						`document.documentElement.style.removeProperty('--titlebar-area-x'), document.documentElement.style.removeProperty('--titlebar-area-width')`,
+					);
+				}
 				// Collapsed: the sidebar is its icons, the account its initial, the toggle where it was.
 				await page.browser.click(SIDEBAR);
 				await waitFor("[data-coding-sidebar][data-collapsed]");

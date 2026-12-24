@@ -6,18 +6,13 @@
 export type Standing = { readonly inGraph: boolean; readonly session: boolean; readonly pane: boolean };
 
 /**
- * What a press does: `back` out of the full-screen graph (also with a session beside it there); on a session in
+ * What the command does: `back` out of the full-screen graph (also with a session beside it there); on a session in
  * Coding `open` its graph pane beside the chat, or `close` it while it shows; anywhere else the full-screen `app`.
  */
 export function doorDoes(at: Standing): "back" | "close" | "open" | "app" {
 	if (at.inGraph) return "back";
 	if (at.pane) return "close";
 	return at.session ? "open" : "app";
-}
-
-/** Whether the button reads pressed: while the graph shows, as a pane or whole. */
-export function doorPressed(at: Standing): boolean {
-	return at.inGraph || at.pane;
 }
 
 /** What the pane draws: the session it is beside, or every recent session. */
@@ -29,7 +24,7 @@ export function scopeOf(stored: string | null): PaneScope {
 }
 
 /**
- * What the session's area on the page can do for the button, told by the parts that live inside it: the pane's
+ * What the session's area on the page can do for the command, told by the parts that live inside it: the pane's
  * commands part, mounted with every session's frame, gives its opener; a pane that shows gives its close. One object
  * per change (`now`), for `useSyncExternalStore`.
  */

@@ -15,14 +15,16 @@ Agents → Project → Session → Turn → Tool call
 
 ## Where it is
 
-**The button in the top bar**, the graph icon, is on every page of Pi. It reads pressed while the graph shows.
+**Beside a chat.** Agent Graph is one of the apps of a chat's right panel: press the panel button at the top right of the window and choose **Agent Graph** in the Apps list, or choose it under **+** above the chat. It opens on the right of the chat, which stays where it is and stays usable. At the pane's top, choose **This session** (that session alone, with its last 8 turns) or **All sessions** (every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn). The choice is kept in this browser. Double-click a subagent to open its tab; in All sessions, double-click another session's card to go to that session, with the graph beside it.
 
-- **On a session in Coding** it opens the graph on the right of the chat, which stays where it is and stays usable. Press it again to close the graph. At the pane's top, choose **This session** (that session alone, with its last 8 turns) or **All sessions** (every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn). The choice is kept in this browser. Double-click a subagent to open its tab; in All sessions, double-click another session's card to go to that session, with the graph beside it.
+**A button in the top bar, if you pin it.** Press the pin on Agent Graph's row in the Apps list. The button reads pressed while the graph shows.
+
+- **On a session in Coding** it opens the graph beside the chat, and closes it while it shows.
 - **Anywhere else** (Home, Settings, Coding's start) there is no chat to stay beside, so it opens the graph whole. Press it again to go back to where you were. There, double-click a card, or choose **Open beside**, and that session opens next to the graph; **Open in Coding** goes to it.
 
-The pane is also in a session's **+** menu, as **Agent Graph**. The whole graph is not in the app switcher's list; the command menu has "Agent Graph: Open or close", and its address (`/?app=local.graph.app`) still works.
+The list, the pin and the button are Framelift's: without that plugin the graph is under **+** and in the command menu only. The whole graph is not in the app switcher's list; the command menu has "Agent Graph: Open or close", and its address (`/?app=local.graph.app`) still works.
 
-On a phone a session shows one view at a time: the button shows the graph in the chat's place, and a press brings the chat back.
+On a phone a session shows one view at a time: the graph shows in the chat's place, and the panel button brings the chat back.
 
 ## Controls
 
@@ -49,7 +51,7 @@ Pi keeps a session's transcript in that session's own worker, which runs only wh
 
 The keys (`+`, `-`, `0`, `J`) are Pi commands: change them in Pi's keys editor.
 
-The way back is remembered when you press the button (in this tab, so a reload keeps it). If you came to the graph another way, the button takes you home.
+The way back is remembered when you open the whole graph with the pinned button or the command (in this tab, so a reload keeps it). If you came to the graph another way, they take you home.
 
 ## Good to know
 

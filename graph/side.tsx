@@ -5,7 +5,7 @@ import type { SideCommandsProps } from "@earendil-works/pi-roam/v1/web/transcrip
 import { useEffect, useEffectEvent } from "react";
 import { sides } from "./door.ts";
 
-/** Gives the button session `session`'s opener while its frame is mounted (see the file's head). */
+/** Gives the command session `session`'s opener while its frame is mounted (see the file's head). */
 export function GraphPaneDoor({ open }: SideCommandsProps<undefined>) {
 	// The frame hands a new function each render: the one of the moment is called.
 	const opened = useEffectEvent(() => open());
