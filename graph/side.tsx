@@ -1,5 +1,5 @@
 // The pane's part that lives in every session's frame, also while the pane is closed (a side entry's `commands`): it
-// tells the title bar's button that a session's area is on the page and how to open the pane in it. Draws nothing.
+// tells the plugin's command (bar.tsx) that a session's area is on the page and how to open the pane in it. Draws nothing.
 
 import type { SideCommandsProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useEffectEvent } from "react";

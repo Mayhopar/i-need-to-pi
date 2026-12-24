@@ -18,7 +18,12 @@ export type Whole = { readonly app: string; readonly open: () => void; readonly 
 export type BundleApp = { readonly order: number; readonly whole: Whole | undefined };
 
 /** What the launcher reads of a `SessionParts` entry; anything else is left where it is. */
-export type Entry = { readonly slot: string; readonly part: string; readonly opens?: unknown; readonly bundleApp?: unknown };
+export type Entry = {
+	readonly slot: string;
+	readonly part: string;
+	readonly opens?: unknown;
+	readonly bundleApp?: unknown;
+};
 
 /** `entry`'s `bundleApp` field, checked as input; `undefined` where it has none or the field is not one. */
 export function appOf(entry: { readonly bundleApp?: unknown }): BundleApp | undefined {

@@ -1,0 +1,148 @@
+/* The apps beside the chat (launcher.tsx), their buttons in the title bar (bar.tsx) and the account at the sidebar's
+ * foot (account.tsx). Pi's tokens only. What changes Pi's own parts (the foot's Collapse, the hidden views) is in
+ * frame.css. */
+
+/* The launcher: a short list, centred in its pane as an empty pane's offer. */
+.launcher {
+	display: flex;
+	flex: 1;
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	inline-size: min(100%, 18rem);
+	margin: auto;
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small, 2px);
+}
+
+.label,
+.hint {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.label {
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.row .open {
+	flex: 1;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	block-size: auto;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+}
+
+.tile {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 28px;
+	block-size: 28px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.tile > svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+/* The pin: faint until asked for (the row pointed at, the focus on it), whole while it holds. */
+.row .pin {
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	opacity: 0.45;
+}
+
+.row .pin > svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.row:hover .pin,
+.row .pin:focus-visible,
+.row .pin[aria-pressed="true"] {
+	opacity: 1;
+}
+
+.row .pin[aria-pressed="true"] {
+	color: var(--semantic-color-text-primary);
+}
+
+/* A button of ours in the title bar: quiet, and filled while what it shows is open. */
+.barButton > svg {
+	inline-size: 18px;
+	block-size: 18px;
+}
+
+.barButton[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+/* The sidebar toggle's place at the bar's start. Over a row the bar shares with the app only the bar's slots take
+ * presses and everything keeps to the row's end: this one takes them too, at the row's start. */
+.railPlace {
+	display: flex;
+	flex: none;
+	align-items: center;
+	pointer-events: auto;
+}
+
+.railPlace:empty {
+	display: none;
+}
+
+header[data-top-bar="row"] > .railPlace {
+	margin-inline-end: auto;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+}
+
+/* The account at the sidebar's foot: first in its row, taking the room the foot's buttons leave, the name giving way. */
+.account.account {
+	flex: 0 1 auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small, 2px) var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	text-decoration: none;
+	--person-initial-size: 22px;
+}
+
+.accountName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.accountChevron {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	font-size: 14px;
+}

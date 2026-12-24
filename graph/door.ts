@@ -1,4 +1,4 @@
-// What the title bar's button does and reads, and what it knows of the page to decide: whether a session's area is on
+// What the plugin's command (bar.tsx) does, and what it knows of the page to decide: whether a session's area is on
 // the page to open the graph's pane in, and whether that pane shows. Pure, and free of React: bar.tsx, pane.tsx and
 // the pane's commands part (side.tsx) meet here, each in its own place of the page.
 

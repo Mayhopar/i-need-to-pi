@@ -630,3 +630,33 @@ svg[data-frame-icon] > path {
 		border: 1px solid Highlight;
 	}
 }
+
+/* The sidebar's collapse is in the title bar (bar.tsx): Pi's own at the foot goes. */
+@media (width >= 48rem) {
+	[data-coding-sidebar] [data-coding-rail-foot] > [data-coding-rail-collapse] {
+		display: none;
+	}
+
+	/* The account (account.tsx) first in the foot's row, before the rings and Pi's buttons; the three attributes outweigh
+	 * the order Limits gives what follows Collapse. */
+	[data-coding-sidebar] [data-coding-rail-foot] > [data-frame-account][data-frame-account][data-frame-account] {
+		order: -2;
+	}
+
+	/* Without rings after it, the account itself keeps Pi's buttons at the row's end. */
+	[data-coding-sidebar]:not([data-collapsed]) [data-coding-rail-foot]:not(:has([data-limits])) > [data-frame-account] {
+		margin-inline-end: auto;
+	}
+
+	/* Collapsed, the foot is a column of icons: the account is its initial, last. */
+	[data-coding-sidebar][data-collapsed]
+		[data-coding-rail-foot]
+		> [data-frame-account][data-frame-account][data-frame-account] {
+		order: 3;
+		padding: 0;
+	}
+
+	[data-coding-sidebar][data-collapsed] [data-coding-rail-foot] > [data-frame-account] > :not([data-person-initial]) {
+		display: none;
+	}
+}

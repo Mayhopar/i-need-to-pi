@@ -20,13 +20,18 @@ export default defineFacet((_host, self) => {
 		views: [{ id: TasksView, title: messages.message("view"), area: "main", component: BoardScreen, read: [] }],
 	});
 	self.contribute(SessionParts, [
-		sidePart({
-			token: TasksPane,
-			title: messages.message("app"),
-			icon: TaskAltIcon,
-			component: BoardPane,
-			commands: RailDoor,
-		}),
+		{
+			...sidePart({
+				token: TasksPane,
+				title: messages.message("app"),
+				icon: TaskAltIcon,
+				component: BoardPane,
+				commands: RailDoor,
+			}),
+			// One of the bundle's apps (Framelift's launcher lists those first and reads this field; Pi ignores it), the
+			// first. No full-screen form to open from a page with no session: the rail's row is the way there.
+			bundleApp: { order: 10 },
+		},
 	]);
 	switchesPage(self, TasksToolsKind, {
 		makeRow: CheckRow,

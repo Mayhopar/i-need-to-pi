@@ -1,0 +1,441 @@
+// The apps beside the chat on Pi Roam's own test server, in headless Chromium, the whole bundle loaded: the launcher,
+// the right panel's toggle, the pins, the account at the sidebar's foot and the sidebar's toggle in the title bar, on
+// a desktop (light and dark) and on a phone, a screenshot of each state, and no error in the page's console.
+//
+// Not part of `node --test framelift/test/`: it needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node
+// and a Chromium (`CHROMIUM_BIN`). The screenshots go to `PI_ROAM_SHOTS` (else `/tmp/pi-roam-shots/`).
+//   CHROMIUM_BIN=… PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning \
+//     --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 framelift/e2e/apps.e2e.ts
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	idOf,
+	type PiRoamPrincipal,
+	type SessionId,
+	sessionOf,
+	ThingsList,
+	until,
+	uuidv7,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	owner as machineOwner,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+
+const PANEL = "[data-frame-panel-toggle]";
+const SIDEBAR = "[data-frame-sidebar-toggle]";
+const APPS = "[data-coding-session] [data-frame-apps]";
+const GRAPH = "local.graph.pane";
+const TASKS = "local.tasks.pane";
+
+/**
+ * A plugin for the "app" look alone, written beside the test's project folder (a plugin may not lie inside another):
+ * it says what the desktop apps' host bridge says of the window (a title bar of its own, never a row shared with the
+ * app), so the bar is drawn in a browser as it is in the Mac app, less the app's own buttons.
+ */
+async function separateBar(folder: string): Promise<string> {
+	const root = join(folder, "separate-bar");
+	await mkdir(root);
+	await writeFile(
+		join(root, "plugin.json"),
+		JSON.stringify({
+			name: "test.separate-bar",
+			version: "0.0.1",
+			title: "Separate bar",
+			description: "Says the window has a title bar of its own.",
+			requires: ["pi.chrome"],
+		}),
+	);
+	await writeFile(
+		join(root, "web.tsx"),
+		[
+			'import { defineFacet } from "@earendil-works/pi-roam/v1";',
+			'import { HostNeedsSeparateBar } from "@earendil-works/pi-roam/v1/web/chrome";',
+			"export default defineFacet((_host, self) => {",
+			"	self.contribute(HostNeedsSeparateBar, true);",
+			"});",
+		].join("\n"),
+	);
+	return root;
+}
+
+for (const look of ["desktop", "app", "phone"] as const) {
+	describe(`the apps beside the chat (${look})`, { skip: BROWSER_SKIP }, () => {
+		let page: OpenedPage;
+		let folder: FolderPath;
+		let pi: WorkspaceId;
+		let home: WorkspaceId;
+		let fix: SessionId;
+
+		const shot = (name: string) => page.browser.screenshot(join(SHOTS, `apps-${look}-${name}.png`));
+		const js = <T>(code: string) => page.browser.evaluate<T>(code);
+		const attr = (selector: string, name: string) =>
+			js<string | null>(
+				`document.querySelector(${JSON.stringify(selector)})?.getAttribute(${JSON.stringify(name)}) ?? null`,
+			);
+		const exists = (selector: string) => js<boolean>(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+		const waitFor = (selector: string) =>
+			page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+		const waitGone = (selector: string) =>
+			page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
+		const waitAttr = (selector: string, name: string, value: string) =>
+			page.browser.wait(
+				`document.querySelector(${JSON.stringify(selector)})?.getAttribute(${JSON.stringify(name)}) === ${JSON.stringify(value)}`,
+			);
+		/** Where an element lies, `null` while it is not laid out. */
+		const box = (selector: string) =>
+			js<{ left: number; right: number; top: number; bottom: number; width: number } | null>(
+				`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width === 0 ? null : { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; })()`,
+			);
+		const session = () => `/w/${pi}/${home}/${fix}`;
+		const openSession = async () => {
+			await page.open(`${session()}?app=pi.coding.app`);
+			await page.browser.wait(
+				`document.querySelector('[data-coding-session]')?.innerText.includes('The login works again.')`,
+			);
+			await waitFor(PANEL);
+		};
+
+		before(async () => {
+			folder = ids.folder(await mkdtemp(join(tmpdir(), "apps-page-")));
+			page = await openPage(
+				{
+					plugins: [
+						TEST_MODEL_PROVIDER,
+						join(import.meta.dirname, "../.."),
+						...(look === "app" ? [await separateBar(folder)] : []),
+					],
+					as: machineOwner,
+					viewport: look === "phone" ? PHONE : DESKTOP,
+				},
+				context,
+			);
+			await page.server.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const by = { kind: "person", person: page.as.person } as const;
+				pi = await things.pi({}, ctx);
+				home = (
+					await makeWorkspace(things, Project, { workspace: pi, name: "webshop", input: { folder }, by }, ctx)
+				).workspace;
+				const provider = await testModelProvider(
+					page.server,
+					{ workspace: home, by: page.as, script: ["The login works again."] },
+					context,
+				);
+				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+				fix = sessionOf(
+					(
+						await makeWorkspace(
+							things,
+							SessionWorkspace,
+							{ workspace: home, name: "Fix login", input: { model }, by },
+							ctx,
+						)
+					).workspace,
+				);
+			}, context);
+			const asOwner = async <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
+				(await page.server.client(page.as, context)).root(fn, context);
+			await asOwner(async (ctx) => {
+				const things = await ctx.get(ThingsList, { workspace: fix, kind: AgentKind.name, from: "" });
+				const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent's row", ctx)))
+					.rows;
+				const agent = await ctx.get(AgentKind.contract, { workspace: fix, thing: idOf(AgentKind, row!)! });
+				const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
+				const feed = await ctx.get(AgentConversation, { session: fix, conversation: main });
+				await withTicks(feed, "send")!.submit(
+					{ parts: ["The login button does nothing"], whenBusy: "steer", requestId: uuidv7() },
+					ctx,
+				);
+			});
+		});
+
+		after(async () => {
+			await page?.close(context);
+			await rm(folder, { recursive: true, force: true });
+		});
+
+		/** The parts the launcher lists, group by group. */
+		const listed = () =>
+			js<string[][]>(
+				`[...document.querySelectorAll('${APPS} section')].map((group) => [...group.querySelectorAll('[data-frame-app]')].map((row) => row.dataset.frameApp))`,
+			);
+		const row = (part: string) => `${APPS} [data-frame-app="${part}"] button:not([data-frame-pin])`;
+		const pane = (part: string) => `[data-coding-session] [data-pane-tab="side:${part}"]`;
+		const dark = async (name: string) => {
+			await page.browser.colorScheme("dark");
+			await shot(`${name}-dark`);
+			await page.browser.colorScheme("light");
+		};
+
+		if (look !== "phone") {
+			it("the account is at the sidebar's foot and the sidebar's toggle at the bar's start", async () => {
+				await openSession();
+				// The account: at the foot's start, a round initial, the name and a chevron; none in the title bar.
+				const account = (await box("[data-frame-account]"))!;
+				const foot = (await box("[data-coding-rail-foot]"))!;
+				const gear = (await box("[data-coding-pi-settings]"))!;
+				assert.ok(
+					account.left - foot.left < 24 && account.right <= gear.left,
+					JSON.stringify({ account, foot, gear }),
+				);
+				assert.equal(await exists("header[data-title-bar] [data-account]"), false);
+				assert.match(await page.browser.text("[data-frame-account]"), /^O\s*Olegmayhopar$/);
+				assert.equal(await box("[data-coding-rail-collapse]"), null);
+				// The toggle: the first control of the title bar, in the window's top row.
+				const toggle = (await box(SIDEBAR))!;
+				const bar = (await box("header[data-title-bar]"))!;
+				assert.ok(
+					toggle.left < 80 && toggle.top >= bar.top && toggle.bottom <= bar.bottom + 1,
+					JSON.stringify({ toggle, bar }),
+				);
+				assert.equal(await attr(SIDEBAR, "aria-expanded"), "true");
+				await shot("frame");
+				await dark("frame");
+				// Collapsed: the sidebar is its icons, the account its initial, the toggle where it was.
+				await page.browser.click(SIDEBAR);
+				await waitFor("[data-coding-sidebar][data-collapsed]");
+				await waitAttr(SIDEBAR, "aria-expanded", "false");
+				assert.equal(await attr(SIDEBAR, "aria-label"), "Expand sidebar");
+				const small = (await box("[data-frame-account]"))!;
+				assert.ok(small.width <= 40, JSON.stringify(small));
+				assert.deepEqual(await box(SIDEBAR), toggle);
+				await shot("sidebar-collapsed");
+				// The account opens the person's own settings, as the bar's did.
+				await page.browser.click("[data-frame-account]");
+				await page.browser.wait("location.search.includes('modal=pi.chrome.me')");
+				await shot("account-open");
+				await page.browser.escape();
+				await page.browser.wait("!location.search.includes('modal=')");
+				await page.browser.click(SIDEBAR);
+				await waitGone("[data-coding-sidebar][data-collapsed]");
+				await waitAttr(SIDEBAR, "aria-expanded", "true");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("the right panel's toggle opens the launcher, which lists what the + menu offers and opens it in its place", async () => {
+				await openSession();
+				assert.equal(await attr(PANEL, "aria-pressed"), "false");
+				// The toggle is the bar's last control, at the window's right edge.
+				const toggle = (await box(PANEL))!;
+				assert.ok(toggle.right > DESKTOP.width - 40 && toggle.top < 44, JSON.stringify(toggle));
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				const [apps, views] = await listed();
+				assert.deepEqual(apps, [TASKS, GRAPH]);
+				// The rest is what Coding's "+" offers, in its order (the launcher itself is there too, not in its own list).
+				await page.browser.click("[data-coding-add]");
+				await waitFor("[data-coding-add-item]");
+				const menu = await js<string[]>(
+					`[...document.querySelectorAll('[data-coding-add-item]')].map((item) => item.dataset.codingAddItem)`,
+				);
+				await page.browser.escape();
+				assert.deepEqual(
+					views,
+					menu.filter((part) => part !== TASKS && part !== GRAPH),
+				);
+				assert.ok(views!.length >= 3, views!.join());
+				const chat = (await box('[data-pane-tab="transcript"]'))!;
+				const launcher = (await box(APPS))!;
+				assert.ok(chat.right < launcher.left, JSON.stringify({ chat, launcher }));
+				await shot("launcher");
+				await dark("launcher");
+				// A press on a row: that view where the launcher was, the launcher gone.
+				const place = (await box(pane("local.frame.apps")))!;
+				await page.browser.click(row(GRAPH));
+				await waitFor("[data-coding-session] [data-graph]");
+				await waitGone(APPS);
+				await waitGone(pane("local.frame.apps"));
+				assert.deepEqual(
+					await box(pane(GRAPH)),
+					place && { ...(await box(pane(GRAPH)))!, left: place.left, top: place.top },
+				);
+				assert.equal(await attr(PANEL, "aria-pressed"), "true");
+				await shot("app-open");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("the toggle hides the views beside the chat and shows them again as they were", async () => {
+				const hidden = `document.querySelector('[data-coding-area] [data-pane-group][data-zoomed] [data-pane-tab="transcript"]') !== null`;
+				await openSession();
+				await waitFor(pane(GRAPH));
+				// The graph has the focus (the launcher opened it): the toggle moves it to the chat, then hides.
+				const before = (await box("[data-coding-session] [data-graph]"))!;
+				const chat = (await box('[data-pane-body][data-pane="transcript"]'))!;
+				await page.browser.click(PANEL);
+				await page.browser.wait(hidden);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				assert.equal(await attr("[data-coding-area]", "data-coding-area"), "transcript");
+				// Out of sight, still open: the pane is in the page, laid out nowhere, and the chat has its room.
+				assert.equal(await exists("[data-coding-session] [data-graph]"), true);
+				assert.equal(await box("[data-coding-session] [data-graph]"), null);
+				const wide = (await box('[data-pane-body][data-pane="transcript"]'))!;
+				assert.ok(wide.width > chat.width + before.width - 8, JSON.stringify({ wide, chat, before }));
+				assert.equal(wide.top, chat.top);
+				await shot("hidden");
+				// It is Pi's own arrangement, so a reload keeps it.
+				await openSession();
+				await page.browser.wait(hidden);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				await page.browser.click(PANEL);
+				await page.browser.wait(`!(${hidden})`);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				assert.deepEqual(await box("[data-coding-session] [data-graph]"), before);
+				// Hidden again, with the chat focused already. A view asked for shows the area: here the launcher's own
+				// entry in the chat's "+".
+				await page.browser.click(PANEL);
+				await page.browser.wait(hidden);
+				await page.browser.click("[data-coding-add]");
+				await waitFor('[data-coding-add-item="local.frame.apps"]');
+				await page.browser.click('[data-coding-add-item="local.frame.apps"]');
+				await waitFor(APPS);
+				await page.browser.wait(`!(${hidden})`);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				// With only the launcher beside the chat, the toggle closes it: nothing is left to hide.
+				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
+				await waitFor("[data-coding-session] [data-graph]");
+				await page.browser.click(`[data-pane-close="side:${GRAPH}"]`);
+				await waitGone(pane(GRAPH));
+				await waitFor(APPS);
+				await page.browser.click(PANEL);
+				await waitGone(pane("local.frame.apps"));
+				await waitAttr(PANEL, "aria-pressed", "false");
+				assert.equal(await js<boolean>(hidden), false);
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("a pinned app is a button beside the toggle, on a session and, with a full-screen form, off one", async () => {
+				await openSession();
+				assert.equal(await exists("[data-frame-pinned]"), false);
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				for (const part of [GRAPH, TASKS]) {
+					assert.equal(await attr(`[data-frame-pin="${part}"]`, "aria-pressed"), "false");
+					await page.browser.click(`[data-frame-pin="${part}"]`);
+					await waitAttr(`[data-frame-pin="${part}"]`, "aria-pressed", "true");
+					await waitFor(`[data-frame-pinned="${part}"]`);
+				}
+				// In the order pinned, immediately before the toggle, in the bar's row.
+				const [graph, tasks, toggle] = [
+					(await box(`[data-frame-pinned="${GRAPH}"]`))!,
+					(await box(`[data-frame-pinned="${TASKS}"]`))!,
+					(await box(PANEL))!,
+				];
+				assert.ok(
+					graph.right <= tasks.left && tasks.right <= toggle.left,
+					JSON.stringify({ graph, tasks, toggle }),
+				);
+				assert.ok(
+					toggle.left - tasks.right < 16 && graph.top === toggle.top,
+					JSON.stringify({ graph, tasks, toggle }),
+				);
+				await shot("pins");
+				await dark("pins");
+				// A press opens the app where the launcher was; another, while it is the pane shown, closes it.
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitFor("[data-coding-session] [data-graph]");
+				await waitGone(APPS);
+				await waitAttr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed", "true");
+				assert.equal(await attr(`[data-frame-pinned="${TASKS}"]`, "aria-pressed"), "false");
+				await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
+				await waitFor("[data-coding-session] [data-tasks]");
+				await waitAttr(`[data-frame-pinned="${TASKS}"]`, "aria-pressed", "true");
+				await waitAttr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed", "false");
+				await shot("pinned-open");
+				await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
+				await waitGone(pane(TASKS));
+				await waitAttr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed", "true");
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGone(pane(GRAPH));
+				await waitAttr(PANEL, "aria-pressed", "false");
+				// Kept in this browser: a reload has them. With no session on the page only the graph has somewhere to open,
+				// and no right panel is there to toggle.
+				await page.open("/?app=pi.coding.app");
+				await waitFor(`[data-frame-pinned="${GRAPH}"]`);
+				assert.equal(await exists(`[data-frame-pinned="${TASKS}"]`), false);
+				assert.equal(await exists(PANEL), false);
+				assert.equal(await attr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed"), "false");
+				await shot("pins-no-session");
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitFor("[data-graph-app]");
+				await waitAttr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed", "true");
+				await shot("pinned-whole");
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGone("[data-graph-app]");
+				assert.equal(await js<string>("location.search"), "?app=pi.coding.app");
+				// Unpinned from the launcher, the button goes.
+				await openSession();
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				for (const part of [GRAPH, TASKS]) await page.browser.click(`[data-frame-pin="${part}"]`);
+				await waitGone("[data-frame-pinned]");
+				await page.browser.click(PANEL);
+				await waitGone(APPS);
+				assert.deepEqual(page.browser.errors, []);
+			});
+		} else {
+			it("on a phone the toggle shows the launcher in the chat's place, and the chat again", async () => {
+				await openSession();
+				// Pi's own: ☰ for the sidebar, the account in the bar. Ours: no sidebar toggle, no account at a foot.
+				assert.notEqual(await box("[data-coding-rail-open]"), null);
+				assert.notEqual(await box("header[data-title-bar] [data-account]"), null);
+				assert.equal(await exists(SIDEBAR), false);
+				assert.equal(await exists("[data-frame-account]"), false);
+				const toggle = (await box(PANEL))!;
+				assert.ok(toggle.right <= PHONE.width && toggle.top < 60, JSON.stringify(toggle));
+				assert.equal(await attr(PANEL, "aria-pressed"), "false");
+				await shot("session");
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				assert.deepEqual((await listed())[0], [TASKS, GRAPH]);
+				await shot("launcher");
+				await dark("launcher");
+				await page.browser.click(`[data-frame-pin="${GRAPH}"]`);
+				await waitFor(`[data-frame-pinned="${GRAPH}"]`);
+				await shot("pinned");
+				await page.browser.click(row(GRAPH));
+				await waitFor("[data-coding-session] [data-graph]");
+				await waitGone(APPS);
+				await waitAttr(`[data-frame-pinned="${GRAPH}"]`, "aria-pressed", "true");
+				await shot("app-open");
+				// The toggle: the chat again, then the view it left.
+				await page.browser.click(PANEL);
+				await waitGone("[data-coding-session] [data-graph]");
+				await waitAttr(PANEL, "aria-pressed", "false");
+				await page.browser.click(PANEL);
+				await waitFor("[data-coding-session] [data-graph]");
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGone("[data-coding-session] [data-graph]");
+				await waitAttr(PANEL, "aria-pressed", "false");
+				// The drawer, by Pi's ☰.
+				await page.browser.click("[data-coding-rail-open]");
+				await waitFor("[data-coding-drawer]");
+				await shot("drawer");
+				assert.deepEqual(page.browser.errors, []);
+			});
+		}
+	});
+}
