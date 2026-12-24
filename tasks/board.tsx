@@ -1,4 +1,4 @@
-// The Tasks app: this Pi's board, wherever Pi asks the app to draw (the board is the Pi's, not a place's). Five
+// The board: this Pi's one board, drawn as the main view of its thing ("Tasks" under Global in Coding's rail). Five
 // columns of cards, a filter by title above them, New task. A card moves by a drag onto a column or by its own column
 // picker; a press on its title opens it. The cards are read from the server's board and followed: a change by anyone,
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
@@ -12,7 +12,6 @@ import { Button, IconButton, Link } from "@earendil-works/elanor-react";
 import { type Context, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
-	type AppProps,
 	ErrorLine,
 	NotAvailable,
 	SearchField,
@@ -38,7 +37,7 @@ const READ = ["cards"] as const;
 type Move = { readonly task: TaskId; readonly column: Column };
 
 /** The app (see the file's head). */
-export function BoardApp(_props: AppProps) {
+export function BoardScreen() {
 	const hold = useHeld(Board, {}, READ);
 	switch (hold.kind) {
 		case "loading":
@@ -97,9 +96,8 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 	};
 
 	return (
-		<div className={styles.app} data-tasks="ready">
+		<section aria-label="Tasks" className={styles.app} data-tasks="ready">
 			<header className={styles.head}>
-				<h1 className={styles.title}>Tasks</h1>
 				<div className={styles.filter}>
 					<SearchField
 						autoFocus={false}
@@ -175,7 +173,7 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 					<TaskForm board={board} card={openedCard} key={openedCard.id} onDone={sheet.close} />
 				</SheetFrame>
 			) : null}
-		</div>
+		</section>
 	);
 }
 
@@ -278,9 +276,6 @@ function StartButton({
 /** What a card reads of its session. */
 const ACTIVITY = ["activity"] as const;
 
-/** Where a link out of the app goes: where the target itself opens (a session: Coding). */
-const ITS_OWN = { kind: "default" } as const;
-
 type SessionLinkProps = {
 	readonly board: BoardCalls;
 	readonly task: TaskId;
@@ -315,7 +310,7 @@ function SessionLink(props: SessionLinkProps) {
 						aria-label={`Session: ${label}. Open it.`}
 						className={styles.session}
 						data-tasks-session={unsent ? "unsent" : state}
-						href={links.href({ kind: "workspace", workspace: session }, ITS_OWN)}
+						href={links.href({ kind: "workspace", workspace: session })}
 						title="Open the session"
 					>
 						<WorkingMark working={!unsent && state === "working"} />

@@ -4,6 +4,8 @@
 //   PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=<a Chromium> \
 //     node --import @earendil-works/pi-roam/v1/testing/register --test tasks/test/page.test.ts
 //
+// The board is reached as a person reaches it: Coding's rail, the row "Tasks" among Global's things.
+//
 // `TASKS_PLUGINS` (a folder) loads another plugin root instead of this plugin alone: the whole bundle, to see the
 // board in its look. `TASKS_SHOTS` (a folder) keeps screenshots of the steps.
 
@@ -28,6 +30,10 @@ const card = (title: string, column?: string) =>
 	`[...document.querySelectorAll('${column === undefined ? "" : `[data-tasks-column="${column}"] `}[data-tasks-card]')]` +
 	`.find((card) => card.textContent.includes(${JSON.stringify(title)}))`;
 
+/** Coding at home, and the rail's row of the board's thing. */
+const CODING = "/?app=pi.coding.app";
+const TASKS_ROW = "a[data-coding-thing]";
+
 for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 	describe(`the board on a page (${look})`, { skip }, () => {
 		const [v1, testing, server, sessions, own, ownServer] = kit!;
@@ -35,6 +41,14 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 		let page: Awaited<ReturnType<typeof testing.openPage>>;
 		const shot = async (name: string) => {
 			if (SHOTS !== undefined) await page.browser.screenshot(`${SHOTS}/${look}-${name}.png`);
+		};
+
+		/** Opens Coding and presses the rail's Tasks row: the board in the main area, the rail still there. */
+		const openBoard = async () => {
+			await page.open(CODING);
+			if (look.startsWith("phone")) await page.browser.click("[data-coding-rail-open]");
+			await page.browser.click(TASKS_ROW);
+			await page.browser.wait(`document.querySelector('[data-tasks="ready"]') !== null`);
 		};
 
 		before(async () => {
@@ -47,7 +61,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				},
 				context,
 			);
-			await page.open("/?app=local.tasks.app");
+			await openBoard();
 		});
 		after(async () => {
 			await page?.close(context);
@@ -77,6 +91,17 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				5,
 				"five columns",
 			);
+			// In Coding: the rail is still there, its Tasks row the one shown, and the board fits the main area.
+			if (!look.startsWith("phone")) {
+				assert.equal(await browser.evaluate(`document.querySelector('${TASKS_ROW}')?.textContent.trim()`), "Tasks");
+				assert.ok(
+					await browser.evaluate(
+						`(() => { const all = [...document.querySelectorAll('[data-tasks-column]')].map((c) => c.getBoundingClientRect()); ` +
+							`return all.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight); })()`,
+					),
+					"all five columns are in view",
+				);
+			}
 			await shot("1-empty");
 
 			// New task, saved by its button.
@@ -178,7 +203,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			const { browser } = page;
 			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
 			await testing.testModelProvider(page.server, { workspace: pi, by: page.as, script: ["On it."] }, context);
-			await page.open("/?app=local.tasks.app");
+			await openBoard();
 			await browser.wait(`document.querySelector('[data-tasks="ready"]') !== null`);
 
 			await browser.click("[data-tasks-start]");
@@ -220,7 +245,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 
 			await browser.click("[data-tasks-session]");
 			await browser.wait(
-				`!location.search.includes("local.tasks.app") && document.body.innerText.includes("On it.")`,
+				`document.querySelector('[data-tasks]') === null && document.body.innerText.includes("On it.")`,
 			);
 			assert.ok(
 				await browser.evaluate(`document.body.innerText.includes("Call the bank")`),
@@ -262,7 +287,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				await (await root.get(ownServer.BoardStore, {})).link({ task: task.id, session: made.workspace }, root);
 			}, context);
 
-			await page.open("/?app=local.tasks.app");
+			await openBoard();
 			const mine = `[data-tasks-card="${task.id}"]`;
 			await browser.wait(`document.querySelector('${mine} [data-tasks-session="unsent"]') !== null`);
 			await shot("13-unsent");

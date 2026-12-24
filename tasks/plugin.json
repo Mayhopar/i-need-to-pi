@@ -1,6 +1,6 @@
 {
 	"name": "local.tasks",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Tasks",
 	"description": "A task board for this Pi: five columns, cards people drag and agents move with their own tools.",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
