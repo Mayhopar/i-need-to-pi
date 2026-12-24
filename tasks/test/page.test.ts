@@ -17,6 +17,7 @@ const SHOTS = process.env.TASKS_SHOTS;
 const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),
 	import("@earendil-works/pi-roam/v1/testing"),
+	import("@earendil-works/pi-roam/v1/server"),
 ]).catch(() => null);
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
 
@@ -26,7 +27,7 @@ const card = (title: string, column?: string) =>
 
 for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 	describe(`the board on a page (${look})`, { skip }, () => {
-		const [v1, testing] = kit!;
+		const [v1, testing, server] = kit!;
 		const context = v1.BACKGROUND_CONTEXT;
 		let page: Awaited<ReturnType<typeof testing.openPage>>;
 		const shot = async (name: string) => {
@@ -36,7 +37,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 		before(async () => {
 			page = await testing.openPage(
 				{
-					plugins: [ROOT],
+					plugins: [ROOT, testing.TEST_MODEL_PROVIDER],
 					as: testing.owner,
 					viewport: look.startsWith("phone") ? testing.PHONE : testing.DESKTOP,
 					colorScheme: look.endsWith("dark") ? "dark" : "light",
@@ -145,7 +146,35 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await shot("9-end");
 
 			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-tasks-card]').length`), 1);
-			await browser.leave();
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		});
+
+		it("starts a session from a card, says how it stands and opens it", async () => {
+			const { browser } = page;
+			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+			await testing.testModelProvider(page.server, { workspace: pi, by: page.as, script: ["On it."] }, context);
+			await page.open("/?app=local.tasks.app");
+			await browser.wait(`document.querySelector('[data-tasks="ready"]') !== null`);
+
+			await browser.click("[data-tasks-start]");
+			await browser.wait(`${card("Call the bank", "in-progress")}?.querySelector('[data-tasks-session]') != null`);
+			await shot("10-started");
+			await browser.wait(`document.querySelector('[data-tasks-session="done"]') !== null`);
+			await shot("11-done");
+			assert.equal(await browser.evaluate(`document.querySelector('[data-tasks-start]')`), null);
+
+			await browser.click("[data-tasks-session]");
+			await browser.wait(
+				`!location.search.includes("local.tasks.app") && document.body.innerText.includes("On it.")`,
+			);
+			assert.ok(
+				await browser.evaluate(`document.body.innerText.includes("Call the bank")`),
+				"the session shows the task as its first message",
+			);
+			await shot("12-session");
+
+			assert.deepEqual(await browser.leave(), []);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		});

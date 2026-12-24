@@ -40,6 +40,7 @@ export type BoardCalls = Owned & {
 		ctx: Context,
 	): Promise<unknown>;
 	remove(args: { task: TaskId }, ctx: Context): Promise<unknown>;
+	start(args: { task: TaskId }, ctx: Context): Promise<unknown>;
 };
 
 /** The form of `card`, or of a new task without one; `onDone` once it saved or deleted. */

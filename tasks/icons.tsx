@@ -1,5 +1,5 @@
-// The board's icons: Lucide's, drawn as Framelift draws Pi's (thin outlines on a 24 grid). One per column, and the
-// flag a priority carries.
+// The board's icons: Lucide's, drawn as Framelift draws Pi's (thin outlines on a 24 grid). One per column, the flag
+// a priority carries, and the play of Start session.
 
 import type { Column } from "./cards.ts";
 
@@ -54,3 +54,6 @@ export const ColumnIcon = ({ column }: { readonly column: Column }) => <Icon pat
 export const FlagIcon = () => (
 	<Icon paths={["M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7"]} />
 );
+
+/** Lucide's play. */
+export const PlayIcon = () => <Icon paths={["M5 3l14 9-14 9V3z"]} />;

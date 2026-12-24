@@ -2,8 +2,13 @@
 // columns of cards, a filter by title above them, New task. A card moves by a drag onto a column or by its own column
 // picker; a press on its title opens it. The cards are read from the server's board and followed: a change by anyone,
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
+//
+// A card starts a session (Start session): the server makes it, says the task to it and links the two. From then on
+// the card says how the session stands, read from the session's row in Pi (its `activity`: followed, kept by the
+// server, so no worker is asked), and a press on that opens the session where Pi opens it (Coding).
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, IconButton, Link } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	type AppProps,
@@ -13,11 +18,14 @@ import {
 	SheetFrame,
 	useAction,
 	useHeld,
+	useLinks,
 	useSheet,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, startTransition, useEffect, useOptimistic, useState } from "react";
-import { type Column, changed, columnsOf, PRIORITY_LABELS } from "./cards.ts";
-import { ColumnIcon, FlagIcon } from "./icons.tsx";
+import { type Column, changed, columnsOf, PRIORITY_LABELS, SESSION_LABELS, sessionState } from "./cards.ts";
+import { ColumnIcon, FlagIcon, PlayIcon } from "./icons.tsx";
 import { Board, type Card, type TaskId } from "./own.ts";
 import { Pick } from "./pick.tsx";
 import { type BoardCalls, COLUMN_OPTIONS, TaskForm } from "./task-sheet.tsx";
@@ -133,6 +141,7 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 						<div className={styles.cards}>
 							{inside.map((card) => (
 								<CardView
+									board={board}
 									card={card}
 									dragging={dragging === card.id}
 									key={card.id}
@@ -169,8 +178,12 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 	);
 }
 
-/** One card: its title (a press opens the task), its column's picker and its priority where it has one. */
+/**
+ * One card: its title (a press opens the task), its column's picker, Start session or how its session stands, and its
+ * priority where it has one.
+ */
 function CardView({
+	board,
 	card,
 	dragging,
 	onDrag,
@@ -178,6 +191,7 @@ function CardView({
 	onMove,
 	onOpen,
 }: {
+	readonly board: BoardCalls;
 	readonly card: Card;
 	readonly dragging: boolean;
 	readonly onDrag: (task: TaskId) => void;
@@ -185,6 +199,8 @@ function CardView({
 	readonly onMove: (task: TaskId, column: Column) => void;
 	readonly onOpen: () => void;
 }) {
+	// The card's own call: one card's start never makes another's busy.
+	const starting = useAction(board);
 	return (
 		<article
 			className={styles.card}
@@ -209,6 +225,19 @@ function CardView({
 					quiet
 					value={card.column}
 				/>
+				{card.session === undefined ? (
+					<IconButton
+						aria-label={`Start a session for ${card.title}`}
+						data-tasks-start=""
+						disabled={starting.pending}
+						onClick={() => void starting.run((ctx) => board.start({ task: card.id }, ctx))}
+						title="Start session"
+					>
+						<PlayIcon />
+					</IconButton>
+				) : (
+					<SessionLink session={card.session} />
+				)}
 				{card.priority === "none" ? null : (
 					<span className={styles.priority} data-priority={card.priority}>
 						<FlagIcon />
@@ -216,6 +245,45 @@ function CardView({
 					</span>
 				)}
 			</div>
+			<ErrorLine text={starting.error} />
 		</article>
 	);
+}
+
+/** What a card reads of its session. */
+const ACTIVITY = ["activity"] as const;
+
+/** Where a link out of the app goes: where the target itself opens (a session: Coding). */
+const ITS_OWN = { kind: "default" } as const;
+
+/** How a card's session stands, as a link to it; plain words once the session is gone or out of the reader's reach. */
+function SessionLink({ session }: { readonly session: WorkspaceId }) {
+	const hold = useWorkspace(session, ACTIVITY);
+	const links = useLinks();
+	switch (hold.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+		case "failed":
+			return (
+				<span className={styles.session} data-tasks-session="gone">
+					Session gone
+				</span>
+			);
+		case "ready": {
+			const state = sessionState(hold.held.data.activity);
+			return (
+				<Link
+					aria-label={`Session: ${SESSION_LABELS[state]}. Open it.`}
+					className={styles.session}
+					data-tasks-session={state}
+					title="Open the session"
+					href={links.href({ kind: "workspace", workspace: session }, ITS_OWN)}
+				>
+					<WorkingMark working={state === "working"} />
+					{SESSION_LABELS[state]}
+				</Link>
+			);
+		}
+	}
 }
