@@ -25,11 +25,12 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 ## What's inside
 
-Three plugins, each with its own switch:
+Four plugins, each with its own switch:
 
 - **[Facelift](facelift/README.md)**: the colors, light and dark
 - **[Framelift](framelift/README.md)**: the sidebar, tabs and icons
 - **[Limits](limits/README.md)**: the Claude and Codex rings
+- **[Status](status/README.md)**: what's going on, above the chat input
 
 Point at a ring to see every limit and when it resets:
 
