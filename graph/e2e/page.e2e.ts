@@ -301,32 +301,101 @@ const door = () =>
 		`(() => { const b = document.querySelector('[data-graph-door]'); if (!b) return null; const r = b.getBoundingClientRect(); return { pressed: b.getAttribute('aria-pressed'), seen: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; })()`,
 	);
 
-it("the title bar's button opens the graph from any page and goes back", async () => {
+it("on a session the title bar's button opens the graph beside the chat, and closes it", async () => {
 	const { browser } = page;
 	const session = `/w/${pi}/${home}/${fix}`;
-	// On a session in Coding, at Home's address, and on a Settings face.
-	for (const [name, path] of [
-		["settings", `/w/${pi}/settings`],
-		["coding", `${session}?app=pi.coding.app`],
-	] as const) {
-		await page.open(path);
-		await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
-		assert.deepEqual(await door(), { pressed: "false", seen: true }, name);
-		await shot(`bar-${name}`);
+	const pane = `document.querySelector('[data-coding-session] [data-graph]')`;
+	await page.open(`${session}?app=pi.coding.app`);
+	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
+	// Coding keeps a session's open views: a pane left open by an earlier case is closed first, by the button.
+	if ((await door())?.pressed === "true") {
+		await browser.click("[data-graph-door]");
+		await browser.wait(`${pane} === null`);
 	}
+	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'false'`);
+	assert.deepEqual(await door(), { pressed: "false", seen: true });
+	// A press: the pane on the right, the chat still there on the left, the same session, the button pressed.
+	await browser.click("[data-graph-door]");
+	await browser.wait(`${pane} !== null && document.querySelectorAll('[data-graph-kind="turn"]').length === 2`);
+	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	assert.equal(await browser.evaluate<string>("location.pathname.split('/-/')[0]"), session);
+	const sides = await browser.evaluate<{ chat: number; graph: number; composer: boolean }>(
+		`(() => { const chat = [...document.querySelectorAll('[data-coding-session] *')].find((e) => e.childElementCount === 0 && e.textContent === 'Now wait for the deploy').getBoundingClientRect(); return { chat: chat.right, graph: ${pane}.getBoundingClientRect().left, composer: document.querySelector('[data-coding-session] [contenteditable], [data-coding-session] textarea') !== null }; })()`,
+	);
+	assert.ok(sides.chat <= sides.graph, JSON.stringify(sides));
+	assert.equal(sides.composer, true);
+	await shot("side-session");
 	await browser.colorScheme("dark");
-	await shot("bar-coding-dark");
+	await shot("side-session-dark");
 	await browser.colorScheme("light");
-	// A press: the graph, the button pressed.
+	// All sessions: what the full-screen graph shows, here; kept across a reload.
+	await browser.evaluate(
+		`[...${pane}.querySelectorAll('button')].find((b) => b.textContent === 'All sessions').click()`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-node="s:${notes}"]') !== null`);
+	await shot("side-all");
+	await browser.reload();
+	await browser.wait(`document.querySelector('[data-graph-node="s:${notes}"]') !== null`);
+	assert.equal(await browser.evaluate(`document.querySelector('[data-graph-scope]').dataset.graphScope`), "all");
+	// Another session's card, double-clicked: that session in Coding, the pane beside it.
+	await browser.evaluate(
+		`document.querySelector('[data-graph-node="s:${notes}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+	);
+	await browser.wait(`location.pathname.startsWith(${JSON.stringify(`/w/${pi}/${notes}`)})`);
+	await browser.wait(
+		`document.querySelector('[data-coding-session]')?.innerText.includes('Summarize my week') && ${pane} !== null`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	await shot("side-all-other-session");
+	// Back to this session alone, for whoever opens a pane next.
+	await browser.evaluate(
+		`[...${pane}.querySelectorAll('button')].find((b) => b.textContent === 'This session').click()`,
+	);
+	await browser.wait(`document.querySelector('[data-graph-node="s:${fix}"]') === null`);
+	// A press again: the pane closes, the session stays.
+	await browser.click("[data-graph-door]");
+	await browser.wait(`${pane} === null`);
+	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'false'`);
+	assert.equal(
+		await browser.evaluate<boolean>(`location.pathname.startsWith(${JSON.stringify(`/w/${pi}/${notes}`)})`),
+		true,
+	);
+	assert.deepEqual(browser.errors, []);
+});
+
+it("in a narrow pane the graph still reads", async () => {
+	const { browser } = page;
+	await browser.size({ width: 1000, height: 800, phone: false });
+	await page.open(`/w/${pi}/${home}/${review}/-/~side/local.graph.pane?app=pi.coding.app`);
+	await browser.wait(`document.querySelector('[data-graph-kind="subagent"]') !== null`);
+	const box = await browser.box("[data-coding-session] [data-graph]");
+	console.log(`narrow: the pane is ${Math.round(box.width)} px wide`);
+	// Nothing of its bars lies outside it.
+	const inside = await browser.evaluate<boolean>(
+		`(() => { const pane = document.querySelector('[data-coding-session] [data-graph]').getBoundingClientRect(); return [...document.querySelectorAll('[data-graph-bar] > *, [data-graph-bar] button')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= pane.left - 1 && r.right <= pane.right + 1; }); })()`,
+	);
+	await shot("side-narrow");
+	assert.equal(inside, true);
+	await browser.colorScheme("dark");
+	await shot("side-narrow-dark");
+	await browser.colorScheme("light");
+	await browser.size(DESKTOP);
+	assert.deepEqual(browser.errors, []);
+});
+
+it("with no session on the page the button opens the whole graph and goes back", async () => {
+	const { browser } = page;
+	const settings = `/w/${pi}/settings`;
+	await page.open(settings);
+	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
+	assert.deepEqual(await door(), { pressed: "false", seen: true });
 	await browser.click("[data-graph-door]");
 	await browser.wait(`document.querySelector('[data-graph-app]') !== null`);
 	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'true'`);
 	assert.match(await browser.evaluate<string>("location.search"), /app=local\.graph\.app/);
 	await browser.wait(`document.querySelectorAll('[data-graph-kind="tool"]').length > 0`);
 	await shot("bar-graph");
-	await browser.colorScheme("dark");
-	await shot("bar-graph-dark");
-	await browser.colorScheme("light");
 	// A host that draws window buttons at the bar's start tells the page their room (`--titlebar-area-x`, as the Mac
 	// app's bridge sets it): the bar keeps its items, this one among them, clear of it. Only the bar's own rule is
 	// checked here, with the variable set by hand; the Mac app itself is not run.
@@ -334,24 +403,21 @@ it("the title bar's button opens the graph from any page and goes back", async (
 		`document.documentElement.style.setProperty('--titlebar-area-x', '90px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - 90px)')`,
 	);
 	assert.ok((await browser.box("[data-graph-door]")).x >= 90);
-	await shot("bar-graph-host-room");
 	await browser.evaluate(
 		`document.documentElement.style.removeProperty('--titlebar-area-x'), document.documentElement.style.removeProperty('--titlebar-area-width')`,
 	);
-	// Inside the graph, a session opened beside: still the graph, still pressed.
+	// Inside the graph, a session opened beside it: still the whole graph, and a press still goes back, not into a pane.
 	await browser.evaluate(
 		`document.querySelector('[data-graph-node="s:${notes}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
 	);
-	await browser.wait(`document.querySelector('[data-graph-side]') !== null`);
+	await browser.wait(`document.querySelector('[data-graph-side] [data-coding-session]') !== null`);
 	assert.equal((await door())?.pressed, "true");
-	// A press again: back where the person was, the session in Coding, in the graph's place in the history.
 	const before = (await browser.history()).urls.length;
 	await browser.click("[data-graph-door]");
 	await browser.wait(
-		`location.pathname === ${JSON.stringify(session)} && document.querySelector('[data-graph-app]') === null`,
+		`location.pathname === ${JSON.stringify(settings)} && document.querySelector('[data-graph-app]') === null`,
 	);
 	await browser.wait(`document.querySelector('[data-graph-door]')?.getAttribute('aria-pressed') === 'false'`);
-	assert.match(await browser.evaluate<string>("location.search"), /app=pi\.coding\.app/);
 	assert.equal((await browser.history()).urls.length, before);
 	assert.deepEqual(browser.errors, []);
 });
@@ -372,16 +438,20 @@ it("the button opened at the graph's own address goes home", async () => {
 	assert.deepEqual(browser.errors, []);
 });
 
-it("on a phone the button stays in reach", async () => {
+it("on a phone the button shows the graph in the chat's place, and a press brings the chat back", async () => {
 	const { browser } = page;
 	await browser.size(PHONE);
 	await page.open(`/w/${pi}/${home}/${fix}?app=pi.coding.app`);
 	await browser.wait(`document.querySelector('[data-graph-door]') !== null`);
-	await shot("bar-phone");
+	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
 	console.log(`phone: the button ${(await door())?.seen ? "shows in the bar" : "is folded away"}`);
 	await browser.click("[data-graph-door]");
-	await browser.wait(`document.querySelector('[data-graph-app]') !== null`);
-	await shot("bar-phone-graph");
+	await browser.wait(`document.querySelector('[data-coding-session] [data-graph]') !== null`);
+	await browser.wait(`document.querySelector('[data-graph-door]').getAttribute('aria-pressed') === 'true'`);
+	await shot("side-phone");
+	await browser.click("[data-graph-door]");
+	await browser.wait(`document.querySelector('[data-coding-session] [data-graph]') === null`);
+	await browser.wait(`document.querySelector('[data-coding-session]')?.innerText.includes('Now wait for the deploy')`);
 	await browser.size(DESKTOP);
 	assert.deepEqual(browser.errors, []);
 });

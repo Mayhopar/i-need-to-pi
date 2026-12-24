@@ -134,6 +134,9 @@ it("fits a small graph in the middle, and frames the focus of a big one", () => 
 	const small = fitView({ width: 400, height: 100 }, { width: 1000, height: 600 }, null, 0.6);
 	assert.equal(small.scale, 1);
 	assert.equal(small.x, 300);
+	// Bars taller than usual (a pane's toolbar on two rows) leave the picture clear of them.
+	const under = fitView({ width: 400, height: 100 }, { width: 1000, height: 600 }, null, 0.6, { top: 120, foot: 80 });
+	assert.ok(under.y >= 120 && under.y + 100 <= 600 - 80);
 	const focus = { x: 3000, y: 2000 };
 	const big = fitView({ width: 4000, height: 3000 }, { width: 1000, height: 600 }, focus, 0.6);
 	assert.equal(big.scale, 0.6);

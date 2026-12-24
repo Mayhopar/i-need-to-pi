@@ -15,10 +15,14 @@ Agents → Project → Session → Turn → Tool call
 
 ## Where it is
 
-- **The button in the top bar.** On every page of Pi, the graph icon in the window's top bar opens Agent Graph: every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn. While the graph shows, the button is pressed; press it again to go back to where you were. Double-click a card, or choose **Open beside** in its details, and that session opens whole next to the graph, so you can answer an agent while you watch the others. **Open in Coding** goes there instead.
-- **Beside a session.** In Coding, press **+** in a session's area and pick **Agent Graph**: that session alone, with its last 8 turns. Double-click a subagent to open its tab.
+**The button in the top bar**, the graph icon, is on every page of Pi. It reads pressed while the graph shows.
 
-The graph is not in the app switcher's list: the button is its door. The command menu has it too ("Agent Graph: Open or close"), and its address (`/?app=local.graph.app`) still works.
+- **On a session in Coding** it opens the graph on the right of the chat, which stays where it is and stays usable. Press it again to close the graph. At the pane's top, choose **This session** (that session alone, with its last 8 turns) or **All sessions** (every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn). The choice is kept in this browser. Double-click a subagent to open its tab; in All sessions, double-click another session's card to go to that session, with the graph beside it.
+- **Anywhere else** (Home, Settings, Coding's start) there is no chat to stay beside, so it opens the graph whole. Press it again to go back to where you were. There, double-click a card, or choose **Open beside**, and that session opens next to the graph; **Open in Coding** goes to it.
+
+The pane is also in a session's **+** menu, as **Agent Graph**. The whole graph is not in the app switcher's list; the command menu has "Agent Graph: Open or close", and its address (`/?app=local.graph.app`) still works.
+
+On a phone a session shows one view at a time: the button shows the graph in the chat's place, and a press brings the chat back.
 
 ## Controls
 

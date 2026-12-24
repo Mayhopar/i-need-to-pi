@@ -36,6 +36,13 @@ Agents ─┬─ webshop ───┬─ Fix login ──── "the login butto
 - Toolbar: Active only, Expand, Collapse. Corner: Running N (jumps to running work, again for the next), − % + Fit.
   Keys: `+` `-` `0` `J` `Esc`. Drag or scroll pans; ⌘/ctrl + scroll or a pinch zooms. A legend with the counts.
 
+The title bar's button decides by where the page stands (`door.ts`): on a session in Coding it opens the pane (2) on
+the right of the chat, and closes it while it shows; with no session on the page it opens the app (1) and goes back
+from it. The button is outside every session's area, so the area tells it what it can do: the pane's `commands` part
+(a side entry's, mounted with every session's frame, also with the pane closed) gives its opener
+(`useSessionSide().open` of the pane's token), and a pane that shows gives its close (`useSessionTabs().close` of its
+own tab). Inside the app, a session beside the graph changes nothing: a press goes back.
+
 Two places:
 
 1. **The app "Agent Graph"**, opened by a button in the window's title bar on every page of Pi (`bar.tsx`: a
@@ -53,6 +60,11 @@ Two places:
    tight, and clear of a host's window buttons (the bar's own padding by `--titlebar-area-x`).
 2. **A side pane** in a session's "+" menu in Coding, "Agent Graph": that session alone, its last 8 turns. The session
    itself is the root (no Agents and Project columns in a narrow pane). A double-click on a subagent opens its tab.
+   A switch at its top (bb's): "This session", or "All sessions", which draws what the app draws; kept in the
+   browser's storage. In All sessions a double-click on another session's card moves to that session in Coding at
+   the pane's piece (`~side/local.graph.pane`), so the graph goes along. The bars wrap inside a narrow pane, and a
+   fit leaves room for them as tall as they are. On a phone a session shows one view at a time: the pane takes the
+   chat's place and the button brings the chat back.
 
 ## Goals
 

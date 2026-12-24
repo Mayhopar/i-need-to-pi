@@ -77,6 +77,9 @@ const LOOK_LABEL: Readonly<Record<ToolLook, string>> = {
 const NARROW = 900;
 const SLIM = 640;
 
+/** The room a bar over the canvas takes beyond its own height: its distance from the edge, and air below it. */
+const BAR_ROOM = 24;
+
 /** The most one wheel event zooms by, in its own units (see the wheel's handler). */
 const WHEEL_MAX = 25;
 
@@ -356,6 +359,7 @@ export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolba
 	const drag = useRef<{ x: number; y: number; viewX: number; viewY: number } | null>(null);
 	const moved = useRef(false);
 	const jumps = useRef(0);
+	const bars = useRef<{ top: HTMLElement | null; foot: HTMLElement | null }>({ top: null, foot: null });
 
 	useEffect(() => {
 		const element = root.current;
@@ -384,12 +388,12 @@ export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolba
 		const element = canvas.current;
 		if (element === null || layout.nodes.length === 0) return;
 		auto.current = true;
-		// Too big to show whole: frame the newest running work, else the newest node.
+		// Too big to show whole: frame the newest running call (the end of the line into it), else the newest agent at
+		// work, else the newest node.
 		const newest = [...layout.nodes].reverse();
 		const focus =
-			newest.find(({ node }) => node.status === "running" && node.parentId !== null && agents.has(node.parentId)) ??
-			newest.find(({ node }) => agents.has(node.id)) ??
 			newest.find((item) => item.node.status === "running" && item.childCount === 0) ??
+			newest.find(({ node }) => agents.has(node.id)) ??
 			newest[0];
 		setView(
 			fitView(
@@ -397,6 +401,11 @@ export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolba
 				{ width: element.clientWidth, height: element.clientHeight },
 				focus === undefined ? null : focus,
 				compact ? 0.55 : 0.6,
+				// What the bars over the canvas take as they are now: a pane's toolbar wraps onto a second row.
+				{
+					top: (bars.current.top?.offsetHeight ?? 32) + BAR_ROOM,
+					foot: (bars.current.foot?.offsetHeight ?? 32) + BAR_ROOM,
+				},
 			),
 		);
 	}, [layout, agents, compact]);
@@ -579,7 +588,13 @@ export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolba
 		// biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the details wherever the view's focus is, also on a toolbar button just pressed.
 		<div className={styles.root} data-graph="" onKeyDown={onKeyDown} ref={root}>
 			<div className={styles.stage}>
-				<div className={styles.bar} data-graph-bar="top">
+				<div
+					className={styles.bar}
+					data-graph-bar="top"
+					ref={(element) => {
+						bars.current.top = element;
+					}}
+				>
 					{toolbar}
 					<div className={styles.group}>
 						<Button
@@ -598,7 +613,13 @@ export function GraphView({ nodes: all, error, empty, compact, actionsOf, toolba
 						</Button>
 					</div>
 				</div>
-				<div className={styles.bar} data-graph-bar="foot">
+				<div
+					className={styles.bar}
+					data-graph-bar="foot"
+					ref={(element) => {
+						bars.current.foot = element;
+					}}
+				>
 					<details
 						className={styles.legend}
 						key={compact || narrow ? "closed" : "open"}

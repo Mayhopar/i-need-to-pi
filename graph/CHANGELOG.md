@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+- On a session, the top bar's button opens the graph on the right of the chat instead of leaving it; press again to close.
+- The pane has a switch: this session, or all sessions.
+- A fit frames the newest running call, and its bars stay inside a narrow pane.
+
 ## [0.2.0]
 
 - Agent Graph opens from a button in the top bar, on every page; press it again to go back where you were.
