@@ -367,9 +367,15 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			// Closed, it is in the area's "+" menu; open, the rail's row shows it again and opens no second one.
 			await browser.click('[aria-label="Close Tasks"]');
 			await browser.wait(`document.querySelector('[data-tasks-pane]') === null`);
-			await browser.click("[data-coding-add]");
-			// The entry's own words, in the desktop's menu or the phone's sheet: the innermost element saying them.
-			const item = `[...document.querySelectorAll('[role="menu"] *, [role="dialog"] *')].filter((e) => e.textContent.trim() === "Tasks").at(-1)`;
+			// With the whole bundle on a desktop, Framelift shows no "+" over a chat alone in its group: there the right
+			// panel's button lists what the "+" offers.
+			const plus = await browser.evaluate<boolean>(
+				`[...document.querySelectorAll('[data-coding-add]')].some((add) => add.getClientRects().length > 0)`,
+			);
+			await browser.click(plus ? "[data-coding-add]" : "[data-frame-panel-toggle]");
+			// The entry's own words, in the desktop's menu, the phone's sheet or the launcher's list: the innermost element
+			// saying them.
+			const item = `[...document.querySelectorAll('[role="menu"] *, [role="dialog"] *, [data-frame-apps] *')].filter((e) => e.textContent.trim() === "Tasks").at(-1)`;
 			await browser.wait(`${item} !== undefined`);
 			await shot("16-plus");
 			await browser.evaluate(`${item}.setAttribute("data-test-plus", "")`);

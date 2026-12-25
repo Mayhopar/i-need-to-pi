@@ -46,6 +46,10 @@ import {
 const PANEL = "[data-frame-panel-toggle]";
 const SIDEBAR = "[data-frame-sidebar-toggle]";
 const APPS = "[data-coding-session] [data-frame-apps]";
+/** The "+" of the launcher's group: the chat's own group shows none while the chat is alone in it. */
+const APPS_ADD = "[data-pane-group]:has([data-frame-apps]) [data-coding-add]";
+const CHAT_TAB = '[data-pane-tab="transcript"]';
+const CHAT = '[data-pane-body][data-pane="transcript"]';
 const GRAPH = "local.graph.pane";
 const TASKS = "local.tasks.pane";
 
@@ -349,6 +353,42 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				assert.deepEqual(page.browser.errors, []);
 			});
 
+			it("the chat alone in its group has no tab and no +, and the views beside it keep theirs", async () => {
+				await openSession();
+				// Alone: neither is laid out. In the app the band goes whole, so the chat starts at the card's top; in a
+				// browser the band is the window's top row and stays, empty.
+				assert.equal(await exists(CHAT_TAB), true);
+				assert.equal(await box(CHAT_TAB), null);
+				assert.equal(await box("[data-coding-add]"), null);
+				const chat = (await box(CHAT))!;
+				const card = (await box("[data-coding-app] > main"))!;
+				const band = await box("[data-pane-tabs]");
+				if (look === "app") {
+					assert.equal(band, null);
+					assert.ok(Math.abs(chat.top - card.top) <= 1, JSON.stringify({ chat, card }));
+				} else {
+					assert.ok(band !== null && band.top < 4 && chat.top >= band.bottom - 1, JSON.stringify({ band, chat }));
+				}
+				await shot("chat-alone");
+				await dark("chat-alone");
+				// A view beside it: its group has its tab and its "+"; the chat's own still has neither.
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				assert.notEqual(await box(pane("local.frame.apps")), null);
+				assert.notEqual(await box(APPS_ADD), null);
+				assert.equal(await box(CHAT_TAB), null);
+				assert.equal(
+					await js<number>(
+						`[...document.querySelectorAll('[data-coding-add]')].filter((add) => add.getClientRects().length > 0).length`,
+					),
+					1,
+				);
+				await shot("chat-beside");
+				await page.browser.click(PANEL);
+				await waitGone(APPS);
+				assert.deepEqual(page.browser.errors, []);
+			});
+
 			it("the right panel's toggle opens the launcher, which lists what the + menu offers and opens it in its place", async () => {
 				await openSession();
 				assert.equal(await attr(PANEL, "aria-pressed"), "false");
@@ -361,7 +401,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				const [apps, views] = await listed();
 				assert.deepEqual(apps, [TASKS, GRAPH]);
 				// The rest is what Coding's "+" offers, in its order (the launcher itself is there too, not in its own list).
-				await page.browser.click("[data-coding-add]");
+				await page.browser.click(APPS_ADD);
 				await waitFor("[data-coding-add-item]");
 				const menu = await js<string[]>(
 					`[...document.querySelectorAll('[data-coding-add-item]')].map((item) => item.dataset.codingAddItem)`,
@@ -372,7 +412,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 					menu.filter((part) => part !== TASKS && part !== GRAPH),
 				);
 				assert.ok(views!.length >= 3, views!.join());
-				const chat = (await box('[data-pane-tab="transcript"]'))!;
+				const chat = (await box(CHAT))!;
 				const launcher = (await box(APPS))!;
 				assert.ok(chat.right < launcher.left, JSON.stringify({ chat, launcher }));
 				await shot("launcher");
@@ -419,7 +459,8 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await waitAttr(PANEL, "aria-pressed", "true");
 				assert.deepEqual(await box("[data-coding-session] [data-graph]"), before);
 				// Hidden again, from a view that has the focus: the focus goes to the chat first (a step, so Back shows the
-				// views again). A view asked for shows the area too: here the launcher's own entry in the chat's "+".
+				// views again). A view asked for shows the area too: here the board, by the sidebar's Tasks row (the chat's
+				// own group has no "+" while the chat is alone in it); then the launcher, from the "+" of the views' group.
 				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
 				await page.browser.wait("location.pathname.endsWith('/~side/local.graph.pane')");
 				await page.browser.click(PANEL);
@@ -431,17 +472,21 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await waitAttr(PANEL, "aria-pressed", "true");
 				await page.browser.click(PANEL);
 				await page.browser.wait(hidden);
-				await page.browser.click("[data-coding-add]");
+				assert.equal(await box("[data-coding-add]"), null);
+				await page.browser.click("a[data-coding-thing]");
+				await waitFor(pane(TASKS));
+				await page.browser.wait(`!(${hidden})`);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				await page.browser.click(`[data-pane-group]:has([data-pane-tab="side:${TASKS}"]) [data-coding-add]`);
 				await waitFor('[data-coding-add-item="local.frame.apps"]');
 				await page.browser.click('[data-coding-add-item="local.frame.apps"]');
 				await waitFor(APPS);
-				await page.browser.wait(`!(${hidden})`);
-				await waitAttr(PANEL, "aria-pressed", "true");
 				// With only the launcher beside the chat, the toggle closes it: nothing is left to hide.
-				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
-				await waitFor("[data-coding-session] [data-graph]");
-				await page.browser.click(`[data-pane-close="side:${GRAPH}"]`);
-				await waitGone(pane(GRAPH));
+				for (const part of [GRAPH, TASKS]) {
+					await page.browser.click(`${pane(part)} [role="tab"]`);
+					await page.browser.click(`[data-pane-close="side:${part}"]`);
+					await waitGone(pane(part));
+				}
 				await waitFor(APPS);
 				await page.browser.click(PANEL);
 				await waitGone(pane("local.frame.apps"));

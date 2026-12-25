@@ -225,6 +225,19 @@ svg[data-frame-icon] > path {
 	[data-coding-app="desktop"] [data-pane-tabs] [data-pane-tab]:not([data-active]):hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
+
+	/* The chat alone in its group needs no tab to say "Chat", and no "+" beside it: the right panel's button opens
+	   what can stand beside it. Down in the card (the Mac app) the band goes whole, and the chat starts at the card's
+	   top; up in the window's top row (a browser) its parts go and the row stays the window's own, to drag it by.
+	   With a second tab in the chat's group both are back: the tabs are then how to get from one to the other. */
+	[data-coding-app="desktop"]
+		[data-pane-tabs][data-pane-solo="transcript"]:not([data-title-row="up"] [data-top-band]) {
+		display: none;
+	}
+
+	[data-title-row="up"] [data-pane-tabs][data-top-band][data-pane-solo="transcript"] > * {
+		display: none;
+	}
 }
 
 @media (width >= 48rem) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.16.0]
+
+- A chat alone in its pane shows no "Chat" tab and no + beside it. The button at the top right opens what can stand beside the chat; a view there keeps its tabs and its +.
+
 ## [0.15.1]
 
 - The top bar's buttons have the same box as the buttons at the sidebar's foot.

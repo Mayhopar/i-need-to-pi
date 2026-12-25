@@ -12,6 +12,8 @@ The button at the top right of the window opens the right panel of a chat.
 - **Views open:** it hides them, and the chat takes the room. Press again and they are back as they were, also after a reload. Opening a view while they are hidden shows them all again.
 - **Pin an app** with the pin on its row. A pinned app is a button in the top bar, just before the panel button: press it to open the app beside the chat, again to close it. On a page with no chat, a pinned Agent Graph opens the whole graph, and a press goes back; apps with nothing to show there are not drawn. Nothing is pinned at first. Pins are kept in this browser or app.
 
+A chat alone in its pane has no tab row: no "Chat" tab and no **+** beside it. The views beside it keep their tabs and their **+**, which also offers the session's own things and New…. If you drag a view in as a second tab of the chat's pane, the chat's tab and **+** are back.
+
 On a phone one view shows at a time: the button shows Apps, or the last view, in the chat's place, and the chat again.
 
 Your account is your initial at the bottom left of the sidebar: it opens your settings, and pointing at it says your name. On a phone, and on pages without the sidebar (Home, the whole graph), your name stays at the top right. The sidebar's collapse button is in the top bar, over the left edge of the content: it moves with that edge as you drag the sidebar wider or narrower, and when the edge would take it under the app's own controls at the top left (a collapsed sidebar in the Mac app) it stops right after them. On a phone Pi's own ☰ opens the sidebar.

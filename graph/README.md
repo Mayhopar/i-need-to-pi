@@ -15,7 +15,7 @@ Agents → Project → Session → Turn → Tool call
 
 ## Where it is
 
-**Beside a chat.** Agent Graph is one of the apps of a chat's right panel: press the panel button at the top right of the window and choose **Agent Graph** in the Apps list, or choose it under **+** above the chat. It opens on the right of the chat, which stays where it is and stays usable. At the pane's top, choose **This session** (that session alone, with its last 8 turns) or **All sessions** (every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn). The choice is kept in this browser. Double-click a subagent to open its tab; in All sessions, double-click another session's card to go to that session, with the graph beside it.
+**Beside a chat.** Agent Graph is one of the apps of a chat's right panel: press the panel button at the top right of the window and choose **Agent Graph** in the Apps list. It opens on the right of the chat, which stays where it is and stays usable. At the pane's top, choose **This session** (that session alone, with its last 8 turns) or **All sessions** (every session touched in the last 12 hours, plus anything at work, at most 20, each with its newest turn). The choice is kept in this browser. Double-click a subagent to open its tab; in All sessions, double-click another session's card to go to that session, with the graph beside it.
 
 **A button in the top bar, if you pin it.** Press the pin on Agent Graph's row in the Apps list. The button reads pressed while the graph shows.
 
