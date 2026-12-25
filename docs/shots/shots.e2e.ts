@@ -137,6 +137,11 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 			`(() => { const e = ${expression}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
 		);
 	const box = (selector: string) => found(`document.querySelector(${JSON.stringify(selector)})`);
+	/** The edge between the chat and the views beside it, where it stands; marked `data-shots-divider` to be dragged. */
+	const divider = () =>
+		found(
+			`(() => { const edge = [...document.querySelectorAll('[data-pane-divider]')].find((e) => { const r = e.getBoundingClientRect(); return r.height > 200 && r.left > ${SIDEBAR}; }); edge?.setAttribute('data-shots-divider', ''); return edge ?? null; })()`,
+		);
 	const pointer = (x: number, y: number) =>
 		page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 	const git = (cwd: string, ...args: string[]) =>
@@ -450,7 +455,7 @@ ${before}`,
 		}
 	});
 
-	it("the apps beside the chat, the board and the graph", async () => {
+	it("the apps beside the chat, the board there and the graph", async () => {
 		await open("build", "Want me to remove it?");
 		await page.browser.click(TOGGLE);
 		await waitFor("[data-coding-session] [data-frame-apps]");
@@ -465,15 +470,21 @@ ${before}`,
 		await pause(400);
 		await shot("sidebar-dark", { x: 0, y: 52, width: SIDEBAR + 12, height: 430 });
 		await pointer(700, 520);
-		// The board whole: the sidebar's Tasks row, with no chat on the page.
-		await page.open("/?app=pi.coding.app");
-		await waitFor("a[data-coding-thing]");
+		// The board beside the chat, opened from its button in the top bar: the window wider and the board's side drawn
+		// out, so its five columns show.
+		await size(WIDE);
+		await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
+		await waitFor('[data-coding-session] [data-tasks="ready"]');
 		await dress();
-		await page.browser.click("a[data-coding-thing]");
-		await waitFor('[data-tasks="ready"]');
-		await pointer(700, 860);
+		await divider();
+		await page.browser.drag("[data-shots-divider]", SIDEBAR + 8 + 440, 480);
+		await pointer(540, 620);
 		await pause(400);
 		await shot("tasks-dark");
+		// The chat alone again, for the pictures after this one.
+		await page.browser.click(`[data-pane-close="side:${TASKS}"]`);
+		await waitGone("[data-coding-session] [data-tasks-pane]");
+		await size(VIEW);
 		// The graph whole: every session, its turns, their calls and subagents.
 		await page.open("/?app=local.graph.app");
 		await waitFor("[data-graph-kind]");
@@ -508,6 +519,7 @@ ${before}`,
 		const whole: Camera = { x: 0, y: 0, zoom: 0 };
 		const film: object[] = [];
 		let at = { x: 800, y: 500 };
+		let down = false;
 		let scene = { title: "", text: "", camera: whole, ease: false };
 		let look: "dark" | "light" = "dark";
 		/** One frame of the film, shown for `ms`; `moving`: the pointer alone moved since the last one. */
@@ -533,7 +545,11 @@ ${before}`,
 				const part = step / steps;
 				const eased = part * part * (3 - 2 * part);
 				at = { x: from.x + (x - from.x) * eased, y: from.y + (y - from.y) * eased };
-				await pointer(at.x, at.y);
+				await page.browser.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					...at,
+					...(down ? { button: "left", buttons: 1 } : {}),
+				});
 				await pause(30);
 				await take(60, { moving: true });
 			}
@@ -545,23 +561,29 @@ ${before}`,
 		const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 		const withText = (selector: string, text: string, inside = "") =>
 			`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.includes(${JSON.stringify(text)}))${inside === "" ? "" : `?.querySelector(${JSON.stringify(inside)})`}`;
+		const button = (type: "mousePressed" | "mouseReleased") =>
+			page.browser.call("Input.dispatchMouseEvent", {
+				type,
+				...at,
+				button: "left",
+				buttons: type === "mousePressed" ? 1 : 0,
+				clickCount: 1,
+			});
 		/** A press where the pointer is: a frame that shows it, then the press. */
 		const press = async () => {
 			await take(110, { click: true });
-			await page.browser.call("Input.dispatchMouseEvent", {
-				type: "mousePressed",
-				...at,
-				button: "left",
-				buttons: 1,
-				clickCount: 1,
-			});
-			await page.browser.call("Input.dispatchMouseEvent", {
-				type: "mouseReleased",
-				...at,
-				button: "left",
-				buttons: 0,
-				clickCount: 1,
-			});
+			await button("mousePressed");
+			await button("mouseReleased");
+		};
+		/** The button held from here on, for a glide that drags; and let go. */
+		const grab = async () => {
+			await take(110, { click: true });
+			await button("mousePressed");
+			down = true;
+		};
+		const drop = async () => {
+			await button("mouseReleased");
+			down = false;
 		};
 		/** Another page, the pointer where the film left it: a cut. */
 		const go = async (url: string, ready: string) => {
@@ -652,16 +674,21 @@ ${before}`,
 		await pause(3500);
 		await take(1900);
 
-		// The board whole, and a session started from a card.
-		caption("Tasks", "One board for you and your agents");
-		await go("/?app=pi.coding.app", `${one("a[data-coding-thing]")} !== null`);
-		await page.browser.click("a[data-coding-thing]");
-		const tasks = (await box("a[data-coding-thing]"))!;
-		at = { x: tasks.x + 90, y: tasks.y + tasks.height / 2 + 3 };
-		await pointer(at.x, at.y);
-		await waitFor('[data-tasks="ready"]');
+		// The board, opened from its button in the top bar where the graph was; its side drawn out; and a session
+		// started from a card.
+		caption("Tasks", "One board for you and your agents, beside the chat");
+		await onto(one(`[data-frame-pinned="${TASKS}"]`), 300);
+		await press();
+		await waitFor('[data-coding-session] [data-tasks="ready"]');
 		await pause(450);
-		await take(1200);
+		await take(1000);
+		const edge = (await divider())!;
+		await glide(edge.x + edge.width / 2, FILM.height / 2, 540);
+		await grab();
+		await glide(SIDEBAR + 8 + 400, FILM.height / 2, 600);
+		await drop();
+		await pause(400);
+		await take(900);
 		const card = (inside: string) => withText("[data-tasks-card]", "Rate-limit the search endpoint", inside);
 		await onto(card("[data-tasks-start]"), 600);
 		await press();

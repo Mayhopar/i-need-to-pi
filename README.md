@@ -34,7 +34,7 @@ Six plugins, each with its own switch:
 | **[Facelift](facelift/README.md)** | The colors, light and dark |
 | **[Framelift](framelift/README.md)** | The window's frame, the sidebar, the icons, and the apps beside a chat |
 | **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
-| **[Tasks](tasks/README.md)** | A five-column board for you and your agents |
+| **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 
@@ -78,9 +78,9 @@ One board for this Pi: Backlog, In progress, Blocked, Review, Done.
 - **For your agents:** they list, add, move and update tasks with tools of their own.
 - **Start a session from a card:** the play button makes a new chat with the task as its first message, and the card then says how that chat stands.
 
-Open it from the sidebar's **Tasks** row, or beside a chat from the Apps list.
+It lives beside a chat: open it from the Apps list, or pin it and use its button in the top bar.
 
-![The task board](docs/tasks.png)
+![The task board beside a chat](docs/tasks.png)
 
 ## Agent Graph
 
