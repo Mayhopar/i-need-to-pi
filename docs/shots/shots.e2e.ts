@@ -515,8 +515,13 @@ ${before}`,
 	});
 
 	it("the tour, filmed", async () => {
+		/**
+		 * What the picture shows of the scene, the window on its meadow: `zoom` is how many times closer than the whole
+		 * scene it is, `x` and `y` the page's px at its top left. Below 0 or past the page's end is the meadow: a closer
+		 * camera keeps the window's edge and some of it in the picture.
+		 */
 		type Camera = { readonly x: number; readonly y: number; readonly zoom: number };
-		const whole: Camera = { x: 0, y: 0, zoom: 0 };
+		const whole: Camera = { x: 0, y: 0, zoom: 1 };
 		const film: object[] = [];
 		let at = { x: 800, y: 500 };
 		let down = false;
@@ -633,8 +638,8 @@ ${before}`,
 		await pause(350);
 		await take(900);
 
-		// The limits, closer.
-		const foot: Camera = { x: 0, y: FILM.height - 375, zoom: 2 };
+		// The limits, closer: the window's bottom left corner, its bottom edge as far above the caption as in the whole.
+		const foot: Camera = { x: -44, y: FILM.height - 397, zoom: 2.4 };
 		caption("Limits", "How much of your Claude and Codex plans is used", foot, true);
 		await take(200);
 		await onto(one('[data-limits-ring="anthropic"]'), 480, 4, 5);
@@ -736,7 +741,8 @@ ${before}`,
 		await press();
 		await waitGone(`${PANEL} [data-pipeline-row="tree:${RUN}/integration-1ee9"]`);
 		await glide(FILM.width - 520, 430, 360);
-		const right: Camera = { x: FILM.width - 800, y: 0, zoom: 1.5 };
+		// The window's top right corner, from where the chat's lines end.
+		const right: Camera = { x: FILM.width - 785, y: -40, zoom: 1.9 };
 		caption("Pipeline", "How many agents are at work, by role", right, true);
 		await take(1400);
 		const says: Record<string, string> = {
