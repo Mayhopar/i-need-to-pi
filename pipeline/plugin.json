@@ -1,0 +1,7 @@
+{
+	"name": "local.pipeline",
+	"version": "0.1.0",
+	"title": "Pipeline",
+	"description": "What a pipeline run is doing, right of the chat: its agents, its tasks, its worktrees and what is unmerged.",
+	"requires": ["pi.coding", "pi.environments", "pi.files", "pi.sessions", "pi.transcript"]
+}

@@ -25,7 +25,7 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 ## What's inside
 
-Six plugins, each with its own switch:
+Seven plugins, each with its own switch:
 
 - **[Facelift](facelift/README.md)**: the colors, light and dark
 - **[Framelift](framelift/README.md)**: the sidebar, tabs and icons, and the apps beside a chat
@@ -33,6 +33,7 @@ Six plugins, each with its own switch:
 - **[Status](status/README.md)**: what's going on, above the chat input
 - **[Tasks](tasks/README.md)**: a five-column board for you and your agents
 - **[Agent Graph](graph/README.md)**: a live map of what every agent is doing
+- **[Pipeline](pipeline/README.md)**: what a pipeline run is doing, right of the chat
 
 Point at a ring to see every limit and when it resets:
 

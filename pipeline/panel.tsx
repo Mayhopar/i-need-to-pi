@@ -1,0 +1,430 @@
+// The panel: what a pipeline run is doing, in the free space right of the chat's column, in the chat's own pane.
+// Three sections (the run, its agents, its work), as words.ts says them; the Work rows open a list. It never changes
+// the chat's layout: where the margin leaves it too little room, or any view shows right of the chat, it is gone
+// (place.ts).
+//
+// A part of the composer's footer mounts it (web.tsx): the one way into a session's area from another plugin, as the
+// bundle's apps use it. That part draws nothing in the footer but a hidden mark, from which the chat's pane and its
+// column are found on the page; the panel is drawn into that pane. A reader without Send has no composer, so no panel.
+//
+// The facts come from the plugin's server part (`PipelineStatus`), which reads the checkout on the chat's machine:
+// asked when the panel shows, when a run of any of the session's conversations ends or a subagent comes or goes, when
+// the window gets the focus back, and every 20 seconds while the newest run is live and the page is in view. Never
+// while the panel is gone. Between reads the times count on by themselves, from the machine's clock at the read. A
+// read that fails keeps the last answer; after three in a row the run's row says so and claims nothing more.
+
+import { Popover } from "@earendil-works/elanor-react";
+import { type Context, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
+import { useAction, useHeld, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import { type SessionTabs, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
+import { useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComposerButtonProps, useOpenConversation, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { createPortal } from "react-dom";
+import type { Pipeline } from "./facts.ts";
+import { Icon } from "./icons.tsx";
+import { PipelineStatus } from "./own.ts";
+import styles from "./pipeline.module.css";
+import { type Place, placeOf, TOP } from "./place.ts";
+import { type Bar, type Group, liveOf, type Row, type Seen, type View, viewOf } from "./words.ts";
+
+/** What the panel reads of the session's agent thing: its subagents, and its conversations' runs. */
+const READ = ["subagents", "conversations"] as const;
+
+/** What the panel holds of its server part: nothing of its state, its method alone. */
+const NOTHING = [] as const;
+
+const NO_ROWS: readonly SubagentRow[] = [];
+
+/** How often a live run is read again, and the least time between two reads on the window's focus. */
+const POLL_MS = 20_000;
+const FOCUS_REST_MS = 5_000;
+
+/** After how many failed reads in a row the panel stops claiming anything of the run. */
+const FAILURES_MAX = 3;
+
+/**
+ * The composer's footer part: nothing in the footer but a hidden mark, and the panel of the session it writes in,
+ * where that composer is the chat's own (a subagent's tab has a composer too) on a desktop.
+ */
+export function Mount({ where }: ComposerButtonProps) {
+	const tabs = useSessionTabs();
+	const narrow = useNarrowViewport();
+	const mark = useRef<HTMLSpanElement>(null);
+	const { session } = where;
+	if (session === undefined || tabs === undefined || narrow) return null;
+	return (
+		<>
+			<span data-pipeline-mark="" hidden ref={mark} />
+			<Placed mark={mark} session={session} tabs={tabs} />
+		</>
+	);
+}
+
+/** The panel where it has a place, drawn into the chat's pane. */
+function Placed({
+	mark,
+	session,
+	tabs,
+}: {
+	readonly mark: RefObject<HTMLElement | null>;
+	readonly session: SessionId;
+	readonly tabs: SessionTabs;
+}) {
+	const at = usePlace(mark, tabs);
+	if (at === null) return null;
+	return createPortal(<Panel place={at.place} session={session} />, at.pane);
+}
+
+/**
+ * Where the panel stands: the chat's pane (the one holding `mark`), and its place there as measured now; null while
+ * there is none (the mark is in another pane, the margin is too small, a view shows right of the chat). Measured again
+ * whenever the pane, its column or the area change their size.
+ */
+function usePlace(
+	mark: RefObject<HTMLElement | null>,
+	tabs: SessionTabs,
+): { readonly pane: HTMLElement; readonly place: Place } | null {
+	const [at, setAt] = useState<{ readonly pane: HTMLElement; readonly place: Place } | null>(null);
+	const chat = tabs.views.find((view) => view.kind === "transcript")?.pane;
+	useLayoutEffect(() => {
+		const area = tabs.area.current;
+		const pane = mark.current?.closest<HTMLElement>("[data-pane-body][data-pane]") ?? null;
+		// The dock stands in the conversation's column: the column is its parent.
+		const column = mark.current?.closest("[data-main-foot]")?.parentElement ?? null;
+		if (area === null || pane === null || column === null || pane.dataset.pane !== chat) {
+			setAt(null);
+			return;
+		}
+		const measure = () => {
+			const box = pane.getBoundingClientRect();
+			const beside = [...area.querySelectorAll("[data-pane-body][data-pane]")].some((other) => {
+				if (other === pane) return false;
+				const [shown] = other.getClientRects();
+				return shown !== undefined && shown.left >= box.right - 1;
+			});
+			const place =
+				box.width === 0
+					? null
+					: placeOf({
+							paneLeft: box.left,
+							paneRight: box.right,
+							columnRight: column.getBoundingClientRect().right,
+							beside,
+						});
+			setAt((was) => {
+				if (place === null) return null;
+				const same =
+					was !== null && was.pane === pane && was.place.left === place.left && was.place.width === place.width;
+				return same ? was : { pane, place };
+			});
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		for (const element of [area, pane, column]) observer.observe(element);
+		window.addEventListener("resize", measure);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", measure);
+		};
+	}, [mark, tabs, chat]);
+	return at;
+}
+
+/** The panel of `session` at `place` (see the file's head); nothing while there is nothing to say. */
+function Panel({ session, place }: { readonly session: SessionId; readonly place: Place }) {
+	const hold = useSessionAgent(session, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const rows = held?.data.subagents.rows ?? NO_ROWS;
+	const busy = held?.data.conversations.rows.filter((row) => row.run.kind === "busy").length ?? 0;
+	const seen = useMemo(
+		() =>
+			new Map<string, Seen>(
+				rows.map((row) => [
+					row.name,
+					{ kind: row.run.kind, lastActivityAt: row.lastActivityAt, conversation: row.conversation },
+				]),
+			),
+		[rows],
+	);
+	const read = usePipeline(session, useAsks(busy, rows.length));
+	const live = read !== undefined && read.facts.run !== null && liveOf(read.facts.run, read.facts.now);
+	const clock = useClock(live ? 1_000 : 30_000);
+	const open = useOpenConversation();
+	if (read === undefined) return null;
+	// The machine's clock now: its clock at the read, and what passed here since the answer came.
+	const now = read.facts.now + Math.max(0, clock - read.at);
+	const view = viewOf(read.facts, seen, now, place.tight, read.failures >= FAILURES_MAX);
+	if (view === null) return null;
+	return (
+		<aside
+			aria-label="Pipeline"
+			className={styles.panel}
+			data-pipeline-panel=""
+			data-tight={place.tight ? "" : undefined}
+			style={{ insetBlockStart: TOP, left: place.left, inlineSize: place.width }}
+		>
+			<Section label="Pipeline">
+				<RowView row={view.run} />
+				{view.note === null ? null : (
+					<div className={styles.note} data-pipeline-note="" title={view.note}>
+						{view.note}
+					</div>
+				)}
+			</Section>
+			<Section label={view.agents.label}>
+				{view.agents.rows.map((row) => (
+					<div key={row.key}>
+						<RowView row={row} />
+						{row.children === undefined || row.children.length === 0 ? null : (
+							<div className={styles.children}>
+								{row.children.map((child) => (
+									<RowView
+										child
+										key={child.key}
+										onOpen={
+											child.conversation === undefined || open === undefined
+												? undefined
+												: () => open(child.conversation as ConversationKey)
+										}
+										row={child}
+									/>
+								))}
+							</div>
+						)}
+					</div>
+				))}
+			</Section>
+			<Section label="Work">
+				{view.work.map((row) => (
+					<WorkRow key={row.key} row={row} view={view} />
+				))}
+			</Section>
+		</aside>
+	);
+}
+
+function Section({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+	return (
+		<section className={styles.section}>
+			<div className={styles.label}>{label}</div>
+			{children}
+		</section>
+	);
+}
+
+/** A row's icon, name and words. A child's name keeps its end where it doesn't fit: task names mostly differ there. */
+function Inside({ row, child }: { readonly row: Row; readonly child: boolean }) {
+	return (
+		<>
+			<span className={styles.icon}>
+				{row.icon === "working" ? <WorkingMark working /> : <Icon name={row.icon} />}
+			</span>
+			{child ? (
+				<span className={styles.endName}>
+					<bdi>{row.name}</bdi>
+				</span>
+			) : (
+				<span className={styles.name}>{row.name}</span>
+			)}
+			{row.bar === undefined ? null : <BarView bar={row.bar} />}
+			{row.value === "" ? null : <span className={styles.value}>{row.value}</span>}
+		</>
+	);
+}
+
+/** One row: a button where a press opens something (`onOpen`), else text. */
+function RowView({
+	row,
+	child = false,
+	onOpen,
+}: {
+	readonly row: Row;
+	readonly child?: boolean;
+	readonly onOpen?: (() => void) | undefined;
+}) {
+	const marks = {
+		className: styles.row,
+		"data-child": child ? "" : undefined,
+		"data-pipeline-row": row.key,
+		"data-tone": row.tone,
+		title: row.title,
+	};
+	return onOpen === undefined ? (
+		<div {...marks}>
+			<Inside child={child} row={row} />
+		</div>
+	) : (
+		<button {...marks} onClick={onOpen} type="button">
+			<Inside child={child} row={row} />
+		</button>
+	);
+}
+
+/** A row of Work: one that opens its list where it has one. */
+function WorkRow({ row, view }: { readonly row: Row; readonly view: View }) {
+	if (row.list === undefined) return <RowView row={row} />;
+	return (
+		<Popover.Root>
+			<Popover.Trigger className={styles.row} data-pipeline-row={row.key} data-tone={row.tone} title={row.title}>
+				<Inside child={false} row={row} />
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="start" side="left" sideOffset={12}>
+					<Popover.Popup className={styles.card} data-pipeline-list={row.list} initialFocus={false}>
+						<Popover.Title className={styles.title}>{row.name}</Popover.Title>
+						<ListView groups={view.lists[row.list]} />
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
+/** A list's groups: each a heading, where it has one, over its lines. Text only: it can be selected and copied. */
+function ListView({ groups }: { readonly groups: readonly Group[] }) {
+	return (
+		<div className={styles.list}>
+			{groups.map((group) => (
+				<div key={group.key}>
+					{group.title === null ? null : <div className={styles.heading}>{group.title}</div>}
+					{group.lines.map((line) => (
+						<div className={styles.line} data-tone={line.tone} key={line.key}>
+							<span className={styles.lineName}>{line.name}</span>
+							<span className={styles.lineValue}>{line.value}</span>
+						</div>
+					))}
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** The tasks' bar: a segment per group that has any, each as wide as its share. */
+function BarView({ bar }: { readonly bar: Bar }) {
+	const parts = [
+		["accepted", bar.accepted],
+		["active", bar.active],
+		["bad", bar.bad],
+		["pending", bar.pending],
+	] as const;
+	return (
+		<span aria-hidden="true" className={styles.bar}>
+			{parts.map(([part, count]) =>
+				count > 0 ? <span data-part={part} key={part} style={{ flexGrow: count }} /> : null,
+			)}
+		</span>
+	);
+}
+
+/** The time here, a step each `step` ms: what the words' times count by. */
+function useClock(step: number): number {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		setNow(Date.now());
+		const timer = setInterval(() => setNow(Date.now()), step);
+		return () => clearInterval(timer);
+	}, [step]);
+	return now;
+}
+
+/**
+ * A count up at each reason to read again but the clock's: a run of one of the session's conversations ended (`busy`
+ * dropped), a subagent came or went (`subagents` changed), the window got the focus back (rested).
+ */
+function useAsks(busy: number, subagents: number): number {
+	const [asks, setAsks] = useState(0);
+	const was = useRef({ busy, subagents });
+	useEffect(() => {
+		if (busy < was.current.busy || subagents !== was.current.subagents) setAsks((count) => count + 1);
+		was.current = { busy, subagents };
+	}, [busy, subagents]);
+	useEffect(() => {
+		let last = 0;
+		const onFocus = () => {
+			const now = Date.now();
+			if (now - last < FOCUS_REST_MS) return;
+			last = now;
+			setAsks((count) => count + 1);
+		};
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, []);
+	return asks;
+}
+
+/** An answer as the page keeps it: the facts, when they came (this page's clock), and the failed reads since. */
+type Read = { readonly facts: Pipeline; readonly at: number; readonly failures: number };
+
+/** The last answer per place (session, machine and folder): a panel coming back shows it at once, then reads. */
+const kept = new Map<string, Read>();
+
+/**
+ * The pipeline of the checkout `session`'s main conversation works in: read at each of `asks`, and every `POLL_MS`
+ * while the newest run is live and the page is in view. Undefined: not read yet, or nothing there.
+ */
+function usePipeline(session: SessionId, asks: number): Read | undefined {
+	const where = useConversationLocation(session, undefined);
+	const location = where.kind === "ready" ? where.chosen : null;
+	const hold = useHeld(PipelineStatus, { session }, NOTHING);
+	const status = hold.kind === "ready" ? hold.held.plain : undefined;
+	const action = useAction();
+	const place = location === null ? undefined : `${session}\n${location.machine}\n${location.folder}`;
+	const [answer, setAnswer] = useState<{ readonly place: string; readonly read: Read | undefined }>();
+	const [polls, setPolls] = useState(0);
+	const now =
+		answer !== undefined && answer.place === place ? answer.read : place === undefined ? undefined : kept.get(place);
+	const live =
+		now !== undefined && now.facts.run !== null && liveOf(now.facts.run, now.facts.now + (Date.now() - now.at));
+	const ask = useEffectEvent((at: Location, signal: AbortSignal) =>
+		// The signal ends a read no longer wanted on the machine too (a new place, a newer read).
+		action.overlap(async (given: Context) => status!.read({ at }, withAbortSignal(signal, given))),
+	);
+	const ready = status !== undefined;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `asks` and `polls` ask again; the place stands for the location.
+	useEffect(() => {
+		if (place === undefined || location === null || !ready) return;
+		const aborted = new AbortController();
+		void ask(location, aborted.signal).then((result) => {
+			if (aborted.signal.aborted) return;
+			const before = kept.get(place);
+			const read: Read | undefined =
+				result.kind !== "done"
+					? // A failed read keeps what was read before, and counts.
+						before === undefined
+						? undefined
+						: { ...before, failures: before.failures + 1 }
+					: result.value.kind === "none"
+						? undefined
+						: { facts: result.value, at: Date.now(), failures: 0 };
+			if (read === undefined) kept.delete(place);
+			else kept.set(place, read);
+			setAnswer({ place, read });
+		});
+		return () => aborted.abort();
+	}, [place, ready, asks, polls]);
+	useEffect(() => {
+		if (!live) return;
+		const again = () => {
+			if (document.visibilityState === "visible") setPolls((count) => count + 1);
+		};
+		const timer = setInterval(again, POLL_MS);
+		document.addEventListener("visibilitychange", again);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", again);
+		};
+	}, [live]);
+	return now;
+}

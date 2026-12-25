@@ -1,8 +1,8 @@
 {
 	"name": "i-need-to-pi",
 	"private": true,
-	"version": "1.4.0",
-	"description": "A calm, clean look for Pi Roam, with plan limits, a status line, a task board and an agent graph.",
+	"version": "1.5.0",
+	"description": "A calm, clean look for Pi Roam, with plan limits, a status line, a task board, an agent graph and a pipeline panel.",
 	"type": "module",
 	"license": "MIT",
 	"repository": "github:Mayhopar/i-need-to-pi",
@@ -16,7 +16,8 @@
 			"limits",
 			"status",
 			"tasks",
-			"graph"
+			"graph",
+			"pipeline"
 		]
 	},
 	"peerDependencies": {

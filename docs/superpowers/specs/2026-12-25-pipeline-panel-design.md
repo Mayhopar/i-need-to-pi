@@ -113,8 +113,9 @@ The label carries the number of the run's workers at work now: `Agents · 2`, pl
   While the run is current: `2 · 23 old` (the newest run's, then earlier runs'); `2` or `23 old` when the other is
   zero. Once it isn't: `25 left over` (tight: `25 left`), warning tone. `none`, muted, at zero.
 - **Unmerged**: commits on the newest run's branch (`pipeline/<run>`) that the checkout's current branch doesn't have:
-  `4 commits`. Where earlier runs' branches also hold such commits and the panel isn't tight: `4 commits · 7 older`
-  (branches). Warning tone once the run isn't current. `none`, muted, at zero.
+  `4 commits`. Where earlier runs' branches also hold such commits: `4 commits · 7 older` (branches). A tight panel
+  has room for the count alone (`4`); its tooltip and its list say the rest. Warning tone once the run isn't current.
+  `none`, muted, at zero.
 
 A press on Tasks, Worktrees or Unmerged opens a small list beside the panel, as Status's line opens its subagents:
 
@@ -137,8 +138,8 @@ The owner chose "in the margin" from three layouts in a mockup (kept, uncommitte
   a worker's name that doesn't fit keeps its end (`…hare-button`), since task names mostly differ there. Every row's
   tooltip has its whole name and words.
 - **Gone** when:
-  - any view shows right of the chat (the chat's pane no longer reaches its area's right edge). Closing those views, or
-    hiding them with Framelift's right-panel toggle, brings it back;
+  - any view shows right of the chat (another view's pane lies right of the chat's; one below it, a terminal, is no
+    matter). Closing those views, or hiding them with Framelift's right-panel toggle, brings it back;
   - the margin would leave it less than 150 px (a chat pane under about 1180 px: a 14-inch screen with the sidebar
     open leaves 162 px, a 1280 px window with the sidebar open leaves none);
   - on a phone;
@@ -273,8 +274,8 @@ dark) before they go in.
 
 ## How it gets made
 
-- The design and the implementation plan are written on Claude Fable 5.2, and so are their reviews (the owner's
-  choice).
+- The design is written on Claude Fable 5.2, and so is its review (the owner's choice). The owner asked for the
+  build straight after the design, so there is no separate plan document: the same model planned and built it.
 - The icons are drawn by a subagent on GPT-6.3 Astra, from the brief above.
 
 ## Checked
@@ -315,3 +316,33 @@ Against the bundle at `7dc8110`, Pi Roam 1.10.0, and real runs on this Mac:
   again) in the style of `framelift/e2e/apps.e2e.ts`.
 - `requires` in `plugin.json`, the README in the bundle's voice, the changelog, `chord.plugins` and the README's list
   in the bundle, and the bundle's version.
+
+## Built (0.1.0)
+
+As designed, with these calls made on the way:
+
+- **Files.** `facts.ts` (the answer's plain types and bounds), `read.ts` (a state file, git's worktrees and
+  branches, read as input), `words.ts` (every row and its words), `place.ts` (the margin rule): all pure, tested by
+  `node --test pipeline/test/`. `own.ts` (the same answer as schemas, and the remote `local.pipeline.status`),
+  `server.ts`, `panel.tsx`, `icons.tsx`, `web.tsx`.
+- **The newest run** is looked for among the three run folders changed last (a folder changes whenever its state file
+  is replaced), then by the state files' own times. The server keeps the last state file's text while the file stays
+  as it is.
+- **Branches** are counted by git's `ahead-behind` in one command; an older git lists the unmerged ones and counts at
+  most 30, one by one.
+- **The machine's clock** is its own `date`, so ages are right on a machine whose clock differs from the server's.
+- **The panel** is drawn into the chat's pane by a portal, from a hidden mark in the composer's footer; only its rows
+  take the pointer, so a wheel over the rest still scrolls the chat. Coming back after it was gone, it shows the last
+  answer at once and reads again.
+- **The icons** are Astra's thirteen, as drawn.
+
+Checked: the pure parts by 36 tests; the whole of it on Pi Roam's test server in headless Chromium, the bundle loaded,
+against a real checkout with made-up runs, worktrees and branches (`pipeline/e2e/page.e2e.ts`: shown, its lists, gone
+beside a view, tight, gone when narrow, read again on focus, no error in the page); and the reading and the words
+against three real checkouts on this Mac (44, 11 and 9 runs; state files up to 527 KB parsed in 2 ms; answers of 3 to
+15 KB; one checkout over the 100 worktrees an answer carries, shown as `100+ left over`).
+
+Not checked by a test: a person with Read alone on the machine (the rule is `pi.vcs`'s, called the same way), and a
+worker that is a subagent of the chat itself (finished, gone, its tab opened by a press): its words are tested, its
+wiring to Pi's subagent rows is not.
+
