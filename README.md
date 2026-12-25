@@ -1,10 +1,8 @@
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi). Soft colors, thin icons, a tidy sidebar, and rings that show how much of your Claude and Codex plans you've used.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. One install.
 
-| Dark | Light |
-| --- | --- |
-| ![Pi Roam in dark](docs/dark.png) | ![Pi Roam in light](docs/light.png) |
+![Pi Roam with I need to Pi, in dark](docs/hero-dark.jpg)
 
 ## Install
 
@@ -27,26 +25,102 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 Six plugins, each with its own switch:
 
-- **[Facelift](facelift/README.md)**: the colors, light and dark
-- **[Framelift](framelift/README.md)**: the sidebar, tabs and icons, and the apps beside a chat
-- **[Limits](limits/README.md)**: the Claude and Codex rings
-- **[Tasks](tasks/README.md)**: a five-column board for you and your agents
-- **[Agent Graph](graph/README.md)**: a live map of what every agent is doing
-- **[Pipeline](pipeline/README.md)**: what a pipeline run is doing, right of the chat
+| Plugin | What it does |
+| --- | --- |
+| **[Facelift](facelift/README.md)** | The colors, light and dark |
+| **[Framelift](framelift/README.md)** | The window's frame, the sidebar, the icons, and the apps beside a chat |
+| **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
+| **[Tasks](tasks/README.md)** | A five-column board for you and your agents |
+| **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
+| **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 
-Point at a ring to see every limit and when it resets:
+## A calmer window
+
+**Facelift** gives Pi softer greys, the system font and neutral buttons, in dark and in light. It follows your System, Light or Dark setting.
+
+![Pi Roam with I need to Pi, in light](docs/hero-light.jpg)
+
+**Framelift** makes the sidebar and the title bar one lighter frame, with the chat a darker card inside it.
+
+<img src="docs/sidebar.png" width="328" align="right" alt="The sidebar, with the Archive button on a chat pointed at">
+
+- **Thin icons** all over, and one scale of rounded corners.
+- **A chat alone has no tab row.** No "Chat" tab and no + above it: the chat starts at the top of the card.
+- **Archive on every chat** you point at in the sidebar.
+- **Drag the sidebar into your order:** chats among chats, projects among projects. Drop a chat on a project to move it there.
+- **Your account** is your initial at the sidebar's foot, next to the limits.
+
+<br clear="right">
+
+## Apps beside the chat
+
+The button at the top right of the window opens the right panel of a chat. With nothing open it lists what can stand there: the bundle's apps first, then Pi's own views. With views open it hides them, and shows them again as they were.
+
+Pin an app in that list and its button stays in the top bar.
+
+![The Apps list beside a chat, two apps pinned in the top bar](docs/apps.png)
+
+## Limits
+
+A ring at the sidebar's foot for each Claude and Codex subscription signed in to Pi: how much of its tightest limit is used. Amber from 70%, red from 90%. Point at a ring for every limit and when it starts again.
 
 | Dark | Light |
 | --- | --- |
 | ![Claude's limits in dark](docs/limits-dark.png) | ![Claude's limits in light](docs/limits-light.png) |
 
+## Tasks
+
+One board for this Pi: Backlog, In progress, Blocked, Review, Done.
+
+- **For you:** add a task, drag it between columns, filter by title.
+- **For your agents:** they list, add, move and update tasks with tools of their own.
+- **Start a session from a card:** the play button makes a new chat with the task as its first message, and the card then says how that chat stands.
+
+Open it from the sidebar's **Tasks** row, or beside a chat from the Apps list.
+
+![The task board](docs/tasks.png)
+
+## Agent Graph
+
+Projects, sessions, turns, tool calls and subagents as one graph that changes while the agents work. A card's color is its status: running, needs you, done, error, idle. Click a card for what it did; double-click to open its session.
+
+It opens beside a chat for that session alone, or whole for every recent session.
+
+![Agent Graph: every session, its turns, their tool calls and a subagent](docs/graph.png)
+
+## Pipeline
+
+A quiet panel right of the chat, in the free space next to it. It takes no room from the chat, and it is gone when you open the right panel or the window is too narrow.
+
+![The panel right of a chat that started a pipeline run](docs/pipeline.png)
+
+<img src="docs/pipeline-list.png" width="339" align="right" alt="The Worktrees row unfolded: every worktree, by run">
+
+It is for runs of a multi-agent pipeline that plans a change, builds it in git worktrees and reviews it, and keeps its runs in the checkout's `.pipeline/runs/`. After you start one, the chat goes quiet for a long time. The panel answers what you'd otherwise have to dig for:
+
+- **How many agents are at work,** by role, and for how long.
+- **Whether anything is stuck:** a run nobody ticks, a worker gone quiet, a worker that is gone.
+- **How far it is:** the tasks, in a bar.
+- **What it made and left:** the worktrees, and the commits your branch doesn't have yet.
+
+Press Tasks, Worktrees or Unmerged and its list unfolds below. The panel stays after a run ends for as long as the run left something behind.
+
+In any chat, pipeline or not, it lists the chat's own subagents while they work.
+
+<br clear="right">
+
+![The panel while a run goes, when it is stuck, blocked, and done with leftovers](docs/pipeline-states.png)
+
 ## Good to know
 
 - **Limits uses the Claude and Codex accounts you connected to Pi**, only to ask Anthropic and OpenAI how much you've used. Your sign-in goes only to its own company and is never stored. The numbers come from addresses neither company documents, so they may stop working one day.
+- **Pipeline only reads.** It reads the run's files and asks git, on the machine the chat works on. It never stops, merges or cleans up anything.
 - The Mac app draws the buttons at the top left and the window's corners. No plugin can change those.
 - Had [pi-roam-facelift](https://github.com/Mayhopar/pi-roam-facelift) installed? Remove it first; it's included here.
 - Tested on Pi Roam 1.10.0 on macOS.
 
 ## Credits
 
-The dark look comes from [Paradev](https://github.com/paradevai/paradev), most icons from [Lucide](https://lucide.dev). [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
+The dark look comes from [Paradev](https://github.com/paradevai/paradev), most icons from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
+
+The pictures show a staged demo, not real work: `docs/shots/` takes them on Pi Roam's own test server and draws the window around them.

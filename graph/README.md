@@ -2,6 +2,8 @@
 
 A live map of what every agent in [Pi Roam](https://github.com/earendil-works/pi) is doing. Projects, sessions, turns, tool calls and subagents as one graph that changes while the agents work. Glance at it instead of opening sessions one by one; click a card to see what it did.
 
+![Agent Graph: every session, its turns, their tool calls and a subagent](../docs/graph.png)
+
 The graph reads left to right:
 
 ```text

@@ -2,7 +2,9 @@
 
 A task board for [Pi Roam](https://github.com/earendil-works/pi): one board for this Pi, with five columns (Backlog, In progress, Blocked, Review, Done), for you and for your agents.
 
-Open it from the sidebar: **Tasks**, among Global's things. While a session shows, the board opens beside its chat, in a pane on the right, and the chat stays where it is; press the row again to come back to it. It is also under **+** above the chat (Add a view → Tasks), and first in the **Apps** list of a chat's right panel (the button at the top right of the window), where its pin keeps a Tasks button in the top bar. With no session showing, the row opens the board in the main area. On a phone the board is a tab beside Chat. The row shows while the sidebar's things switch (the layers button at its foot) shows content or all things; the **+** entry is always there.
+![The task board](../docs/tasks.png)
+
+Open it from the sidebar: **Tasks**, among Global's things. While a session shows, the board opens beside its chat, in a pane on the right, and the chat stays where it is; press the row again to come back to it. It is also first in the **Apps** list of a chat's right panel (the button at the top right of the window), where its pin keeps a Tasks button in the top bar, and under **+** in the tab row of any view open beside the chat (Add a view → Tasks). With no session showing, the row opens the board in the main area. On a phone the board is a tab beside Chat. The row shows while the sidebar's things switch (the layers button at its foot) shows content or all things; the **+** entry is always there.
 
 - **New task** takes a title, a plain-text description, a priority and the column it starts in. Cmd/Ctrl+Enter adds it.
 - **Move** a card by dragging it onto a column, or with the column picker on the card (the way on a phone and with a keyboard).

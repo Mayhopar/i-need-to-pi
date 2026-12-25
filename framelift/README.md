@@ -8,6 +8,8 @@ The sidebar keeps Pi's own layout, with an Archive button on each chat you point
 
 The button at the top right of the window opens the right panel of a chat.
 
+![The Apps list beside a chat, two apps pinned in the top bar](../docs/apps.png)
+
 - **Nothing open there:** it shows **Apps**, a list of what can open beside the chat: the bundle's apps first (Tasks, Agent Graph), then every other view Pi offers under **+** (Files, Terminals, Changes and so on). Press one and it opens where the list was.
 - **Views open:** it hides them, and the chat takes the room. Press again and they are back as they were, also after a reload. Opening a view while they are hidden shows them all again.
 - **Pin an app** with the pin on its row. A pinned app is a button in the top bar, just before the panel button: press it to open the app beside the chat, again to close it. On a page with no chat, a pinned Agent Graph opens the whole graph, and a press goes back; apps with nothing to show there are not drawn. Nothing is pinned at first. Pins are kept in this browser or app.
