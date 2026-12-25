@@ -19,7 +19,7 @@ Work
 ```
 
 - **Pipeline** is the newest run of the checkout the chat works in: planning, running, wrapping up, or how it ended and how long ago. A blocked run names its first blocker.
-- **Agents** lists the run's workers by role. Press a worker to open its tab.
+- **Agents** lists the run's workers by role, and under **Subagents** the chat's own subagents: the ones at work, then the failed ones. Press one to open its tab.
 - **Work** counts the tasks, the pipeline's worktrees and the commits on its branches that your current branch doesn't have. Press a row and its list unfolds below it, indented: every task, the worktrees by run, the unmerged branches. Press again to fold it.
 
 ## What "stuck" looks like
@@ -34,6 +34,8 @@ The two-minute and five-minute marks are the run's own settings, where it has th
 ## Where it is, and when it is gone
 
 The panel stands in the free space right of the chat and never moves the chat. So it needs a margin: about 1180 px of chat pane at the least, and under roughly 1250 px it takes a tight form with shorter words. It is gone while any view shows right of the chat (close it, or hide the views with Framelift's right-panel button), on a phone, and when there is nothing to say.
+
+In a folder that never ran a pipeline, the panel shows the agents alone for as long as one of the chat's subagents is at work, and is gone when they are done.
 
 It stays after a run ends for as long as the run left something behind, a worktree or an unmerged branch, and is gone once the checkout is clean. It belongs to the checkout, so every chat working in that folder shows it.
 

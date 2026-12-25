@@ -1,12 +1,13 @@
 // What the panel says: a checkout's pipeline (facts.ts) and what Pi knows of the run's workers as the rows to draw,
 // in words. Pure: the panel (panel.tsx) draws what this answers and decides nothing.
 //
-// Three sections. Pipeline: the newest run in one row, sometimes a line under it. Agents: who works, by role, each
-// worker a child row. Work: the tasks, the pipeline's worktrees and what is unmerged, each row folding its list: a
-// press shows it below, indented as a role's workers are. A stall is claimed only from what was read: a run nobody
-// ticks is the run row's to say, a worker gone quiet or gone is its own row's.
+// Three sections. Pipeline: the newest run in one row, sometimes a line under it. Agents: who works, the run's
+// workers by role and the chat's other subagents, each a child row. Work: the tasks, the pipeline's worktrees and what
+// is unmerged, each row folding its list: a press shows it below, indented as a role's workers are. A stall is claimed
+// only from what was read: a run nobody ticks is the run row's to say, a worker gone quiet or gone is its own row's.
+// With no pipeline to speak of, the Agents section stands alone for as long as a subagent of the chat is at work.
 
-import type { Pipeline, Run, Task, Worker } from "./facts.ts";
+import { type Pipeline, QUIET_SECONDS, type Run, type Task, type Worker } from "./facts.ts";
 
 export type Tone = "normal" | "muted" | "positive" | "warning" | "negative";
 
@@ -21,6 +22,7 @@ export type IconName =
 	| "build"
 	| "review"
 	| "summary"
+	| "subagents"
 	| "quiet"
 	| "tasks"
 	| "worktrees"
@@ -69,7 +71,8 @@ export type Row = {
 
 /** The panel (see the file's head). */
 export type View = {
-	readonly run: Row;
+	/** The run's row; null: no pipeline to speak of, the Agents section stands alone. */
+	readonly run: Row | null;
 	/** The line under the run's row. */
 	readonly note: string | null;
 	readonly agents: { readonly label: string; readonly rows: readonly Row[] };
@@ -215,20 +218,24 @@ function workerRow(
 	return make("working", "working", value, "normal");
 }
 
-/** A role's row over its workers' rows. */
+/**
+ * A role's row over its workers' rows. A worker the run counts on and that is gone outweighs the others in the role's
+ * words; among the chat's own subagents (`failed`: their word for it) the ones at work come first.
+ */
 function roleRow(
 	key: string,
 	icon: IconName,
 	name: string,
 	workers: readonly { row: Row; standing: Standing }[],
+	failed?: "failed",
 ): { row: Row; atWork: number } {
 	const count = (standing: Standing) => workers.filter((worker) => worker.standing === standing).length;
 	const gone = count("gone");
 	const quiet = count("quiet");
 	const working = count("working");
 	const [value, tone]: [string, Tone] =
-		gone > 0
-			? [`${gone} gone`, "negative"]
+		gone > 0 && (failed === undefined || quiet + working === 0)
+			? [`${gone} ${failed ?? "gone"}`, "negative"]
 			: quiet > 0
 				? [`${quiet} quiet`, "warning"]
 				: working > 0
@@ -241,34 +248,97 @@ function roleRow(
 	};
 }
 
-/** The Agents section: the roles of the run's phase with their workers, and how many are at work. */
-function agentsOf(run: Run | null, seen: ReadonlyMap<string, Seen>, now: number, tight: boolean): View["agents"] {
-	const none: View["agents"] = {
-		label: "Agents",
-		rows: [{ key: "none", icon: "stopped", name: "None running", value: "", tone: "muted", title: "None running" }],
-	};
-	if (run === null || !liveOf(run, now)) return none;
+/** How the pipeline names its workers: one of an earlier run is listed among the chat's subagents only while at work. */
+const WORKERS = "pipeline-";
+
+/**
+ * The chat's subagents that are no worker of the live run (`taken`: those are their roles' rows), as rows: the ones
+ * at work (quiet where Pi has seen nothing new from one for `quiet` ms), then the failed ones. One that ended its
+ * turn or was stopped is not listed, nor a failed worker of an earlier run.
+ */
+function subagentRows(
+	seen: ReadonlyMap<string, Seen>,
+	taken: ReadonlySet<string>,
+	quiet: number,
+	now: number,
+): { row: Row; standing: Standing }[] {
+	const rows: { row: Row; standing: Standing }[] = [];
+	for (const [name, pi] of seen) {
+		if (taken.has(name)) continue;
+		const make = (standing: Standing, icon: IconName, value: string, tone: Tone) =>
+			rows.push({
+				standing,
+				row: {
+					key: `agent:${name}`,
+					icon,
+					name,
+					value,
+					tone,
+					title: titled(name, value === "" ? "working" : value),
+					conversation: pi.conversation,
+					keeps: "start",
+				},
+			});
+		// Idle with no entry yet is one being started: at work, as Pi's own bar counts it.
+		if (pi.kind === "busy" || (pi.kind === "idle" && pi.lastActivityAt === 0)) {
+			const silent = pi.lastActivityAt > 0 ? now - pi.lastActivityAt : 0;
+			if (silent >= quiet) make("quiet", "quiet", `quiet ${span(silent)}`, "warning");
+			else make("working", "working", "", "normal");
+		} else if (pi.kind === "failed" && !name.startsWith(WORKERS)) make("gone", "blocked", "failed", "negative");
+	}
+	const order: Readonly<Record<Standing, number>> = { working: 0, quiet: 1, starting: 2, finished: 3, gone: 4 };
+	return rows.sort((a, b) => order[a.standing] - order[b.standing] || (a.row.name < b.row.name ? -1 : 1));
+}
+
+/**
+ * The Agents section: the roles of the run's phase with their workers, then the chat's other subagents, and how many
+ * are at work; `busy`: one of those other subagents is.
+ */
+function agentsOf(
+	run: Run | null,
+	seen: ReadonlyMap<string, Seen>,
+	now: number,
+	tight: boolean,
+): View["agents"] & { readonly busy: boolean } {
+	const live = run !== null && liveOf(run, now);
 	const once = { handedIn: false, attempt: 1 };
 	const roles: { row: Row; atWork: number }[] = [];
-	if (run.status === "clarifying") {
-		const planner = run.planner === null ? [] : [workerRow("plan", "plan", run.planner, once, run, seen, now, tight)];
-		roles.push(roleRow("role:plan", "plan", "Plan", planner));
-	} else if (run.status === "summarizing") {
-		const summary =
-			run.summary === null ? [] : [workerRow("summary", "summary", run.summary, once, run, seen, now, tight)];
-		roles.push(roleRow("role:summary", "summary", "Summary", summary));
-	} else {
-		const of = (status: string) =>
-			run.tasks.flatMap((task) =>
-				task.status === status && task.worker !== null
-					? [workerRow(`${status}:${task.id}`, task.id, task.worker, task, run, seen, now, tight)]
-					: [],
-			);
-		roles.push(roleRow("role:build", "build", "Build", of("building")));
-		roles.push(roleRow("role:review", "review", "Review", of("reviewing")));
+	const taken = new Set<string>();
+	if (run !== null && live) {
+		for (const worker of [run.planner, run.summary, ...run.tasks.map((task) => task.worker)])
+			if (worker !== null && worker.name !== null) taken.add(worker.name);
+		if (run.status === "clarifying") {
+			const planner =
+				run.planner === null ? [] : [workerRow("plan", "plan", run.planner, once, run, seen, now, tight)];
+			roles.push(roleRow("role:plan", "plan", "Plan", planner));
+		} else if (run.status === "summarizing") {
+			const summary =
+				run.summary === null ? [] : [workerRow("summary", "summary", run.summary, once, run, seen, now, tight)];
+			roles.push(roleRow("role:summary", "summary", "Summary", summary));
+		} else {
+			const of = (status: string) =>
+				run.tasks.flatMap((task) =>
+					task.status === status && task.worker !== null
+						? [workerRow(`${status}:${task.id}`, task.id, task.worker, task, run, seen, now, tight)]
+						: [],
+				);
+			roles.push(roleRow("role:build", "build", "Build", of("building")));
+			roles.push(roleRow("role:review", "review", "Review", of("reviewing")));
+		}
 	}
+	const others = subagentRows(seen, taken, (run?.quietSeconds ?? QUIET_SECONDS) * 1000, now);
+	const subagents =
+		others.length === 0 ? undefined : roleRow("role:subagents", "subagents", "Subagents", others, "failed");
+	if (subagents !== undefined) roles.push(subagents);
 	const atWork = roles.reduce((sum, role) => sum + role.atWork, 0);
-	return { label: atWork > 0 ? `Agents · ${atWork}` : "Agents", rows: roles.map((role) => role.row) };
+	return {
+		label: atWork > 0 ? `Agents · ${atWork}` : "Agents",
+		rows:
+			roles.length > 0
+				? roles.map((role) => role.row)
+				: [{ key: "none", icon: "stopped", name: "None running", value: "", tone: "muted", title: "None running" }],
+		busy: subagents !== undefined && subagents.atWork > 0,
+	};
 }
 
 /**
@@ -432,21 +502,26 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 }
 
 /**
- * The panel of `facts` at `now` (the machine's clock), with what Pi knows of this session's subagents by name
- * (`seen`), in its tight form or not; `unreadable`: the last reads failed, so nothing is said of the run and no time
- * counts on. Null: nothing to say (the newest run is over and it left nothing).
+ * The panel of `facts` (null: the chat's checkout has no pipeline) at `now` (the machine's clock), with what Pi knows
+ * of this session's subagents by name (`seen`), in its tight form or not; `unreadable`: the last reads failed, so
+ * nothing is said of the run and no time counts on. Null: nothing to say (no pipeline, or its newest run is over and
+ * left nothing, and no subagent of the chat is at work).
  */
 export function viewOf(
-	facts: Pipeline,
+	facts: Pipeline | null,
 	seen: ReadonlyMap<string, Seen>,
 	now: number,
 	tight: boolean,
 	unreadable = false,
 ): View | null {
-	const run = unreadable ? null : facts.run;
+	const run = facts === null || unreadable ? null : facts.run;
 	const current = run !== null && currentOf(run, now);
-	const left = facts.worktrees.length > 0 || facts.branches.length > 0;
-	if (facts.run !== null && !unreadable && !current && !left) return null;
+	// The pipeline has something to say: its run can't be read, goes on, or left something behind.
+	const speaks =
+		facts !== null &&
+		(facts.run === null || unreadable || current || facts.worktrees.length > 0 || facts.branches.length > 0);
+	const { busy, ...agents } = agentsOf(run, seen, now, tight);
+	if (!speaks) return busy ? { run: null, note: null, agents, work: [] } : null;
 	const cannot: Row = {
 		key: "run",
 		icon: "stopped",
@@ -456,5 +531,5 @@ export function viewOf(
 		title: "Can't read the run",
 	};
 	const { row, note } = run === null ? { row: cannot, note: null } : runRow(facts, run, now, tight);
-	return { run: row, note, agents: agentsOf(run, seen, now, tight), work: workOf(facts, run, current, tight) };
+	return { run: row, note, agents, work: workOf(facts, run, current, tight) };
 }

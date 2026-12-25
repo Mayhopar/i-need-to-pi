@@ -101,7 +101,13 @@ The label carries the number of the run's workers at work now: `Agents · 2`, pl
 - Finished and starting workers are drawn but are not "at work": they are left out of `Agents · N` and `N working`.
 - A press on a worker's row opens that subagent's tab, where the worker is a subagent of this session. Elsewhere (the
   run is driven from another chat) the row is plain text.
-- No run at work (any status that isn't live): one muted row, `None running`.
+- **The chat's own subagents** (0.1.2, the owner's ask on seeing a chat with a planner at work and `None running`
+  in the panel): after the run's roles, a **Subagents** row over the session's subagents that are no worker of the
+  live run. Listed: the ones at work (quiet where Pi has seen nothing new from one for the quiet time, five minutes
+  where no run says otherwise), then the failed ones. Not listed: one that ended its turn or was stopped, and a
+  failed worker of an earlier run (that run's story). The row's words: `N quiet`, else `N working`, else `N failed`.
+  A press on one opens its tab. They count in `Agents · N` while at work.
+- Nobody to list: one muted row, `None running`.
 
 ### Work: what it made
 
@@ -149,6 +155,9 @@ The owner chose "in the margin" from three layouts in a mockup (kept, uncommitte
   - on a phone;
   - there is nothing to say: the chat's folder is in no git checkout, the checkout has no pipeline runs, or the newest
     run isn't current and nothing is left (no pipeline worktree, no unmerged pipeline branch).
+- With no pipeline to speak of (no runs in the checkout, or the newest is over and left nothing), the Agents
+  section stands alone, with no Pipeline and no Work, for as long as one of the chat's subagents is at work (0.1.2).
+  A failed one alone doesn't hold the panel.
 - So the panel stays after a run ends for as long as it left something, and is gone once the checkout is clean.
   A checkout full of leftovers shows it in every chat until they are cleared: that is the point.
 - It belongs to the checkout, not to the chat that started the run: every chat working in that checkout shows it.
@@ -266,9 +275,10 @@ play with.
 
 ## Icons
 
-Drawn for this plugin by GPT-6.3 Astra (the owner's choice), not taken from Lucide. Thirteen: the run's `done`,
-`blocked`, `warning`, `stopped`, `planned`; the roles `plan`, `build`, `review`, `summary`; a worker's `quiet`; and
-`tasks`, `worktrees`, `unmerged`. "Working" is Pi's own working mark.
+Drawn for this plugin by GPT-6.3 Astra (the owner's choice), not taken from Lucide. Fourteen: the run's `done`,
+`blocked`, `warning`, `stopped`, `planned`; the roles `plan`, `build`, `review`, `summary`; `subagents` (0.1.2: a grid
+of dots, as the reference's own); a worker's `quiet`; and `tasks`, `worktrees`, `unmerged`. "Working" is Pi's own
+working mark.
 
 They must sit beside the bundle's Lucide icons without standing out: a 24 grid, outlines only, `stroke: currentColor`,
 width 1.5, round caps and joins, readable at 16 px, given as path data for the bundle's `Icon` helper (see
@@ -346,6 +356,7 @@ against three real checkouts on this Mac (44, 11 and 9 runs; state files up to 5
 15 KB; one checkout over the 100 worktrees an answer carries, shown as `100+ left over`).
 
 Not checked by a test: a person with Read alone on the machine (the rule is `pi.vcs`'s, called the same way), and a
-worker that is a subagent of the chat itself (finished, gone, its tab opened by a press): its words are tested, its
-wiring to Pi's subagent rows is not.
+worker of a live run that is a subagent of the chat itself (finished, gone): its words are tested, its wiring is the
+same as the chat's own subagents', which the page test holds since 0.1.2 (listed while at work, its tab opened by a
+press, the agents alone in a folder with no pipeline).
 

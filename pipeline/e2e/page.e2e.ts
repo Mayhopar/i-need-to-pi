@@ -1,8 +1,9 @@
 // The panel on Pi Roam's own test server, in headless Chromium, the whole bundle loaded: a real checkout with made-up
 // pipeline runs (a state file, git worktrees and branches), read by the plugin's server part and drawn right of the
 // chat. Shown; a Work row's list unfolded below it and folded again; gone while a view shows beside the chat; tight,
-// then gone, as the window narrows; read again when the window gets the focus back; a screenshot of each state, and no
-// error in the page's console.
+// then gone, as the window narrows; read again when the window gets the focus back; the chat's own subagent listed
+// while it works, its tab opened by a press; the agents alone in a folder with no pipeline; a screenshot of each
+// state, and no error in the page's console.
 //
 // Not part of `node --test pipeline/test/`: it needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node,
 // git and a Chromium (`CHROMIUM_BIN`). The screenshots go to `PI_ROAM_SHOTS` (else `/tmp/pi-roam-shots/`).
@@ -34,6 +35,7 @@ import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
+	callAnswer,
 	ids,
 	owner as machineOwner,
 	type OpenedPage,
@@ -345,6 +347,89 @@ describe("the pipeline panel", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await said("worktrees"), "Worktrees | 3 left over");
 		assert.equal(await said("unmerged"), "Unmerged | 2 commits · 1 older");
 		await shot("blocked");
+	});
+
+	/**
+	 * A session in a new project on `at` whose agent starts a subagent, `helper`, and then both keep busy for a while
+	 * (a conversation takes the script's answers from its start, so the subagent runs the same steps: its own spawn is
+	 * refused, the name being taken). Sent its first message; answers where its page is.
+	 */
+	const helped = async (name: string, at: FolderPath): Promise<string> => {
+		const code =
+			'try { await tools.pi__subagents__tools__spawn({ name: "helper", task: "Wait a little." }); } catch {} return "asked";';
+		let project: WorkspaceId;
+		let session: SessionId;
+		await page.server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const by = { kind: "person", person: page.as.person } as const;
+			project = (await makeWorkspace(things, Project, { workspace: pi, name, input: { folder: at }, by }, ctx))
+				.workspace;
+			const provider = await testModelProvider(
+				page.server,
+				{
+					workspace: project,
+					by: page.as,
+					script: [callAnswer("codemode", { code }), callAnswer("bash", { command: "sleep 12" }), "Helped."],
+				},
+				context,
+			);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+			session = sessionOf(
+				(
+					await makeWorkspace(
+						things,
+						SessionWorkspace,
+						{ workspace: project, name: "Get help", input: { model }, by },
+						ctx,
+					)
+				).workspace,
+			);
+		}, context);
+		await (await page.server.client(page.as, context)).root(async (ctx: Ctx<PiRoamPrincipal>) => {
+			const things = await ctx.get(ThingsList, { workspace: session!, kind: AgentKind.name, from: "" });
+			const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent's row", ctx))).rows;
+			const agent = await ctx.get(AgentKind.contract, { workspace: session!, thing: idOf(AgentKind, row!)! });
+			const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
+			const feed = await ctx.get(AgentConversation, { session: session!, conversation: main });
+			await withTicks(feed, "send")!.submit({ parts: ["Get help."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		}, context);
+		return `/w/${pi}/${project!}/${session!}?app=pi.coding.app`;
+	};
+	const label = () => page.browser.text(`${PANEL} section:has([data-pipeline-row^="role:"]) > div:first-child`);
+
+	it("lists the chat's own subagent while it works, and opens its tab at a press", async () => {
+		await page.open(await helped("shop again", folder));
+		await waitFor(ROW("agent:helper"));
+		// The run is blocked by now: nobody of it works, the chat's subagent does.
+		assert.match(await said("run"), /^Blocked/);
+		assert.equal(await label(), "Agents · 1");
+		assert.equal(await said("role:subagents"), "Subagents | 1 working");
+		assert.equal(await said("agent:helper"), "helper");
+		assert.equal(await js<boolean>(`document.querySelector(${JSON.stringify(ROW("none"))}) === null`), true);
+		await shot("subagent");
+		// A press opens its tab beside the chat, and the panel gives way to it.
+		await page.browser.click(ROW("agent:helper"));
+		await waitGone(PANEL);
+		await page.browser.wait(
+			`document.querySelectorAll('[data-coding-session] [data-pane-body][data-pane]').length > 1`,
+		);
+	});
+
+	it("shows the agents alone in a folder with no pipeline, for as long as one is at work", async () => {
+		const plain = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "pipeline-plain-"))));
+		try {
+			await page.open(await helped("notes", plain));
+			await waitFor(ROW("agent:helper"));
+			assert.equal(await js<number>(`document.querySelectorAll(${JSON.stringify(`${PANEL} section`)}).length`), 1);
+			assert.equal(await label(), "Agents · 1");
+			assert.equal(await said("role:subagents"), "Subagents | 1 working");
+			assert.equal(await js<boolean>(`document.querySelector(${JSON.stringify(ROW("run"))}) === null`), true);
+			await shot("agents-alone");
+			// The subagent ends: nothing is left to say.
+			await waitGone(PANEL);
+		} finally {
+			await rm(plain, { recursive: true, force: true });
+		}
 	});
 
 	it("leaves no error in the page", async () => {

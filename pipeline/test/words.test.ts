@@ -70,7 +70,11 @@ const facts = (over: Partial<Pipeline> = {}): Pipeline => ({
 });
 
 const NOBODY: ReadonlyMap<string, Seen> = new Map();
-const of = (over: Partial<Pipeline> = {}, seen = NOBODY, tight = false) => viewOf(facts(over), seen, NOW, tight)!;
+/** The panel of a checkout with a pipeline: its run's row is always there. */
+const of = (over: Partial<Pipeline> = {}, seen = NOBODY, tight = false) => {
+	const view = viewOf(facts(over), seen, NOW, tight)!;
+	return { ...view, run: view.run! };
+};
 const said = (row: Row) => [row.icon, row.name, row.value, row.tone];
 const withRun = (over: Partial<Run>) => ({ run: run(over) });
 
@@ -409,7 +413,7 @@ it("has nothing to say once the run is over and nothing is left", () => {
 
 it("says it can't read the run, and claims nothing of it", () => {
 	for (const view of [viewOf(facts({ run: null }), NOBODY, NOW, false), viewOf(facts(), NOBODY, NOW, false, true)]) {
-		assert.deepEqual(said(view!.run), ["stopped", "Can't read the run", "", "muted"]);
+		assert.deepEqual(said(view!.run!), ["stopped", "Can't read the run", "", "muted"]);
 		assert.equal(view?.note, null);
 		assert.equal(view?.agents.rows[0]?.name, "None running");
 		assert.deepEqual(
@@ -419,5 +423,100 @@ it("says it can't read the run, and claims nothing of it", () => {
 				["unmerged", "2 older"],
 			],
 		);
+	}
+});
+
+const pi = (kind: Seen["kind"], ago: number, conversation: string): Seen => ({
+	kind,
+	lastActivityAt: ago === 0 ? 0 : NOW - ago,
+	conversation,
+});
+
+it("lists the chat's own subagents: the ones at work, then the failed ones", () => {
+	const seen = new Map<string, Seen>([
+		["reviewer", pi("failed", 30 * MIN, "c1")],
+		["ui-planner", pi("busy", 20_000, "c2")],
+		["digger", pi("busy", 9 * MIN, "c3")],
+		["starter", pi("idle", 0, "c4")],
+		["finished", pi("idle", MIN, "c5")],
+		["halted", pi("stopped", MIN, "c6")],
+	]);
+	const view = of({ run: run({ status: "completed" }) }, seen);
+	assert.equal(view.agents.label, "Agents · 3");
+	assert.deepEqual(view.agents.rows.map(said), [["subagents", "Subagents", "1 quiet", "warning"]]);
+	assert.deepEqual(
+		view.agents.rows[0]?.children?.map((row) => [
+			row.icon,
+			row.name,
+			row.value,
+			row.tone,
+			row.conversation,
+			row.keeps,
+		]),
+		[
+			["working", "starter", "", "normal", "c4", "start"],
+			["working", "ui-planner", "", "normal", "c2", "start"],
+			["quiet", "digger", "quiet 9m", "warning", "c3", "start"],
+			["blocked", "reviewer", "failed", "negative", "c1", "start"],
+		],
+	);
+	assert.equal(view.agents.rows[0]?.children?.[1]?.title, "ui-planner · working");
+});
+
+it("counts the subagents at work first, and says failed only when none works", () => {
+	const row = (seen: ReadonlyMap<string, Seen>) =>
+		said(of({ run: run({ status: "completed" }) }, seen).agents.rows[0]!);
+	const failed: [string, Seen] = ["reviewer", pi("failed", MIN, "c1")];
+	assert.deepEqual(row(new Map([failed, ["a", pi("busy", 1000, "c2")], ["b", pi("busy", 1000, "c3")]])), [
+		"subagents",
+		"Subagents",
+		"2 working",
+		"normal",
+	]);
+	assert.deepEqual(row(new Map([failed])), ["subagents", "Subagents", "1 failed", "negative"]);
+	// Nobody at work and nobody failed: as before.
+	assert.equal(
+		of({ run: run({ status: "completed" }) }, new Map([["done", pi("idle", MIN, "c1")]])).agents.rows[0]?.name,
+		"None running",
+	);
+});
+
+it("keeps the live run's workers under their roles, and the other subagents after them", () => {
+	const seen = new Map<string, Seen>([
+		["pipeline-share-button", pi("busy", 5000, "w1")],
+		["pipeline-share-sheet", pi("busy", 5000, "w2")],
+		["ui-planner", pi("busy", 5000, "c1")],
+		// Workers of earlier runs: a failed one is that run's story, one still at work is worth a row.
+		["pipeline-build-old1", pi("failed", 5 * 60 * MIN, "o1")],
+		["pipeline-build-old2", pi("busy", 5000, "o2")],
+	]);
+	const view = of({}, seen);
+	assert.equal(view.agents.label, "Agents · 4");
+	assert.deepEqual(view.agents.rows.map(said), [
+		["build", "Build", "2 working", "normal"],
+		["review", "Review", "waiting", "muted"],
+		["subagents", "Subagents", "2 working", "normal"],
+	]);
+	assert.deepEqual(
+		view.agents.rows[2]?.children?.map((row) => row.name),
+		["pipeline-build-old2", "ui-planner"],
+	);
+});
+
+it("shows the agents alone where there is no pipeline to speak of, for as long as one is at work", () => {
+	const working = new Map<string, Seen>([
+		["ui-planner", pi("busy", 5000, "c1")],
+		["reviewer", pi("failed", MIN, "c2")],
+	]);
+	for (const none of [null, facts({ worktrees: [], branches: [], run: run({ status: "completed" }) })]) {
+		const view = viewOf(none, working, NOW, false)!;
+		assert.equal(view.run, null);
+		assert.equal(view.note, null);
+		assert.deepEqual(view.work, []);
+		assert.equal(view.agents.label, "Agents · 1");
+		assert.deepEqual(view.agents.rows.map(said), [["subagents", "Subagents", "1 working", "normal"]]);
+		// Nobody at work: a failed subagent alone doesn't hold the panel.
+		assert.equal(viewOf(none, new Map([["reviewer", pi("failed", MIN, "c2")]]), NOW, false), null);
+		assert.equal(viewOf(none, NOBODY, NOW, false), null);
 	}
 });

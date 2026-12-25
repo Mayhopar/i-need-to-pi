@@ -1,7 +1,9 @@
 // The panel: what a pipeline run is doing, in the free space right of the chat's column, in the chat's own pane.
-// Three sections (the run, its agents, its work), as words.ts says them; a press on a Work row unfolds its list below
-// it, indented as a role's workers are, and the next press folds it again. It never changes the chat's layout: where
-// the margin leaves it too little room, or any view shows right of the chat, it is gone (place.ts).
+// Three sections (the run, the agents, the work), as words.ts says them; a press on a Work row unfolds its list below
+// it, indented as a role's workers are, and the next press folds it again. The agents are the run's workers and the
+// chat's own subagents; where the chat's checkout has no pipeline to speak of, they stand alone for as long as one is
+// at work. It never changes the chat's layout: where the margin leaves it too little room, or any view shows right
+// of the chat, it is gone (place.ts).
 //
 // A part of the composer's footer mounts it (web.tsx): the one way into a session's area from another plugin, as the
 // bundle's apps use it. That part draws nothing in the footer but a hidden mark, from which the chat's pane and its
@@ -158,13 +160,16 @@ function Panel({ session, place }: { readonly session: SessionId; readonly place
 		[rows],
 	);
 	const read = usePipeline(session, useAsks(busy, rows.length));
-	const live = read !== undefined && read.facts.run !== null && liveOf(read.facts.run, read.facts.now);
+	const facts = read?.facts ?? null;
+	const live = facts !== null && facts.run !== null && liveOf(facts.run, facts.now);
 	const clock = useClock(live ? 1_000 : 30_000);
 	const open = useOpenConversation();
+	// Nothing before the first answer: the panel never shows its agents alone and then grows a run above them.
 	if (read === undefined) return null;
-	// The machine's clock now: its clock at the read, and what passed here since the answer came.
-	const now = read.facts.now + Math.max(0, clock - read.at);
-	const view = viewOf(read.facts, seen, now, place.tight, read.failures >= FAILURES_MAX);
+	// The machine's clock now: its clock at the read, and what passed here since the answer came. With no pipeline
+	// there is no such answer: this page's clock, which is what Pi's own times of the subagents are read against.
+	const now = facts === null ? clock : facts.now + Math.max(0, clock - read.at);
+	const view = viewOf(facts, seen, now, place.tight, read.failures >= FAILURES_MAX);
 	if (view === null) return null;
 	return (
 		<aside
@@ -174,14 +179,16 @@ function Panel({ session, place }: { readonly session: SessionId; readonly place
 			data-tight={place.tight ? "" : undefined}
 			style={{ insetBlockStart: TOP, left: place.left, inlineSize: place.width }}
 		>
-			<Section label="Pipeline">
-				<RowView row={view.run} />
-				{view.note === null ? null : (
-					<div className={styles.note} data-pipeline-note="" title={view.note}>
-						{view.note}
-					</div>
-				)}
-			</Section>
+			{view.run === null ? null : (
+				<Section label="Pipeline">
+					<RowView row={view.run} />
+					{view.note === null ? null : (
+						<div className={styles.note} data-pipeline-note="" title={view.note}>
+							{view.note}
+						</div>
+					)}
+				</Section>
+			)}
 			<Section label={view.agents.label}>
 				{view.agents.rows.map((row) => (
 					<div key={row.key}>
@@ -193,15 +200,17 @@ function Panel({ session, place }: { readonly session: SessionId; readonly place
 					</div>
 				))}
 			</Section>
-			<Section label="Work">
-				{view.work.map((row) =>
-					row.folds === true ? (
-						<Folding key={row.key} row={row} session={session} />
-					) : (
-						<RowView key={row.key} row={row} />
-					),
-				)}
-			</Section>
+			{view.work.length === 0 ? null : (
+				<Section label="Work">
+					{view.work.map((row) =>
+						row.folds === true ? (
+							<Folding key={row.key} row={row} session={session} />
+						) : (
+							<RowView key={row.key} row={row} />
+						),
+					)}
+				</Section>
+			)}
 		</aside>
 	);
 }
@@ -375,15 +384,18 @@ function useAsks(busy: number, subagents: number): number {
 	return asks;
 }
 
-/** An answer as the page keeps it: the facts, when they came (this page's clock), and the failed reads since. */
-type Read = { readonly facts: Pipeline; readonly at: number; readonly failures: number };
+/**
+ * An answer as the page keeps it: the facts (null: the checkout has no pipeline), when they came (this page's clock),
+ * and the failed reads since.
+ */
+type Read = { readonly facts: Pipeline | null; readonly at: number; readonly failures: number };
 
 /** The last answer per place (session, machine and folder): a panel coming back shows it at once, then reads. */
 const kept = new Map<string, Read>();
 
 /**
  * The pipeline of the checkout `session`'s main conversation works in: read at each of `asks`, and every `POLL_MS`
- * while the newest run is live and the page is in view. Undefined: not read yet, or nothing there.
+ * while the newest run is live and the page is in view. Undefined: not read yet.
  */
 function usePipeline(session: SessionId, asks: number): Read | undefined {
 	const where = useConversationLocation(session, undefined);
@@ -396,8 +408,9 @@ function usePipeline(session: SessionId, asks: number): Read | undefined {
 	const [polls, setPolls] = useState(0);
 	const now =
 		answer !== undefined && answer.place === place ? answer.read : place === undefined ? undefined : kept.get(place);
+	const facts = now?.facts ?? null;
 	const live =
-		now !== undefined && now.facts.run !== null && liveOf(now.facts.run, now.facts.now + (Date.now() - now.at));
+		now !== undefined && facts !== null && facts.run !== null && liveOf(facts.run, facts.now + (Date.now() - now.at));
 	const ask = useEffectEvent((at: Location, signal: AbortSignal) =>
 		// The signal ends a read no longer wanted on the machine too (a new place, a newer read).
 		action.overlap(async (given: Context) => status!.read({ at }, withAbortSignal(signal, given))),
@@ -416,9 +429,7 @@ function usePipeline(session: SessionId, asks: number): Read | undefined {
 						before === undefined
 						? undefined
 						: { ...before, failures: before.failures + 1 }
-					: result.value.kind === "none"
-						? undefined
-						: { facts: result.value, at: Date.now(), failures: 0 };
+					: { facts: result.value.kind === "none" ? null : result.value, at: Date.now(), failures: 0 };
 			if (read === undefined) kept.delete(place);
 			else kept.set(place, read);
 			setAnswer({ place, read });
