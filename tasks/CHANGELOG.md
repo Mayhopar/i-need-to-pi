@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0]
+
+- The board lives beside a chat and nowhere else: its row in the sidebar and its screen in the main area are gone. Open it from the Apps list, its pin in the top bar, or the "+" of a chat's side area.
+- In a pane the columns reach down to the pane's foot, so a card can be dropped anywhere in a column.
+
 ## [0.3.1]
 
 - Tasks is first in the Apps list beside a chat, and can be pinned to the top bar there.

@@ -1,6 +1,5 @@
-// The board: this Pi's one board, drawn beside a session's chat (a pane of its side area) or, with no session
-// showing, as the main view of its thing ("Tasks" under Global in Coding's rail). Five
-// columns of cards, a filter by title above them, New task. A card moves by a drag onto a column or by its own column
+// The board: this Pi's one board, drawn beside a session's chat (a pane of its side area). Five columns of cards, a
+// filter by title above them, New task. A card moves by a drag onto a column or by its own column
 // picker; a press on its title opens it. The cards are read from the server's board and followed: a change by anyone,
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
 //
@@ -37,8 +36,8 @@ const READ = ["cards"] as const;
 
 type Move = { readonly task: TaskId; readonly column: Column };
 
-/** The app (see the file's head). */
-export function BoardScreen() {
+/** The board once its cards are read, or why it can't be shown. */
+function BoardScreen() {
 	const hold = useHeld(Board, {}, READ);
 	switch (hold.kind) {
 		case "loading":

@@ -2,8 +2,8 @@
  * no fill and no edge of their own; a card is the canvas's surface with a hairline, and nothing sits in a box inside
  * it. */
 
-/* Fills the place Coding gives a thing's main view, which insets it already (so no padding of its own), and scrolls
- * its own parts: the columns sideways where they don't fit, each column's cards down. */
+/* Fills its pane (below), which gives it its inset, and scrolls its own parts: the columns sideways where they don't
+ * fit, each column's cards down. */
 .app {
 	box-sizing: border-box;
 	display: flex;
@@ -18,10 +18,13 @@
 	container: tasks / inline-size;
 }
 
-/* In a pane of a session's side area, which insets nothing: the board's own inset, the pane's whole height. */
+/* In a pane of a session's side area, which insets nothing: the board's own inset, the pane's whole height (the area
+ * lays its view out as a column's item, and gives no height a percentage could take), so a column is a place to drop
+ * a card on down to the pane's foot. */
 .pane {
 	box-sizing: border-box;
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	block-size: 100%;
 	min-block-size: 0;
@@ -36,7 +39,7 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-/* No title of its own: the rail's row, and on a phone the title bar, say "Tasks". */
+/* No title of its own: the pane's tab says "Tasks". */
 .filter {
 	flex: 1 1 8rem;
 	max-inline-size: 18rem;
@@ -52,8 +55,7 @@
 	overflow-x: auto;
 }
 
-/* Five share the width down to 10.5rem each, which fits beside the rail in a window 1280 wide; narrower than that,
- * they scroll sideways. */
+/* Five share the width down to 10.5rem each; in a pane narrower than that, they scroll sideways. */
 .column {
 	display: flex;
 	flex: 1 0 10.5rem;

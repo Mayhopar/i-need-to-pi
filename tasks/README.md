@@ -2,9 +2,9 @@
 
 A task board for [Pi Roam](https://github.com/earendil-works/pi): one board for this Pi, with five columns (Backlog, In progress, Blocked, Review, Done), for you and for your agents.
 
-![The task board](../docs/tasks.png)
+![The task board beside a chat](../docs/tasks.png)
 
-Open it from the sidebar: **Tasks**, among Global's things. While a session shows, the board opens beside its chat, in a pane on the right, and the chat stays where it is; press the row again to come back to it. It is also first in the **Apps** list of a chat's right panel (the button at the top right of the window), where its pin keeps a Tasks button in the top bar, and under **+** in the tab row of any view open beside the chat (Add a view → Tasks). With no session showing, the row opens the board in the main area. On a phone the board is a tab beside Chat. The row shows while the sidebar's things switch (the layers button at its foot) shows content or all things; the **+** entry is always there.
+The board lives beside a chat, in its right panel, and the chat stays where it is. Open it from the **Apps** list (the button at the top right of the window), where its pin keeps a Tasks button in the top bar. Without Framelift it is under **+** above the chat (Add a view → Tasks). On a phone the board is a tab beside Chat. It has no row in the sidebar and no screen of its own.
 
 - **New task** takes a title, a plain-text description, a priority and the column it starts in. Cmd/Ctrl+Enter adds it.
 - **Move** a card by dragging it onto a column, or with the column picker on the card (the way on a phone and with a keyboard).
@@ -21,7 +21,11 @@ Agents get five tools: `local__tasks__tools__list`, `__add`, `__move`, `__update
 
 ## How it works
 
-The tasks are kept in Pi's own store on the server, at most 500 of them. A started session gets the model and the folder of Global's Session defaults; where the defaults name no model, the first one a provider offers, as Pi's own start screen picks. How a session stands is read from Pi's list of sessions, never from the session's agent, so looking at the board starts nothing. The row in the sidebar is a thing Pi makes once, at Global. Nobody can move or delete it, and New… offers no second one. It holds nothing: the tasks are in the store, so hiding the row, or turning the plugin off and on, loses none. Pi's owners see the board; other people of the Pi don't get the row, except an Admin of Pi who is no owner (or someone the row is shared with), who gets the row and "Not available" behind it. **Every agent of every session in this Pi can read and change the whole board**, whoever started the session, unless its place switches the tools off: the board is built for a Pi with one owner.
+The tasks are kept in Pi's own store on the server, at most 500 of them. A started session gets the model and the folder of Global's Session defaults; where the defaults name no model, the first one a provider offers, as Pi's own start screen picks. How a session stands is read from Pi's list of sessions, never from the session's agent, so looking at the board starts nothing. Turning the plugin off and on loses no task. Pi's owners see the board; anyone else gets "Not available" in its pane. **Every agent of every session in this Pi can read and change the whole board**, whoever started the session, unless its place switches the tools off: the board is built for a Pi with one owner.
+
+## Coming from 0.3
+
+The **Tasks** row in the sidebar is gone, and your tasks are all still on the board. Pi keeps the row's thing in its store: if you show all things (the layers button at the sidebar's foot), Pi lists it as an unavailable "Tasks". It holds nothing.
 
 ## License
 

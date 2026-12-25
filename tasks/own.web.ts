@@ -2,5 +2,5 @@
 
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
-/** The board as a view of a session's side area: in its "+" menu, and what the rail's Tasks row opens there. */
+/** The board as a view of a session's side area: in its "+" menu, and in Framelift's list of apps. */
 export const TasksPane = plugin("local.tasks").sidePart<undefined>("pane");

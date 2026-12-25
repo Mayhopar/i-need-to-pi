@@ -1,7 +1,7 @@
 {
 	"name": "i-need-to-pi",
 	"private": true,
-	"version": "1.6.0",
+	"version": "1.7.0",
 	"description": "A calm, clean look for Pi Roam, with plan limits, a task board, an agent graph and a pipeline panel.",
 	"type": "module",
 	"license": "MIT",

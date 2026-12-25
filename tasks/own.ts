@@ -1,6 +1,5 @@
 // What the plugin's facets share: a task as it is stored and as it goes over the wire, the board that pages and
-// agents' workers hold, the thing that is the board's door in the rail, and the agent tools kind whose switches say which of the tools a place's agents
-// get.
+// agents' workers hold, and the agent tools kind whose switches say which of the tools a place's agents get.
 
 import {
 	arr,
@@ -18,7 +17,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { COLUMNS, DESCRIPTION_MAX, PRIORITIES, TITLE_MAX } from "./cards.ts";
-import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 /** A task's id: made by the server when the task is added. */
@@ -109,23 +107,6 @@ export const Board = tasksPlugin.remote("board", {
 		standing: method(obj({ task: TaskId }), Standing),
 	},
 });
-
-/**
- * The board's door: a thing of its own kind, one seeded in Pi, so Coding's rail lists it among Global's things and a
- * press opens the board in the main area. It holds nothing: the tasks are the store's, one board whatever shows it.
- * Seeded, it is fixed where it is (nobody moves or removes it) and nobody makes a second. Its one tick is Admin's, so
- * only who administers Pi gets the row; the board itself still admits Pi's owners alone.
- */
-export const TasksKind = tasksPlugin.thing("tasks", {
-	version: 1,
-	state: {},
-	methods: {},
-	ticks: { read: { label: messages.message("tickRead"), gives: [] } },
-	seed: { name: "Tasks", input: {} },
-});
-
-/** The board's one view, in the main area. */
-export const TasksView = tasksPlugin.view("board");
 
 /** The agents' tools, one switch each, in the order Settings shows them. */
 export const TASKS_SWITCHES = ["list", "add", "move", "update", "remove"] as const;

@@ -29,7 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ModelChoice, switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { admitOwner, makeWorkspace, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -45,7 +45,7 @@ import {
 	taskOf,
 } from "./cards.ts";
 import { BoardStore, type Link, Stored } from "./own.server.ts";
-import { Board, type Card, TASKS_SWITCHES, type Task, type TaskId, TasksKind, TasksToolsKind } from "./own.ts";
+import { Board, type Card, TASKS_SWITCHES, type Task, type TaskId, TasksToolsKind } from "./own.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 const Rows = tasksPlugin.table("tasks", {
@@ -129,8 +129,6 @@ async function startModel(
 
 export default defineFacet((host) => {
 	serveToolSwitches(host, TasksToolsKind, TASKS_SWITCHES, TasksSwitches);
-	// The board's door (own.ts): a thing with nothing of its own.
-	thingServer(host, TasksKind, { implement: () => ({}) });
 	host.serve(BoardStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const links = self.table(Links);

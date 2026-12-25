@@ -462,8 +462,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await waitAttr(PANEL, "aria-pressed", "true");
 				assert.deepEqual(await box("[data-coding-session] [data-graph]"), before);
 				// Hidden again, from a view that has the focus: the focus goes to the chat first (a step, so Back shows the
-				// views again). A view asked for shows the area too: here the board, by the sidebar's Tasks row (the chat's
-				// own group has no "+" while the chat is alone in it); then the launcher, from the "+" of the views' group.
+				// views again).
 				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
 				await page.browser.wait("location.pathname.endsWith('/~side/local.graph.pane')");
 				await page.browser.click(PANEL);
@@ -473,17 +472,28 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await js("history.back()");
 				await page.browser.wait(`!(${hidden})`);
 				await waitAttr(PANEL, "aria-pressed", "true");
+				// A view asked for shows the area too: the board, by its pin in the top bar (the chat's own group has no "+"
+				// while the chat is alone in it). The pin is made in the launcher, from the "+" of the views' group.
+				const launcher = async (beside: string) => {
+					await page.browser.click(`[data-pane-group]:has([data-pane-tab="side:${beside}"]) [data-coding-add]`);
+					await waitFor('[data-coding-add-item="local.frame.apps"]');
+					await page.browser.click('[data-coding-add-item="local.frame.apps"]');
+					await waitFor(APPS);
+				};
+				await launcher(GRAPH);
+				await page.browser.click(`[data-frame-pin="${TASKS}"]`);
+				await waitFor(`[data-frame-pinned="${TASKS}"]`);
 				await page.browser.click(PANEL);
 				await page.browser.wait(hidden);
 				assert.equal(await box("[data-coding-add]"), null);
-				await page.browser.click("a[data-coding-thing]");
+				await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
 				await waitFor(pane(TASKS));
 				await page.browser.wait(`!(${hidden})`);
 				await waitAttr(PANEL, "aria-pressed", "true");
-				await page.browser.click(`[data-pane-group]:has([data-pane-tab="side:${TASKS}"]) [data-coding-add]`);
-				await waitFor('[data-coding-add-item="local.frame.apps"]');
-				await page.browser.click('[data-coding-add-item="local.frame.apps"]');
-				await waitFor(APPS);
+				// The board took the launcher's place: the launcher again, and the pin taken back.
+				await launcher(TASKS);
+				await page.browser.click(`[data-frame-pin="${TASKS}"]`);
+				await waitGone("[data-frame-pinned]");
 				// With only the launcher beside the chat, the toggle closes it: nothing is left to hide.
 				for (const part of [GRAPH, TASKS]) {
 					await page.browser.click(`${pane(part)} [role="tab"]`);

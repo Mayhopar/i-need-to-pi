@@ -4,7 +4,8 @@
 //   PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=<a Chromium> \
 //     node --import @earendil-works/pi-roam/v1/testing/register --test tasks/test/page.test.ts
 //
-// The board is reached as a person reaches it: Coding's rail, the row "Tasks" among Global's things.
+// The board is beside a session's chat, nowhere else. The cases open it by its address; the last one opens it as a
+// person does, from the side area's "+" (with the whole bundle on a desktop: from Framelift's list of apps).
 //
 // `TASKS_PLUGINS` (a folder) loads another plugin root instead of this plugin alone: the whole bundle, to see the
 // board in its look. `TASKS_SHOTS` (a folder) keeps screenshots of the steps.
@@ -30,9 +31,8 @@ const card = (title: string, column?: string) =>
 	`[...document.querySelectorAll('${column === undefined ? "" : `[data-tasks-column="${column}"] `}[data-tasks-card]')]` +
 	`.find((card) => card.textContent.includes(${JSON.stringify(title)}))`;
 
-/** Coding at home, and the rail's row of the board's thing. */
-const CODING = "/?app=pi.coding.app";
-const TASKS_ROW = "a[data-coding-thing]";
+const COMPOSER = `document.querySelector('[role="textbox"][aria-label="Message"]')`;
+const READY = `document.querySelector('[data-tasks-pane] [data-tasks="ready"]') !== null`;
 
 for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 	describe(`the board on a page (${look})`, { skip }, () => {
@@ -43,12 +43,53 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			if (SHOTS !== undefined) await page.browser.screenshot(`${SHOTS}/${look}-${name}.png`);
 		};
 
-		/** Opens Coding and presses the rail's Tasks row: the board in the main area, the rail still there. */
+		let beside: string;
+
+		/** A session named `name`, whose model answers `answer`. */
+		const makeSession = async (name: string, answer: string) => {
+			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+			const provider = await testing.testModelProvider(
+				page.server,
+				{ workspace: pi, by: page.as, script: [answer] },
+				context,
+			);
+			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
+			return page.server.host.root(async (root) => {
+				const made = await server.makeWorkspace(
+					await root.get(server.Things, {}),
+					sessions.SessionWorkspace,
+					{ workspace: pi, name, input: { model }, by: { kind: "person", person: page.as.person } },
+					root,
+				);
+				return made.workspace as string;
+			}, context);
+		};
+
+		/** Opens the cases' session with the board beside its chat, by the pane's address. */
 		const openBoard = async () => {
-			await page.open(CODING);
-			if (look.startsWith("phone")) await page.browser.click("[data-coding-rail-open]");
-			await page.browser.click(TASKS_ROW);
-			await page.browser.wait(`document.querySelector('[data-tasks="ready"]') !== null`);
+			await page.open(`/at/w/${beside}/-/~side/local.tasks.pane?app=pi.coding.app`);
+			await page.browser.wait(READY);
+		};
+
+		/**
+		 * Opens the board as a person does, in the session showing: the side area's "+" (a menu; on a phone a sheet). With
+		 * the whole bundle on a desktop, Framelift shows no "+" over a chat alone in its group: there the right panel's
+		 * button lists what the "+" offers.
+		 */
+		const addBoard = async (shown: () => Promise<void> = async () => {}) => {
+			const { browser } = page;
+			const plus = await browser.evaluate<boolean>(
+				`[...document.querySelectorAll('[data-coding-add]')].some((add) => add.getClientRects().length > 0)`,
+			);
+			await browser.click(plus ? "[data-coding-add]" : "[data-frame-panel-toggle]");
+			// The entry's own words, in the desktop's menu, the phone's sheet or the launcher's list: the innermost element
+			// saying them.
+			const item = `[...document.querySelectorAll('[role="menu"] *, [role="dialog"] *, [data-frame-apps] *')].filter((e) => e.textContent.trim() === "Tasks").at(-1)`;
+			await browser.wait(`${item} !== undefined`);
+			await shown();
+			await browser.evaluate(`${item}.setAttribute("data-test-plus", "")`);
+			await browser.click("[data-test-plus]");
+			await browser.wait(READY);
 		};
 
 		before(async () => {
@@ -61,6 +102,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				},
 				context,
 			);
+			beside = await makeSession("Board", "Here.");
 			await openBoard();
 		});
 		after(async () => {
@@ -91,16 +133,10 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				5,
 				"five columns",
 			);
-			// In Coding: the rail is still there, its Tasks row the one shown, and the board fits the main area.
+			// Beside the chat: the session still shows, and the rail has no row of the board's.
 			if (!look.startsWith("phone")) {
-				assert.equal(await browser.evaluate(`document.querySelector('${TASKS_ROW}')?.textContent.trim()`), "Tasks");
-				assert.ok(
-					await browser.evaluate(
-						`(() => { const all = [...document.querySelectorAll('[data-tasks-column]')].map((c) => c.getBoundingClientRect()); ` +
-							`return all.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight); })()`,
-					),
-					"all five columns are in view",
-				);
+				await browser.wait(`${COMPOSER}?.checkVisibility() === true`);
+				assert.equal(await browser.evaluate(`document.querySelector('a[data-coding-thing]')`), null);
 			}
 			await shot("1-empty");
 
@@ -135,20 +171,24 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			// The card's own column picker.
 			await browser.evaluate(`${card("Call the bank")}.setAttribute("data-test-pick", "")`);
 			await browser.click("[data-test-pick] [aria-label^='Column of']");
-			await pick("Review", () => shot("5-picker"));
-			await browser.wait(`${card("Call the bank", "review")} !== undefined`);
+			await pick("In progress", () => shot("5-picker"));
+			await browser.wait(`${card("Call the bank", "in-progress")} !== undefined`);
 			await shot("6-moved");
 
-			// A drag onto a column (a mouse: not on a phone).
+			// A drag onto a column (a mouse: not on a phone). The pane is narrow: the card's column is brought to its start,
+			// which leaves the next one's near edge in view to drop on.
 			if (!look.startsWith("phone")) {
-				const done = await browser.box('[data-tasks-column="done"]');
+				await browser.evaluate(
+					`document.querySelector('[data-tasks-column="in-progress"]').scrollIntoView({ inline: "start", block: "nearest" })`,
+				);
+				const blocked = await browser.box('[data-tasks-column="blocked"]');
 				await browser.drag(
-					'[data-tasks-column="review"] [data-tasks-card]',
-					done.x + done.width / 2,
-					done.y + 120,
+					'[data-tasks-column="in-progress"] [data-tasks-card]',
+					blocked.x + 40,
+					blocked.y + 120,
 					() => shot("6a-dragging"),
 				);
-				await browser.wait(`${card("Call the bank", "done")} !== undefined`);
+				await browser.wait(`${card("Call the bank", "blocked")} !== undefined`);
 				await shot("6b-dropped");
 			}
 
@@ -300,31 +340,13 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			assert.deepEqual(page.server.errors, []);
 		});
 
-		it("opens beside a session's chat from the rail, and from the area's +", async () => {
+		it("opens beside a session's chat from the area's +, and once", async () => {
 			const { browser } = page;
-			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
-			const provider = await testing.testModelProvider(
-				page.server,
-				{ workspace: pi, by: page.as, script: ["Here."] },
-				context,
-			);
-			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
-			const session = await page.server.host.root(async (root) => {
-				const made = await server.makeWorkspace(
-					await root.get(server.Things, {}),
-					sessions.SessionWorkspace,
-					{ workspace: pi, name: "Beside", input: { model }, by: { kind: "person", person: page.as.person } },
-					root,
-				);
-				return made.workspace;
-			}, context);
+			const session = await makeSession("Beside", "Here.");
 			await page.open(`/at/w/${session}?app=pi.coding.app`);
-			const composer = `document.querySelector('[role="textbox"][aria-label="Message"]')`;
-			await browser.wait(`${composer} !== null`);
+			await browser.wait(`${COMPOSER} !== null`);
 			await shot("14-session");
-			if (look.startsWith("phone")) await browser.click("[data-coding-rail-open]");
-			await browser.click(TASKS_ROW);
-			await browser.wait(`document.querySelector('[data-tasks-pane] [data-tasks="ready"]') !== null`);
+			await addBoard(() => shot("16-plus"));
 
 			// Still that session, its chat where it was, the board in a pane of its area.
 			assert.match(
@@ -335,7 +357,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				`document.querySelector('[data-tasks-pane]').getBoundingClientRect().width`,
 			);
 			if (!look.startsWith("phone")) {
-				assert.ok(await browser.evaluate(`${composer}.checkVisibility()`), "the chat's composer is still in view");
+				assert.ok(await browser.evaluate(`${COMPOSER}.checkVisibility()`), "the chat's composer is still in view");
 				assert.ok(width >= 300 && width <= 640, `a narrow pane (${width}px)`);
 			}
 
@@ -364,25 +386,12 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				"the pane fits the window, its columns scroll sideways, New task is inside it",
 			);
 
-			// Closed, it is in the area's "+" menu; open, the rail's row shows it again and opens no second one.
+			// Closed, it is in the "+" again; open, its address shows it and opens no second one.
 			await browser.click('[aria-label="Close Tasks"]');
 			await browser.wait(`document.querySelector('[data-tasks-pane]') === null`);
-			// With the whole bundle on a desktop, Framelift shows no "+" over a chat alone in its group: there the right
-			// panel's button lists what the "+" offers.
-			const plus = await browser.evaluate<boolean>(
-				`[...document.querySelectorAll('[data-coding-add]')].some((add) => add.getClientRects().length > 0)`,
-			);
-			await browser.click(plus ? "[data-coding-add]" : "[data-frame-panel-toggle]");
-			// The entry's own words, in the desktop's menu, the phone's sheet or the launcher's list: the innermost element
-			// saying them.
-			const item = `[...document.querySelectorAll('[role="menu"] *, [role="dialog"] *, [data-frame-apps] *')].filter((e) => e.textContent.trim() === "Tasks").at(-1)`;
-			await browser.wait(`${item} !== undefined`);
-			await shot("16-plus");
-			await browser.evaluate(`${item}.setAttribute("data-test-plus", "")`);
-			await browser.click("[data-test-plus]");
-			await browser.wait(`document.querySelector('[data-tasks-pane] [data-tasks="ready"]') !== null`);
-			if (look.startsWith("phone")) await browser.click("[data-coding-rail-open]");
-			await browser.click(TASKS_ROW);
+			await addBoard();
+			await page.open(`/at/w/${session}/-/~side/local.tasks.pane?app=pi.coding.app`);
+			await browser.wait(READY);
 			await new Promise((done) => setTimeout(done, 300));
 			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-tasks-pane]').length`), 1);
 			assert.match(await browser.evaluate<string>("location.pathname"), new RegExp(`${session}/-/~side/`));
