@@ -117,14 +117,18 @@ The label carries the number of the run's workers at work now: `Agents · 2`, pl
   has room for the count alone (`4`); its tooltip and its list say the rest. Warning tone once the run isn't current.
   `none`, muted, at zero.
 
-A press on Tasks, Worktrees or Unmerged opens a small list beside the panel, as Status's line opens its subagents:
+A press on Tasks, Worktrees or Unmerged unfolds its list below the row, indented and hung on the tree line as a
+role's workers are; the next press folds it again (0.1.1, the owner's ask after the first look: 0.1.0 opened a list
+beside the panel). What is unfolded stays so while the page lives, also when the panel was gone in between.
 
-- Tasks: every task in the plan's order with its state in words (`accepted`, `building · try 2`, `reviewing`,
-  `blocked: <reason>`, `pending`).
-- Worktrees: grouped by run, the newest first: the folder's name, its commit (short), its branch if it has one.
-- Unmerged: each `pipeline/…` branch holding commits the current branch lacks, the newest run's first, with its count.
+- Tasks: every task in the plan's order, its icon saying how it stands, and its word where there is room
+  (`accepted`, `building`, `reviewing`, `blocked`, `pending`); its attempt and its reason are its tooltip's.
+- Worktrees: grouped by run under the run's name, the newest first and marked `newest`: each folder's name, and its
+  commit (short) where there is room; its branch and its run are its tooltip's.
+- Unmerged: each `pipeline/…` branch holding commits the current branch lacks, by its run's name, the newest run's
+  first, with its count.
 
-The lists only show; their text can be selected and copied.
+The lists only show. A long one (a checkout with a hundred worktrees) makes the panel scroll in itself.
 
 ### Where it stands, and when it is gone
 
@@ -210,7 +214,7 @@ whole at each save (atomically, so a read never sees half a file).
 | The facts from the machine | a remote of the plugin's own, served on the server per session, one method `read({ at })` | Reaches the machine anew at each read (`reachMachine`, the host's `env`: its files, and git run as a program, no shell), as `pi.vcs` does. |
 | Who may read | admitted as `Vcs` admits: a person or agent present in the session; each read checks the caller's reach on that machine (`placeReachNow`: Use or Read for a person, Work for an agent), and a person with Read alone only inside the session's folders | The same people who can see the session's Changes. |
 | Subagents | `useSessionAgent(session, ["subagents", "conversations"])`, `useOpenConversation()` | As Status's line. |
-| Lists | Pi's `Popover`, as Status's tray | |
+| Lists | rows of the panel itself, folded and unfolded | 0.1.0 used Pi's `Popover`. |
 
 Git runs as Pi's own reviews run it: the program itself, no optional locks, no prompts, no pager, a time limit on each
 command (15 s), its output bounded. A machine without git, or a folder in no repository, answers "nothing".
@@ -307,7 +311,6 @@ Against the bundle at `7dc8110`, Pi Roam 1.10.0, and real runs on this Mac:
 - The remote's exact shape and names, the server's caching of a state file while it hasn't changed, and how the
   newest state file is found cheaply among many runs.
 - The git commands for branches (`for-each-ref` with `ahead-behind` where git has it, else a count per branch).
-- Which side the lists open on, and their size.
 - Time words between the examples given (`33s`, `10m`, `2h`, `3d`: one unit).
 - Tests: the pure parts (the words and tones for every row of the tables, which rows show, the place rule, reading a
   state file and git's output, with odd and broken input) under `node --test pipeline/test/`, in the style of

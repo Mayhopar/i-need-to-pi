@@ -1,5 +1,5 @@
-/* The panel right of the chat's column (panel.tsx) and the lists its Work rows open. Pi's tokens only: no card, no
- * edge, no background. Its place and width are the panel's own to set (place.ts); it takes no room from the chat. */
+/* The panel right of the chat's column (panel.tsx). Pi's tokens only: no card, no edge, no background. Its place and
+ * width are the panel's own to set (place.ts); it takes no room from the chat. */
 
 /* Over the chat's pane, in its margin. Only its rows take the pointer, so a wheel over the rest still scrolls the
  * chat below it. */
@@ -89,6 +89,15 @@ button.row {
 	direction: ltr;
 }
 
+/* A run's name gives way and keeps its start. */
+.startName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .value {
 	flex: 0 1 auto;
 	min-inline-size: 0;
@@ -106,7 +115,8 @@ button.row {
 }
 
 .row[data-tone="muted"] .name,
-.row[data-tone="muted"] .endName {
+.row[data-tone="muted"] .endName,
+.row[data-tone="muted"] .startName {
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -131,6 +141,12 @@ button.row:focus-visible .endName {
 	text-decoration: underline;
 }
 
+/* Among a list's rows, the name of the group that follows: smaller, on the line and with no elbow of its own. */
+.row[data-heading] {
+	min-block-size: 22px;
+	font-size: 12px;
+}
+
 /* The line under the run's row: at most two lines, the rest in its tooltip. */
 .note {
 	display: -webkit-box;
@@ -151,7 +167,7 @@ button.row:focus-visible .endName {
 	padding-inline-start: 15px;
 }
 
-.row[data-child]::before {
+.row[data-child]:not([data-heading])::before {
 	content: "";
 	position: absolute;
 	inset-block-start: -6px;
@@ -208,69 +224,4 @@ button.row:focus-visible .endName {
 
 .bar > [data-part="bad"] {
 	background: var(--semantic-color-text-negative);
-}
-
-/* A list a Work row opens. */
-.card {
-	box-sizing: border-box;
-	inline-size: 340px;
-	max-inline-size: calc(100vw - 16px);
-	max-block-size: min(26rem, var(--available-height));
-	padding: var(--semantic-dimension-space-padding-small);
-	overflow-y: auto;
-	border-radius: var(--semantic-dimension-radius-large);
-	font: var(--semantic-typography-ui-secondary);
-	font-variant-numeric: tabular-nums;
-}
-
-.title {
-	margin: 0;
-	padding: 2px 4px 6px;
-	font: var(--semantic-typography-ui-label);
-}
-
-.list {
-	display: grid;
-	gap: 8px;
-	user-select: text;
-}
-
-.heading {
-	padding: 2px 4px;
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.line {
-	display: flex;
-	gap: 12px;
-	align-items: baseline;
-	padding: 3px 4px;
-}
-
-.lineName {
-	flex: none;
-	max-inline-size: 60%;
-	overflow: hidden;
-	color: var(--semantic-color-text-primary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.lineValue {
-	flex: 1;
-	min-inline-size: 0;
-	color: var(--semantic-color-text-secondary);
-	text-align: end;
-	overflow-wrap: anywhere;
-}
-
-.line[data-tone="positive"] .lineValue {
-	color: var(--semantic-color-text-positive);
-}
-
-.line[data-tone="negative"] .lineValue {
-	color: var(--semantic-color-text-negative);
 }

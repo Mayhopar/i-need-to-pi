@@ -1,7 +1,8 @@
 // The panel on Pi Roam's own test server, in headless Chromium, the whole bundle loaded: a real checkout with made-up
 // pipeline runs (a state file, git worktrees and branches), read by the plugin's server part and drawn right of the
-// chat. Shown; gone while a view shows beside the chat; tight, then gone, as the window narrows; read again when the
-// window gets the focus back; a screenshot of each state, and no error in the page's console.
+// chat. Shown; a Work row's list unfolded below it and folded again; gone while a view shows beside the chat; tight,
+// then gone, as the window narrows; read again when the window gets the focus back; a screenshot of each state, and no
+// error in the page's console.
 //
 // Not part of `node --test pipeline/test/`: it needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node,
 // git and a Chromium (`CHROMIUM_BIN`). The screenshots go to `PI_ROAM_SHOTS` (else `/tmp/pi-roam-shots/`).
@@ -232,49 +233,68 @@ describe("the pipeline panel", { skip: BROWSER_SKIP }, () => {
 		await page.browser.colorScheme("dark");
 	});
 
-	it("opens a list from a Work row", async () => {
-		await page.browser.click(ROW("tasks"));
-		await waitFor('[data-pipeline-list="tasks"]');
-		const lines = await js<string[]>(
-			`[...document.querySelectorAll('[data-pipeline-list="tasks"] [data-tone]')].map((line) => line.innerText.replace(/\\s+/g, ' ').trim())`,
-		);
-		assert.deepEqual(lines, [
-			"share-model accepted",
-			"share-button building",
-			"share-sheet building · try 2",
-			"goal-verification pending",
-		]);
-		// The list stands left of the panel, over the chat's margin and column, once it has faded in.
-		await new Promise((done) => setTimeout(done, 400));
-		const list = (await box('[data-pipeline-list="tasks"]'))!;
-		const panel = (await box(PANEL))!;
-		assert.ok(list.width > 200 && list.right <= panel.left, JSON.stringify({ list, panel }));
-		await shot("tasks-list");
-		await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
-		await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-		await waitGone('[data-pipeline-list="tasks"]');
+	it("unfolds a Work row's list below it, indented, and folds it again", async () => {
+		/** The rows under row `key`: each one's name and words, a run's name marked. */
+		const under = (key: string) =>
+			js<string[]>(
+				`[...(document.querySelector(${JSON.stringify(ROW(key))})?.nextElementSibling?.querySelectorAll('[data-pipeline-row]') ?? [])].map((row) => (row.hasAttribute('data-heading') ? '# ' : '') + [...row.querySelectorAll(':scope > span')].map((part) => part.innerText).filter(Boolean).join(' | '))`,
+			);
+		const expanded = (key: string) =>
+			js<string | null>(`document.querySelector(${JSON.stringify(ROW(key))}).getAttribute('aria-expanded')`);
+		assert.equal(await expanded("worktrees"), "false");
+		assert.deepEqual(await under("worktrees"), []);
 		await page.browser.click(ROW("worktrees"));
-		await waitFor('[data-pipeline-list="worktrees"]');
-		assert.match(
-			await page.browser.text('[data-pipeline-list="worktrees"]'),
-			/resume-0ac3 \(newest\)[\s\S]*integration-1ee9[\s\S]*20261224-012048-c54e[\s\S]*integration-old/,
+		await page.browser.wait(
+			`document.querySelector(${JSON.stringify(ROW("worktrees"))}).getAttribute('aria-expanded') === 'true'`,
 		);
-		await new Promise((done) => setTimeout(done, 400));
-		await shot("worktrees-list");
-		await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
-		await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-		await waitGone('[data-pipeline-list="worktrees"]');
+		const listed = await under("worktrees");
+		assert.equal(listed.length, 5);
+		assert.equal(listed[0], `# ${RUN} | newest`);
+		assert.match(listed[1]!, /^build-share-button-1 \| [0-9a-f]{7}$/);
+		assert.match(listed[2]!, /^integration-1ee9 \| [0-9a-f]{7}$/);
+		assert.equal(listed[3], `# ${OLD}`);
+		assert.match(listed[4]!, /^integration-old \| [0-9a-f]{7}$/);
+		// Below its row, and indented: a worktree starts right of where "Worktrees" does; the rows after it moved down.
+		const row = (await box(ROW("worktrees")))!;
+		const tree = (await box(ROW(`tree:${RUN}/build-share-button-1`)))!;
+		const next = (await box(ROW("unmerged")))!;
+		assert.ok(
+			tree.top > row.top && tree.left >= row.left + 16 && next.top > tree.top,
+			JSON.stringify({ row, tree, next }),
+		);
+		await shot("worktrees-unfolded");
+		// The other rows fold their own lists the same way.
+		await page.browser.click(ROW("tasks"));
+		await page.browser.click(ROW("unmerged"));
+		assert.deepEqual(await under("tasks"), [
+			"share-model | accepted",
+			"share-button | building",
+			"share-sheet | building",
+			"goal-verification | pending",
+		]);
+		assert.deepEqual(await under("unmerged"), [`${RUN} | 2 commits`, `${OLD} | 1 commit`]);
+		await shot("all-unfolded");
+		// The panel stays in the margin, and the chat where it was.
+		const panel = (await box(PANEL))!;
+		const column = (await box("[data-main-foot]"))!;
+		assert.ok(panel.left >= column.right && panel.width === 260, JSON.stringify({ panel, column }));
+		for (const key of ["tasks", "worktrees", "unmerged"]) await page.browser.click(ROW(key));
+		assert.equal(await expanded("worktrees"), "false");
+		assert.deepEqual([await under("tasks"), await under("worktrees"), await under("unmerged")], [[], [], []]);
 	});
 
 	it("is gone while a view shows beside the chat, and back when the views are hidden", async () => {
 		await waitFor(TOGGLE);
+		await page.browser.click(ROW("worktrees"));
 		// Nothing beside the chat: the toggle opens the Apps list there.
 		await page.browser.click(TOGGLE);
 		await waitGone(PANEL);
 		await shot("beside");
-		// Views open: the toggle hides them, and the panel has its margin again.
+		// Views open: the toggle hides them, and the panel has its margin again, its list unfolded as it was left.
 		await page.browser.click(TOGGLE);
 		await waitFor(PANEL);
+		await waitFor(ROW(`tree:${RUN}/build-share-button-1`));
+		await page.browser.click(ROW("worktrees"));
 		await page.browser.click(TOGGLE);
 		await waitGone(PANEL);
 		await page.browser.click(TOGGLE);

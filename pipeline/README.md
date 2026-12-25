@@ -20,7 +20,7 @@ Work
 
 - **Pipeline** is the newest run of the checkout the chat works in: planning, running, wrapping up, or how it ended and how long ago. A blocked run names its first blocker.
 - **Agents** lists the run's workers by role. Press a worker to open its tab.
-- **Work** counts the tasks, the pipeline's worktrees and the commits on its branches that your current branch doesn't have. Press a row for the list.
+- **Work** counts the tasks, the pipeline's worktrees and the commits on its branches that your current branch doesn't have. Press a row and its list unfolds below it, indented: every task, the worktrees by run, the unmerged branches. Press again to fold it.
 
 ## What "stuck" looks like
 

@@ -2,8 +2,9 @@
 // in words. Pure: the panel (panel.tsx) draws what this answers and decides nothing.
 //
 // Three sections. Pipeline: the newest run in one row, sometimes a line under it. Agents: who works, by role, each
-// worker a child row. Work: the tasks, the pipeline's worktrees and what is unmerged. A stall is claimed only from
-// what was read: a run nobody ticks is the run row's to say, a worker gone quiet or gone is its own row's.
+// worker a child row. Work: the tasks, the pipeline's worktrees and what is unmerged, each row folding its list: a
+// press shows it below, indented as a role's workers are. A stall is claimed only from what was read: a run nobody
+// ticks is the run row's to say, a worker gone quiet or gone is its own row's.
 
 import type { Pipeline, Run, Task, Worker } from "./facts.ts";
 
@@ -46,31 +47,24 @@ export type Bar = {
 /** One row: an icon, a name, a word or figure at its right, and what a press does (nothing where none is given). */
 export type Row = {
 	readonly key: string;
-	readonly icon: IconName;
+	/** None: a row of a list that needs none. */
+	readonly icon: IconName | null;
 	readonly name: string;
 	readonly value: string;
 	readonly tone: Tone;
 	/** Its whole name and words: its tooltip, since a tight panel cuts both. */
 	readonly title: string;
+	/** The rows hung under it, indented: a role's workers, a Work row's list. */
 	readonly children?: readonly Row[];
+	/** Its children show only once it is pressed, and go again at the next press. */
+	readonly folds?: true;
+	/** Among children: no row of its own but the name of the group that follows (a run's worktrees). */
+	readonly heading?: true;
+	/** Which end of a child's name stays where it doesn't fit: its end (left out), or its start. */
+	readonly keeps?: "start";
 	/** A worker that is a subagent of this session: a press opens its tab. */
 	readonly conversation?: string;
-	/** A press opens this list. */
-	readonly list?: "tasks" | "worktrees" | "unmerged";
 	readonly bar?: Bar;
-};
-
-/** A line of a list: its name, its words, their tone. */
-export type Line = { readonly key: string; readonly name: string; readonly value: string; readonly tone: Tone };
-
-/** A list's lines under an optional heading. */
-export type Group = { readonly key: string; readonly title: string | null; readonly lines: readonly Line[] };
-
-/** What the Work rows open. */
-export type Lists = {
-	readonly tasks: readonly Group[];
-	readonly worktrees: readonly Group[];
-	readonly unmerged: readonly Group[];
 };
 
 /** The panel (see the file's head). */
@@ -80,7 +74,6 @@ export type View = {
 	readonly note: string | null;
 	readonly agents: { readonly label: string; readonly rows: readonly Row[] };
 	readonly work: readonly Row[];
-	readonly lists: Lists;
 };
 
 /** After how long a plan nobody started stops being current: the pipeline's own ceiling for a goal. */
@@ -278,23 +271,37 @@ function agentsOf(run: Run | null, seen: ReadonlyMap<string, Seen>, now: number,
 	return { label: atWork > 0 ? `Agents · ${atWork}` : "Agents", rows: roles.map((role) => role.row) };
 }
 
-/** How a task reads in the list. */
-function taskLine(task: Task): Line {
+/**
+ * A task as a row of the Tasks' list: its icon says how it stands, its words too where there is room; its reason and
+ * its attempt are its tooltip's.
+ */
+function taskRow(task: Task, tight: boolean): Row {
 	const tried = task.attempt > 1 ? ` · try ${task.attempt}` : "";
 	const why = task.reason === null ? "" : `: ${task.reason}`;
-	const [value, tone]: [string, Tone] =
+	const [icon, tone]: [IconName, Tone] =
 		task.status === "accepted"
-			? ["accepted", "positive"]
-			: task.status === "building" || task.status === "reviewing"
-				? [`${task.status}${tried}`, "normal"]
-				: task.status === "blocked" || task.status === "failed"
-					? [`${task.status}${why}`, "negative"]
-					: [task.status, "muted"];
-	return { key: task.id, name: task.id, value, tone };
+			? ["done", "positive"]
+			: task.status === "building"
+				? ["build", "normal"]
+				: task.status === "reviewing"
+					? ["review", "normal"]
+					: task.status === "blocked" || task.status === "failed"
+						? ["blocked", "negative"]
+						: task.status === "pending"
+							? ["planned", "muted"]
+							: ["stopped", "muted"];
+	return {
+		key: `task:${task.id}`,
+		icon,
+		name: task.id,
+		value: tight ? "" : task.status,
+		tone,
+		title: titled(task.id, `${task.status}${tried}${why}`),
+	};
 }
 
-/** The Work section's rows and the lists they open. */
-function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boolean): { rows: Row[]; lists: Lists } {
+/** The Work section's rows, each folding its list. */
+function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boolean): Row[] {
 	const rows: Row[] = [];
 	if (run !== null && run.tasks.length > 0) {
 		const of = (...statuses: string[]) => run.tasks.filter((task) => statuses.includes(task.status)).length;
@@ -310,8 +317,9 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 			value,
 			tone: accepted === all && !run.tasksCut ? "positive" : "normal",
 			title: titled("Tasks", `${value} accepted`),
-			list: "tasks",
 			bar: { accepted, active, bad, pending: all - accepted - active - bad },
+			children: run.tasks.map((task) => taskRow(task, tight)),
+			folds: true,
 		});
 	}
 
@@ -328,6 +336,37 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 					: mine === 0
 						? [`${counted(others, facts.worktreesCut)} old`, "normal"]
 						: [`${mine} · ${counted(others, facts.worktreesCut)} old`, "normal"];
+	// The newest run's first, then the others by name, newest names first (a run's name starts with its date or `resume`).
+	const runs = [...new Set(facts.worktrees.map((tree) => tree.run))].sort((a, b) =>
+		a === run?.id ? -1 : b === run?.id ? 1 : a < b ? 1 : -1,
+	);
+	const folders = runs.flatMap((id): Row[] => {
+		const own = facts.worktrees.filter((tree) => tree.run === id);
+		const heading: Row = {
+			key: `run:${id}`,
+			icon: null,
+			name: id,
+			value: id === run?.id ? "newest" : "",
+			tone: "muted",
+			title: titled(`Run ${id}`, plural(own.length, "worktree")),
+			heading: true,
+			keeps: "start",
+		};
+		return [
+			heading,
+			...own.map((tree): Row => {
+				const commit = tree.commit.slice(0, 7);
+				return {
+					key: `tree:${id}/${tree.name}`,
+					icon: null,
+					name: tree.name,
+					value: tight ? "" : commit,
+					tone: "normal",
+					title: titled(tree.name, `${tree.branch ?? "no branch"} · ${commit} · run ${id}`),
+				};
+			}),
+		];
+	});
 	rows.push({
 		key: "worktrees",
 		icon: "worktrees",
@@ -335,7 +374,7 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 		value: trees,
 		tone: treesTone,
 		title: titled("Worktrees", trees),
-		...(facts.worktrees.length === 0 ? {} : { list: "worktrees" as const }),
+		...(folders.length === 0 ? {} : { children: folders, folds: true as const }),
 	});
 
 	const own =
@@ -348,7 +387,7 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 				? ["none", "muted"]
 				: [olderWords, current ? "normal" : "warning"]
 			: [
-					// A tight panel has room for the count alone; the tooltip and the list say the rest.
+					// A tight panel has room for the count alone; the tooltip and the list below say the rest.
 					tight
 						? `${own.ahead}`
 						: older > 0
@@ -370,43 +409,26 @@ function workOf(facts: Pipeline, run: Run | null, current: boolean, tight: boole
 					? plural(own.ahead, "commit")
 					: `${plural(own.ahead, "commit")} · ${olderWords}`,
 		),
-		...(facts.branches.length === 0 ? {} : { list: "unmerged" as const }),
+		...(facts.branches.length === 0
+			? {}
+			: {
+					children: [...facts.branches]
+						.sort((a, b) => (a.name === run?.branch ? -1 : b.name === run?.branch ? 1 : a.name < b.name ? 1 : -1))
+						.map(
+							(each): Row => ({
+								key: `branch:${each.name}`,
+								icon: null,
+								name: each.run,
+								value: tight ? `${each.ahead}` : plural(each.ahead, "commit"),
+								tone: "normal",
+								title: titled(each.name, plural(each.ahead, "commit")),
+								keeps: "start",
+							}),
+						),
+					folds: true as const,
+				}),
 	});
-
-	// The newest run's first, then the others by name, newest names first (a run's name starts with its date or `resume`).
-	const runs = [...new Set(facts.worktrees.map((tree) => tree.run))].sort((a, b) =>
-		a === run?.id ? -1 : b === run?.id ? 1 : a < b ? 1 : -1,
-	);
-	const lists: Lists = {
-		tasks: run === null ? [] : [{ key: "tasks", title: null, lines: run.tasks.map(taskLine) }],
-		worktrees: runs.map((id) => ({
-			key: id,
-			title: id === run?.id ? `${id} (newest)` : id,
-			lines: facts.worktrees
-				.filter((tree) => tree.run === id)
-				.map((tree) => ({
-					key: tree.name,
-					name: tree.name,
-					value: tree.branch === null ? tree.commit.slice(0, 7) : `${tree.commit.slice(0, 7)} · ${tree.branch}`,
-					tone: "muted" as const,
-				})),
-		})),
-		unmerged: [
-			{
-				key: "unmerged",
-				title: null,
-				lines: [...facts.branches]
-					.sort((a, b) => (a.name === run?.branch ? -1 : b.name === run?.branch ? 1 : a.name < b.name ? 1 : -1))
-					.map((each) => ({
-						key: each.name,
-						name: each.name,
-						value: plural(each.ahead, "commit"),
-						tone: "muted" as const,
-					})),
-			},
-		],
-	};
-	return { rows, lists };
+	return rows;
 }
 
 /**
@@ -434,6 +456,5 @@ export function viewOf(
 		title: "Can't read the run",
 	};
 	const { row, note } = run === null ? { row: cannot, note: null } : runRow(facts, run, now, tight);
-	const work = workOf(facts, run, current, tight);
-	return { run: row, note, agents: agentsOf(run, seen, now, tight), work: work.rows, lists: work.lists };
+	return { run: row, note, agents: agentsOf(run, seen, now, tight), work: workOf(facts, run, current, tight) };
 }

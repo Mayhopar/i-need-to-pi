@@ -1,7 +1,7 @@
 // The panel: what a pipeline run is doing, in the free space right of the chat's column, in the chat's own pane.
-// Three sections (the run, its agents, its work), as words.ts says them; the Work rows open a list. It never changes
-// the chat's layout: where the margin leaves it too little room, or any view shows right of the chat, it is gone
-// (place.ts).
+// Three sections (the run, its agents, its work), as words.ts says them; a press on a Work row unfolds its list below
+// it, indented as a role's workers are, and the next press folds it again. It never changes the chat's layout: where
+// the margin leaves it too little room, or any view shows right of the chat, it is gone (place.ts).
 //
 // A part of the composer's footer mounts it (web.tsx): the one way into a session's area from another plugin, as the
 // bundle's apps use it. That part draws nothing in the footer but a hidden mark, from which the chat's pane and its
@@ -13,7 +13,6 @@
 // while the panel is gone. Between reads the times count on by themselves, from the machine's clock at the read. A
 // read that fails keeps the last answer; after three in a row the run's row says so and claims nothing more.
 
-import { Popover } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
@@ -37,7 +36,7 @@ import { Icon } from "./icons.tsx";
 import { PipelineStatus } from "./own.ts";
 import styles from "./pipeline.module.css";
 import { type Place, placeOf, TOP } from "./place.ts";
-import { type Bar, type Group, liveOf, type Row, type Seen, type View, viewOf } from "./words.ts";
+import { type Bar, liveOf, type Row, type Seen, viewOf } from "./words.ts";
 
 /** What the panel reads of the session's agent thing: its subagents, and its conversations' runs. */
 const READ = ["subagents", "conversations"] as const;
@@ -187,29 +186,21 @@ function Panel({ session, place }: { readonly session: SessionId; readonly place
 				{view.agents.rows.map((row) => (
 					<div key={row.key}>
 						<RowView row={row} />
-						{row.children === undefined || row.children.length === 0 ? null : (
-							<div className={styles.children}>
-								{row.children.map((child) => (
-									<RowView
-										child
-										key={child.key}
-										onOpen={
-											child.conversation === undefined || open === undefined
-												? undefined
-												: () => open(child.conversation as ConversationKey)
-										}
-										row={child}
-									/>
-								))}
-							</div>
-						)}
+						<Children
+							onOpen={open === undefined ? undefined : (conversation) => open(conversation as ConversationKey)}
+							rows={row.children}
+						/>
 					</div>
 				))}
 			</Section>
 			<Section label="Work">
-				{view.work.map((row) => (
-					<WorkRow key={row.key} row={row} view={view} />
-				))}
+				{view.work.map((row) =>
+					row.folds === true ? (
+						<Folding key={row.key} row={row} session={session} />
+					) : (
+						<RowView key={row.key} row={row} />
+					),
+				)}
 			</Section>
 		</aside>
 	);
@@ -224,19 +215,26 @@ function Section({ label, children }: { readonly label: string; readonly childre
 	);
 }
 
-/** A row's icon, name and words. A child's name keeps its end where it doesn't fit: task names mostly differ there. */
+/**
+ * A row's icon (where it has one), name and words. A child's name gives way where it doesn't fit and keeps its end
+ * (task names mostly differ there), or its start where the row says so (a run's name).
+ */
 function Inside({ row, child }: { readonly row: Row; readonly child: boolean }) {
 	return (
 		<>
-			<span className={styles.icon}>
-				{row.icon === "working" ? <WorkingMark working /> : <Icon name={row.icon} />}
-			</span>
-			{child ? (
+			{row.icon === null ? null : (
+				<span className={styles.icon}>
+					{row.icon === "working" ? <WorkingMark working /> : <Icon name={row.icon} />}
+				</span>
+			)}
+			{!child ? (
+				<span className={styles.name}>{row.name}</span>
+			) : row.keeps === "start" ? (
+				<span className={styles.startName}>{row.name}</span>
+			) : (
 				<span className={styles.endName}>
 					<bdi>{row.name}</bdi>
 				</span>
-			) : (
-				<span className={styles.name}>{row.name}</span>
 			)}
 			{row.bar === undefined ? null : <BarView bar={row.bar} />}
 			{row.value === "" ? null : <span className={styles.value}>{row.value}</span>}
@@ -244,69 +242,82 @@ function Inside({ row, child }: { readonly row: Row; readonly child: boolean }) 
 	);
 }
 
-/** One row: a button where a press opens something (`onOpen`), else text. */
+/** One row: a button where a press does something (`onPress`; `expanded`: it folds a list, open or not), else text. */
 function RowView({
 	row,
 	child = false,
-	onOpen,
+	onPress,
+	expanded,
 }: {
 	readonly row: Row;
 	readonly child?: boolean;
-	readonly onOpen?: (() => void) | undefined;
+	readonly onPress?: (() => void) | undefined;
+	readonly expanded?: boolean;
 }) {
 	const marks = {
 		className: styles.row,
 		"data-child": child ? "" : undefined,
+		"data-heading": row.heading === true ? "" : undefined,
 		"data-pipeline-row": row.key,
 		"data-tone": row.tone,
 		title: row.title,
 	};
-	return onOpen === undefined ? (
+	return onPress === undefined ? (
 		<div {...marks}>
 			<Inside child={child} row={row} />
 		</div>
 	) : (
-		<button {...marks} onClick={onOpen} type="button">
+		<button {...marks} aria-expanded={expanded} onClick={onPress} type="button">
 			<Inside child={child} row={row} />
 		</button>
 	);
 }
 
-/** A row of Work: one that opens its list where it has one. */
-function WorkRow({ row, view }: { readonly row: Row; readonly view: View }) {
-	if (row.list === undefined) return <RowView row={row} />;
+/**
+ * The rows hung under a row, indented on a thin line: a role's workers, a Work row's list. A worker that is a
+ * subagent of this session opens its tab at a press (`onOpen`).
+ */
+function Children({
+	rows,
+	onOpen,
+}: {
+	readonly rows: readonly Row[] | undefined;
+	readonly onOpen?: ((conversation: string) => void) | undefined;
+}) {
+	if (rows === undefined || rows.length === 0) return null;
 	return (
-		<Popover.Root>
-			<Popover.Trigger className={styles.row} data-pipeline-row={row.key} data-tone={row.tone} title={row.title}>
-				<Inside child={false} row={row} />
-			</Popover.Trigger>
-			<Popover.Portal>
-				<Popover.Positioner align="start" side="left" sideOffset={12}>
-					<Popover.Popup className={styles.card} data-pipeline-list={row.list} initialFocus={false}>
-						<Popover.Title className={styles.title}>{row.name}</Popover.Title>
-						<ListView groups={view.lists[row.list]} />
-					</Popover.Popup>
-				</Popover.Positioner>
-			</Popover.Portal>
-		</Popover.Root>
+		<div className={styles.children}>
+			{rows.map((child) => {
+				const { conversation } = child;
+				return (
+					<RowView
+						child
+						key={child.key}
+						onPress={conversation === undefined || onOpen === undefined ? undefined : () => onOpen(conversation)}
+						row={child}
+					/>
+				);
+			})}
+		</div>
 	);
 }
 
-/** A list's groups: each a heading, where it has one, over its lines. Text only: it can be selected and copied. */
-function ListView({ groups }: { readonly groups: readonly Group[] }) {
+/** The rows unfolded now, by session and row: a panel that was gone comes back as it was left. */
+const unfolded = new Set<string>();
+
+/** A row of Work that folds its list: a press shows it below, the next one folds it again. */
+function Folding({ row, session }: { readonly row: Row; readonly session: SessionId }) {
+	const key = `${session}\n${row.key}`;
+	const [open, setOpen] = useState(() => unfolded.has(key));
+	const toggle = () => {
+		if (open) unfolded.delete(key);
+		else unfolded.add(key);
+		setOpen(!open);
+	};
 	return (
-		<div className={styles.list}>
-			{groups.map((group) => (
-				<div key={group.key}>
-					{group.title === null ? null : <div className={styles.heading}>{group.title}</div>}
-					{group.lines.map((line) => (
-						<div className={styles.line} data-tone={line.tone} key={line.key}>
-							<span className={styles.lineName}>{line.name}</span>
-							<span className={styles.lineValue}>{line.value}</span>
-						</div>
-					))}
-				</div>
-			))}
+		<div>
+			<RowView expanded={open} onPress={toggle} row={row} />
+			{open ? <Children rows={row.children} /> : null}
 		</div>
 	);
 }

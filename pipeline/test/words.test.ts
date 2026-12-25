@@ -277,7 +277,7 @@ it("counts tasks in a bar, and marks them done once all are accepted", () => {
 	const [tasks] = of().work;
 	assert.deepEqual(said(tasks!), ["tasks", "Tasks", "2/5", "normal"]);
 	assert.deepEqual(tasks?.bar, { accepted: 2, active: 2, bad: 0, pending: 1 });
-	assert.equal(tasks?.list, "tasks");
+	assert.equal(tasks?.folds, true);
 	const all = of(withRun({ status: "completed", tasks: [task("a", "accepted"), task("b", "accepted")] })).work[0];
 	assert.deepEqual(said(all!), ["done", "Tasks", "2/2", "positive"]);
 	const blocked = of(withRun({ tasks: [task("a", "accepted"), task("b", "blocked"), task("c", "failed")] })).work[0];
@@ -326,37 +326,72 @@ it("counts the commits the current branch lacks, and the older branches", () => 
 	]);
 });
 
-it("fills the lists the work rows open", () => {
+it("folds a list under each work row: the tasks, the worktrees by run, the unmerged branches", () => {
 	const tasks = [
 		task("a", "accepted"),
 		task("b", "building", { attempt: 2 }),
 		task("c", "blocked", { reason: "review rejected" }),
 		task("d", "pending"),
+		task("e", "reviewing"),
 	];
-	const { lists } = of(withRun({ tasks }));
+	const work = (tight: boolean) => of(withRun({ tasks }), NOBODY, tight).work;
+	const [tasksRow, trees, unmerged] = work(false);
+	assert.deepEqual([tasksRow?.folds, trees?.folds, unmerged?.folds], [true, true, true]);
 	assert.deepEqual(
-		lists.tasks[0]?.lines.map((line) => [line.name, line.value, line.tone]),
+		tasksRow?.children?.map((row) => [row.icon, row.name, row.value, row.tone, row.title]),
 		[
-			["a", "accepted", "positive"],
-			["b", "building · try 2", "normal"],
-			["c", "blocked: review rejected", "negative"],
-			["d", "pending", "muted"],
+			["done", "a", "accepted", "positive", "a · accepted"],
+			["build", "b", "building", "normal", "b · building · try 2"],
+			["blocked", "c", "blocked", "negative", "c · blocked: review rejected"],
+			["planned", "d", "pending", "muted", "d · pending"],
+			["review", "e", "reviewing", "normal", "e · reviewing"],
+		],
+	);
+	// The newest run's worktrees first, each run's under its name.
+	assert.deepEqual(
+		trees?.children?.map((row) => [row.heading === true ? "run" : "tree", row.name, row.value]),
+		[
+			["run", "resume-0ac3", "newest"],
+			["tree", "build-share-button-1", "9cd683c"],
+			["tree", "build-share-sheet-1", "9cd683c"],
+			["run", "resume-f777", ""],
+			["tree", "old-1", "9cd683c"],
+		],
+	);
+	assert.equal(trees?.children?.[1]?.title, "build-share-button-1 · no branch · 9cd683c · run resume-0ac3");
+	assert.equal(trees?.children?.[0]?.keeps, "start");
+	assert.equal(
+		trees?.children?.every((row) => row.icon === null),
+		true,
+	);
+	assert.deepEqual(
+		unmerged?.children?.map((row) => [row.name, row.value, row.title]),
+		[
+			["resume-0ac3", "4 commits", "pipeline/resume-0ac3 · 4 commits"],
+			["resume-f777", "1 commit", "pipeline/resume-f777 · 1 commit"],
+		],
+	);
+	// A tight panel keeps the names and drops what stands beside them, but a count.
+	const [tightTasks, tightTrees, tightUnmerged] = work(true);
+	assert.deepEqual(
+		[tightTasks, tightTrees].map((row) =>
+			row?.children?.filter((child) => child.heading !== true).map((child) => child.value),
+		),
+		[
+			["", "", "", "", ""],
+			["", "", ""],
 		],
 	);
 	assert.deepEqual(
-		lists.worktrees.map((group) => [group.title, group.lines.map((line) => `${line.name} ${line.value}`)]),
-		[
-			["resume-0ac3 (newest)", ["build-share-button-1 9cd683c", "build-share-sheet-1 9cd683c"]],
-			["resume-f777", ["old-1 9cd683c"]],
-		],
+		tightUnmerged?.children?.map((row) => row.value),
+		["4", "1"],
 	);
-	assert.deepEqual(
-		lists.unmerged[0]?.lines.map((line) => [line.name, line.value]),
-		[
-			["pipeline/resume-0ac3", "4 commits"],
-			["pipeline/resume-f777", "1 commit"],
-		],
-	);
+});
+
+it("folds nothing where there is nothing to list", () => {
+	const [trees, unmerged] = of({ worktrees: [], branches: [], ...withRun({ tasks: [] }) }).work;
+	assert.deepEqual([trees?.key, trees?.folds, trees?.children], ["worktrees", undefined, undefined]);
+	assert.deepEqual([unmerged?.key, unmerged?.folds, unmerged?.children], ["unmerged", undefined, undefined]);
 });
 
 it("has nothing to say once the run is over and nothing is left", () => {
