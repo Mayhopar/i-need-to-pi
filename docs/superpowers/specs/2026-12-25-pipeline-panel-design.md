@@ -171,14 +171,14 @@ The owner chose "in the margin" from three layouts in a mockup (kept, uncommitte
   is unmerged.
 - The stalls told apart: a run nobody ticks, a worker gone quiet, a worker that is gone.
 - Works when it is needed most: while nobody watches the run, and after it ended.
-- Looks as if it came with the bundle. Off means gone, and nothing else changes; it needs neither Status nor Framelift.
+- Looks as if it came with the bundle. Off means gone, and nothing else changes; it needs no other plugin of the bundle.
 
 ## Non-goals
 
 - No actions: no stop, resume, merge, or removing worktrees. The panel reports; the chat's agent and the owner act.
 - No history of runs, no logs, reports or diffs, no token or cost figures, no deadline or spawn counts.
-- No place of its own when it is gone (a narrow window, the right panel open, a phone). Status's line stays the
-  minimum there.
+- No place of its own when it is gone (a narrow window, the right panel open, a phone). Pi's own subagents chip
+  above the input stays the minimum there (the bundle's Status line, which said more, went with 1.6.0).
 - Worktrees and branches the pipeline didn't make are not counted.
 - No tools for agents: they read a run with the pipeline's own commands.
 - No settings.
@@ -207,7 +207,7 @@ its main checkout). Nothing is written, and the pipeline's own commands are not 
 | bound to Pi | `<checkout>/.pipeline/project.json`, `project_id` is `roam` |
 | worktrees | `git worktree list --porcelain`: those under the runs folder, each one's run from its path |
 | unmerged | the `pipeline/*` branches and how many commits each has that `HEAD` lacks |
-| a worker's life in Pi | the session's agent thing: its subagents by name (a worker's `thread_id` is its subagent's name, `pipeline-<role>-<hex>`), their run and last activity. Read on the page, as Status reads them. |
+| a worker's life in Pi | the session's agent thing: its subagents by name (a worker's `thread_id` is its subagent's name, `pipeline-<role>-<hex>`), their run and last activity. Read on the page, as Pi's own subagents chip reads them. |
 
 The state file is the pipeline's, not ours: it is read as input. A field missing or of another type than expected
 makes that fact absent, never a crash; a file over 8 MB is not read. Seen in real runs: up to 520 KB, 11 tasks, written
@@ -222,7 +222,7 @@ whole at each save (atomically, so a read never sees half a file).
 | Where the chat works | `useConversationLocation(session, undefined)` | Machine and folder. |
 | The facts from the machine | a remote of the plugin's own, served on the server per session, one method `read({ at })` | Reaches the machine anew at each read (`reachMachine`, the host's `env`: its files, and git run as a program, no shell), as `pi.vcs` does. |
 | Who may read | admitted as `Vcs` admits: a person or agent present in the session; each read checks the caller's reach on that machine (`placeReachNow`: Use or Read for a person, Work for an agent), and a person with Read alone only inside the session's folders | The same people who can see the session's Changes. |
-| Subagents | `useSessionAgent(session, ["subagents", "conversations"])`, `useOpenConversation()` | As Status's line. |
+| Subagents | `useSessionAgent(session, ["subagents", "conversations"])`, `useOpenConversation()` | As Pi's own subagents chip. |
 | Lists | rows of the panel itself, folded and unfolded | 0.1.0 used Pi's `Popover`. |
 
 Git runs as Pi's own reviews run it: the program itself, no optional locks, no prompts, no pager, a time limit on each
@@ -239,7 +239,7 @@ Other plugins' tokens and registries are named or imported the way the bundle's 
 
 - When a chat with a folder shows, and when its folder changes.
 - When a run of any of the session's conversations ends (the pipeline's watch is such a run) and when a subagent
-  starts or ends, as Status's line does.
+  starts or ends.
 - When the window gets the focus back, at most once in five seconds.
 - Every 20 seconds, only while the last answer says the newest run is live (see "Pipeline: the run"), the page is
   visible and the panel is not gone for want of room. Coming back into view reads at once.
@@ -270,7 +270,8 @@ play with.
 **Where it lives.**
 
 1. *A plugin of its own (picked).* Its own switch, hooked into the chat as Framelift's apps are.
-2. *Inside Status.* One plugin fewer, and Status already sits in the chat's pane. But Status would gain a server part,
+2. *Inside Status* (the bundle's line above the input, removed since). One plugin fewer, and Status already sat in the
+   chat's pane. But Status would gain a server part,
    and the line couldn't be had without the panel.
 
 ## Icons

@@ -1,7 +1,0 @@
-{
-	"name": "local.status",
-	"version": "0.1.0",
-	"title": "Status",
-	"description": "What is going on around a chat, above its input: subagents working, uncommitted files, commits ahead.",
-	"requires": ["pi.coding", "pi.subagents", "pi.vcs"]
-}
