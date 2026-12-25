@@ -226,8 +226,11 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				);
 				assert.deepEqual([account.width, account.bottom - account.top], [gear.width, gear.bottom - gear.top]);
 				assert.equal(await exists("header[data-title-bar] [data-account]"), false);
-				assert.equal(await page.browser.text("[data-frame-account]"), "O");
-				assert.equal(await attr("[data-frame-account]", "aria-label"), "Olegmayhopar, your settings");
+				// The test server names its person after the machine's user, so the name is read, not written here.
+				const label = (await attr("[data-frame-account]", "aria-label")) ?? "";
+				assert.match(label, /^.+, your settings$/);
+				const person = label.slice(0, -", your settings".length);
+				assert.equal(await page.browser.text("[data-frame-account]"), person.slice(0, 1).toUpperCase());
 				assert.equal(await box("[data-coding-rail-collapse]"), null);
 				const at = (await box("[data-frame-account]"))!;
 				await page.browser.call("Input.dispatchMouseEvent", {
@@ -236,7 +239,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 					y: (at.top + at.bottom) / 2,
 				});
 				await page.browser.wait(
-					`[...document.querySelectorAll('[role="tooltip"], [data-side]')].some((tip) => tip.textContent === 'Olegmayhopar')`,
+					`[...document.querySelectorAll('[role="tooltip"], [data-side]')].some((tip) => tip.textContent === ${JSON.stringify(person)})`,
 				);
 				await shot("account-tip");
 				await page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 450 });
