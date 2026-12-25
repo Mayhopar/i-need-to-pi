@@ -73,8 +73,8 @@ def at(x, y, w, h, css, inner=""):
             f'{css}">{inner}</div>')
 
 
-def window(raw: Path, look: str, width: int, height: int) -> str:
-    """The page `raw` (`width` by `height`) as the Mac app's window: the markup of the window alone."""
+def controls(look: str) -> str:
+    """The Mac app's own controls at the title bar's start: the markup, to stand over a page's top left corner."""
     c = LOOKS[look]
 
     def light(cx, fill, edge):
@@ -92,15 +92,23 @@ def window(raw: Path, look: str, width: int, height: int) -> str:
     mark = (f'<svg style="position:absolute;left:189px;top:18px" width="16" height="16" viewBox="0 0 4 4" '
             f'shape-rendering="crispEdges" fill="{c["ink"]}"><path d="M0 0h3v2h-1v-1h-1v1h1v1h-1v1h-1zM3 2h1v2h-1z"/></svg>')
     return (
-        f'<div style="position:relative;width:{width}px;height:{height}px;border-radius:{RADIUS}px;'
-        f'box-shadow:{c["shadow"]};font:400 13px/16px system-ui;-webkit-font-smoothing:antialiased">'
-        f'<img src="{data_url(raw)}" style="display:block;width:{width}px;height:{height}px;border-radius:{RADIUS}px">'
-        + at(0, 0, width, height, f"border-radius:{RADIUS}px;box-shadow:inset 0 0 0 .75px {c['edge']}")
-        + light(26, "#ec6765", "#de302c") + light(49, "#f2ca44", "#e6b102") + light(72, "#65c466", "#2caa2e")
+        light(26, "#ec6765", "#de302c") + light(49, "#f2ca44", "#e6b102") + light(72, "#65c466", "#2caa2e")
         + pill(96, 73) + at(132, 18, 1, 16, f"background:{c['div']}")
         + chevron(114.5, "M10 3 5.5 8 10 13", c["ink"]) + chevron(150.5, "M6 3 10.5 8 6 13", c["dim"])
         + pill(179, 108) + mark + at(222, 20.25, 11.5, 11.5, "border-radius:50%;background:#5fcf56")
         + at(237, 18, 48, 16, f"color:{c['ink']}", "default")
+    )
+
+
+def window(raw: Path, look: str, width: int, height: int) -> str:
+    """The page `raw` (`width` by `height`) as the Mac app's window: the markup of the window alone."""
+    c = LOOKS[look]
+    return (
+        f'<div style="position:relative;width:{width}px;height:{height}px;border-radius:{RADIUS}px;'
+        f'box-shadow:{c["shadow"]};font:400 13px/16px system-ui;-webkit-font-smoothing:antialiased">'
+        f'<img src="{data_url(raw)}" style="display:block;width:{width}px;height:{height}px;border-radius:{RADIUS}px">'
+        + at(0, 0, width, height, f"border-radius:{RADIUS}px;box-shadow:inset 0 0 0 .75px {c['edge']}")
+        + controls(look)
         + "</div>"
     )
 

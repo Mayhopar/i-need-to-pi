@@ -4,13 +4,17 @@
 // page drawn as the Mac app's (a title bar of its own, the app's controls' room kept free) at twice the size;
 // `frame.py` beside this file then draws the Mac app's window around them and writes `docs/*.png`.
 //
+// The last case films a tour: it works the page as a person would and takes a frame after each step (`film-*.png`,
+// with `film.json`: how long each shows, where the pointer was, the caption and how close the camera is). `tour.py`
+// makes `docs/tour.gif` of them.
+//
 // Nothing of the bundle is changed: it is copied to a temporary folder, and there the Limits worker is given two
 // made-up accounts to report (the real one asks Anthropic and OpenAI with the accounts signed in to Pi).
 //
 // Needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node, git and a Chromium (`CHROMIUM_BIN`):
 //   CHROMIUM_BIN=… PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning \
 //     --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=300000 docs/shots/shots.e2e.ts
-//   python3 docs/shots/frame.py
+//   python3 docs/shots/frame.py && python3 docs/shots/tour.py
 
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
@@ -55,6 +59,12 @@ const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline"
 /** The window: the size most pictures are taken at, and one wide enough for the pipeline's panel at its full width. */
 const VIEW = { width: 1440, height: 900, phone: false } as const;
 const WIDE = { width: 1720, height: 960, phone: false } as const;
+/**
+ * The film's window: small, so its text stays readable in a README, and wide enough for the pipeline's panel at its
+ * full width once the sidebar is folded away.
+ */
+const FILM = { width: 1440, height: 900, phone: false } as const;
+type View = typeof VIEW | typeof WIDE | typeof FILM;
 
 /** The room the Mac app's own controls take at the title bar's start (px): `frame.py` draws them there. */
 const HOST = 300;
@@ -113,6 +123,7 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 	let pi: WorkspaceId;
 	let home: WorkspaceId;
 	const chats: Record<string, SessionId> = {};
+	let shown: View = VIEW;
 
 	const js = <T>(code: string) => page.browser.evaluate<T>(code);
 	const waitFor = (selector: string) =>
@@ -120,10 +131,12 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 	const waitGone = (selector: string) =>
 		page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
 	const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-	const box = (selector: string) =>
+	/** Where the element the page's `expression` gives stands, in the page's px. */
+	const found = (expression: string) =>
 		js<{ x: number; y: number; width: number; height: number } | null>(
-			`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
+			`(() => { const e = ${expression}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
 		);
+	const box = (selector: string) => found(`document.querySelector(${JSON.stringify(selector)})`);
 	const pointer = (x: number, y: number) =>
 		page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 	const git = (cwd: string, ...args: string[]) =>
@@ -136,7 +149,8 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 		(await page.server.client(page.as, context)).root(fn, context);
 
 	/** The page at `view`, drawn at twice the size. */
-	const size = async (view: typeof VIEW | typeof WIDE) => {
+	const size = async (view: View) => {
+		shown = view;
 		await page.browser.size(view);
 		await page.browser.call("Emulation.setDeviceMetricsOverride", {
 			width: view.width,
@@ -155,7 +169,8 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 			`document.documentElement.style.setProperty('--titlebar-area-x', '${HOST}px'), document.documentElement.style.setProperty('--titlebar-area-width', 'calc(100% - ${HOST}px)'), document.querySelector('[data-title-bar-home]')?.style.setProperty('display', 'none'), true`,
 		);
 		const sidebar = await box("[data-coding-sidebar]");
-		if (sidebar !== null && Math.abs(sidebar.width - SIDEBAR) > 2) {
+		// A collapsed sidebar has no edge to drag: it stays collapsed.
+		if (sidebar !== null && Math.abs(sidebar.width - SIDEBAR) > 2 && (await box("[data-coding-splitter]")) !== null) {
 			await page.browser.drag("[data-coding-splitter]", SIDEBAR, 450);
 			await pause(200);
 		}
@@ -201,6 +216,48 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 			const feed = await ctx.get(AgentConversation, { session, conversation: main });
 			await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx);
 		});
+
+	/**
+	 * The demo's run in the states the pictures show: a name, the run's status, what the state file has otherwise, and
+	 * how long ago it last ticked (s).
+	 */
+	const states = (): readonly (readonly [string, string, object, number])[] => {
+		const seconds = Date.now() / 1000;
+		const quiet = state(seconds - 360, "running") as { tasks: { id: string; [name: string]: unknown }[] };
+		// Nobody ticks it, and a worker the pipeline already asked for a sign of life says nothing.
+		const tasks = quiet.tasks.map((task) =>
+			task.id === "share-sheet"
+				? { ...task, attempt_started_at: seconds - 1500, last_activity: seconds - 1260, watchdog: { nudged: true } }
+				: task,
+		);
+		const blocked = [
+			...quiet.tasks.slice(0, 4),
+			{ id: "share-button", status: "blocked", attempt: 3, reason: "review rejected: the button has no label" },
+			...quiet.tasks
+				.slice(5)
+				.map((task) => ({ id: task.id, status: "blocked", attempt: 0, reason: "dependency_blocked" })),
+		];
+		const done = quiet.tasks.map((task) => ({ id: task.id, status: "accepted", attempt: 1 }));
+		return [
+			["running", "running", {}, 33],
+			["stuck", "running", { tasks }, 360],
+			["blocked", "blocked", { tasks: blocked }, 2 * 3600],
+			["done", "completed", { tasks: done }, 3 * 3600],
+		];
+	};
+
+	/** The pipeline's chat opened on the run as the state file now says it, once `settle` has arranged the page. */
+	const fresh = async (status: string, over: object, ago: number, settle: () => Promise<void> = async () => {}) => {
+		await writeFile(stateFile(RUN), JSON.stringify(state(Date.now() / 1000 - ago, status, over)));
+		const then = new Date(Date.now() - ago * 1000);
+		await utimes(stateFile(RUN), then, then);
+		await open("share", "I'm watching it");
+		await settle();
+		await waitFor(PANEL);
+		await page.browser.wait(`document.querySelector(${JSON.stringify(PANEL)}).innerText.includes('Unmerged')`);
+		await pointer(shown.width / 2, shown.height / 2);
+		await pause(300);
+	};
 
 	before(async () => {
 		scratch = await realpath(await mkdtemp(join(tmpdir(), "i-need-to-pi-shots-")));
@@ -324,13 +381,14 @@ ${before}`,
 			]);
 			chats.share = await session(home, "Add a share button", [
 				[
-					"The plan passed my audit, so the run is going.",
+					// Short lines: the film's closer look at the panel shows the chat's right half, and no line reaches it.
+					"The plan passed my audit: the run is going.",
 					"",
-					"- **Tasks:** 11, the last one checks the whole goal",
-					"- **Builders:** three at most at once, each in its own worktree",
-					"- **Branch:** accepted work collects on `pipeline/resume-0ac3`",
+					"- **Tasks:** 11, the last one checks the goal",
+					"- **Builders:** three at once, a worktree each",
+					"- **Branch:** `pipeline/resume-0ac3`",
 					"",
-					"I'm watching it and will tell you when it ends or blocks.",
+					"I'm watching it. I'll tell you when it ends.",
 				].join("\n"),
 			]);
 			chats.build = await session(home, "Check the build", [
@@ -427,51 +485,261 @@ ${before}`,
 
 	it("the pipeline's panel, in every state", async () => {
 		await size(WIDE);
-		const fresh = async (status: string, over: object, ago = 0) => {
-			await writeFile(stateFile(RUN), JSON.stringify(state(Date.now() / 1000 - ago, status, over)));
-			if (ago > 0) {
-				const then = new Date(Date.now() - ago * 1000);
-				await utimes(stateFile(RUN), then, then);
-			}
-			await open("share", "I'm watching it");
-			await waitFor(PANEL);
-			await page.browser.wait(`document.querySelector(${JSON.stringify(PANEL)}).innerText.includes('Unmerged')`);
-			await pause(300);
-		};
 		const panel = async (name: string) => {
 			const at = (await box(PANEL))!;
 			// The panel stands 16 px from the card's top and right edges: the picture keeps inside them.
 			await shot(name, { x: at.x - 20, y: at.y - 14, width: at.width + 34, height: at.height + 34 });
 		};
-		await fresh("running", {}, 33);
-		await shot("pipeline-dark");
-		await panel("panel-running");
-		await page.browser.click(`${PANEL} [data-pipeline-row="worktrees"]`);
-		await waitFor(`${PANEL} [data-pipeline-row="tree:${RUN}/integration-1ee9"]`);
-		await pointer(700, 520);
-		await pause(200);
-		await panel("panel-worktrees");
-		// Nobody ticks it, and a worker the pipeline already asked for a sign of life says nothing.
-		const seconds = Date.now() / 1000;
-		const quiet = state(seconds - 360, "running") as { tasks: { id: string; [name: string]: unknown }[] };
-		const tasks = quiet.tasks.map((task) =>
-			task.id === "share-sheet"
-				? { ...task, attempt_started_at: seconds - 1500, last_activity: seconds - 1260, watchdog: { nudged: true } }
-				: task,
-		);
-		await fresh("running", { tasks }, 360);
-		await panel("panel-stuck");
-		const blocked = [
-			...quiet.tasks.slice(0, 4),
-			{ id: "share-button", status: "blocked", attempt: 3, reason: "review rejected: the button has no label" },
-			...quiet.tasks
-				.slice(5)
-				.map((task) => ({ id: task.id, status: "blocked", attempt: 0, reason: "dependency_blocked" })),
+		for (const [name, status, over, ago] of states()) {
+			await fresh(status, over, ago);
+			await panel(`panel-${name}`);
+			if (name !== "running") continue;
+			await shot("pipeline-dark");
+			await page.browser.click(`${PANEL} [data-pipeline-row="worktrees"]`);
+			await waitFor(`${PANEL} [data-pipeline-row="tree:${RUN}/integration-1ee9"]`);
+			await pointer(700, 520);
+			await pause(200);
+			await panel("panel-worktrees");
+		}
+	});
+
+	it("the tour, filmed", async () => {
+		type Camera = { readonly x: number; readonly y: number; readonly zoom: number };
+		const whole: Camera = { x: 0, y: 0, zoom: 0 };
+		const film: object[] = [];
+		let at = { x: 800, y: 500 };
+		let scene = { title: "", text: "", camera: whole, ease: false };
+		let look: "dark" | "light" = "dark";
+		/** One frame of the film, shown for `ms`; `moving`: the pointer alone moved since the last one. */
+		const take = async (ms: number, how: { readonly click?: boolean; readonly moving?: boolean } = {}) => {
+			if (how.moving !== true) await dress();
+			const { data } = (await page.browser.call("Page.captureScreenshot", {
+				format: "png",
+				optimizeForSpeed: true,
+			})) as { readonly data: string };
+			const file = `film-${String(film.length).padStart(3, "0")}.png`;
+			await writeFile(join(OUT, file), Buffer.from(data, "base64"));
+			film.push({ file, ms, x: at.x, y: at.y, click: how.click === true, look, ...scene });
+		};
+		/** What the frames from here on are named, and their camera; `ease`: it moves there, where else it cuts. */
+		const caption = (title: string, text: string, camera: Camera = whole, ease = false) => {
+			scene = { title, text, camera, ease };
+		};
+		/** The pointer eased to (`x`, `y`) over `ms`, a frame each 60 ms. */
+		const glide = async (x: number, y: number, ms = 480) => {
+			const from = at;
+			const steps = Math.max(2, Math.round(ms / 60));
+			for (let step = 1; step <= steps; step++) {
+				const part = step / steps;
+				const eased = part * part * (3 - 2 * part);
+				at = { x: from.x + (x - from.x) * eased, y: from.y + (y - from.y) * eased };
+				await pointer(at.x, at.y);
+				await pause(30);
+				await take(60, { moving: true });
+			}
+		};
+		const onto = async (expression: string, ms?: number, dx = 0, dy = 0) => {
+			const to = (await found(expression))!;
+			await glide(to.x + to.width / 2 + dx, to.y + to.height / 2 + dy, ms);
+		};
+		const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+		const withText = (selector: string, text: string, inside = "") =>
+			`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.includes(${JSON.stringify(text)}))${inside === "" ? "" : `?.querySelector(${JSON.stringify(inside)})`}`;
+		/** A press where the pointer is: a frame that shows it, then the press. */
+		const press = async () => {
+			await take(110, { click: true });
+			await page.browser.call("Input.dispatchMouseEvent", {
+				type: "mousePressed",
+				...at,
+				button: "left",
+				buttons: 1,
+				clickCount: 1,
+			});
+			await page.browser.call("Input.dispatchMouseEvent", {
+				type: "mouseReleased",
+				...at,
+				button: "left",
+				buttons: 0,
+				clickCount: 1,
+			});
+		};
+		/** Another page, the pointer where the film left it: a cut. */
+		const go = async (url: string, ready: string) => {
+			await page.open(url);
+			await page.browser.wait(ready);
+			await dress();
+			await pointer(at.x, at.y);
+		};
+		const said = (text: string) =>
+			`document.querySelector('[data-coding-session]')?.innerText.includes(${JSON.stringify(text)}) === true`;
+		const exists = (selector: string) => js<boolean>(`${one(selector)} !== null`);
+		const expanded = () =>
+			js<string | null>(`${one("[data-frame-sidebar-toggle]")}?.getAttribute('aria-expanded') ?? null`);
+		const sidebar = async (open: boolean) => {
+			if ((await expanded()) === String(open)) return;
+			await page.browser.click("[data-frame-sidebar-toggle]");
+			await page.browser.wait(`${one("[data-frame-sidebar-toggle]")}?.getAttribute('aria-expanded') === '${open}'`);
+			await pause(500);
+		};
+
+		await size(FILM);
+		await scheme("dark");
+		await open("build", "Want me to remove it?");
+		// The list of apps is still open from the pictures before: the film starts with no pins and the chat alone.
+		if (!(await exists("[data-coding-session] [data-frame-apps]"))) {
+			await page.browser.click(TOGGLE);
+			await waitFor("[data-coding-session] [data-frame-apps]");
+		}
+		for (const part of [TASKS, GRAPH])
+			if (await exists(`[data-frame-pinned="${part}"]`)) {
+				await page.browser.click(`[data-frame-pin="${part}"]`);
+				await waitGone(`[data-frame-pinned="${part}"]`);
+			}
+		await page.browser.click(TOGGLE);
+		await waitGone("[data-coding-session] [data-frame-apps]");
+		await waitFor("[data-limits-ring]");
+		await pointer(at.x, at.y);
+		await pause(500);
+
+		// The look, and a chat in the sidebar pointed at.
+		caption("I need to Pi", "A calm, clean look for Pi Roam");
+		await take(1300);
+		const notes = (await found(
+			withText("[data-coding-places] [data-coding-item-of=session]", "Write the release notes"),
+		))!;
+		await glide(notes.x + notes.width - 120, notes.y + notes.height / 2 + 3, 600);
+		await pause(350);
+		await take(900);
+
+		// The limits, closer.
+		const foot: Camera = { x: 0, y: FILM.height - 375, zoom: 2 };
+		caption("Limits", "How much of your Claude and Codex plans is used", foot, true);
+		await take(200);
+		await onto(one('[data-limits-ring="anthropic"]'), 480, 4, 5);
+		await waitFor("[data-limits-card]");
+		await pause(450);
+		await take(1500);
+		await onto(one('[data-limits-ring="openai-codex"]'), 240, 4, 5);
+		await page.browser.wait(`${one("[data-limits-card]")}?.innerText.includes('Codex') === true`);
+		await pause(450);
+		await take(1400);
+
+		// Another chat, the list of apps beside it, two of them pinned, and one opened from the top bar.
+		caption("Apps beside the chat", "Open one next to any chat, or pin it to the top bar", whole, true);
+		const login = (await found(withText("[data-coding-places] [data-coding-item-of=session]", "Fix login")))!;
+		await glide(login.x + 130, login.y + login.height / 2 + 3, 540);
+		await waitGone("[data-limits-card]");
+		await press();
+		await page.browser.wait(said("The login button does nothing"));
+		await pause(700);
+		await take(1000);
+		await onto(one(TOGGLE), 600);
+		await press();
+		await waitFor("[data-coding-session] [data-frame-apps]");
+		await pause(350);
+		await take(800);
+		for (const part of [GRAPH, TASKS]) {
+			await onto(one(`[data-frame-pin="${part}"]`), part === GRAPH ? 480 : 200);
+			await press();
+			await waitFor(`[data-frame-pinned="${part}"]`);
+			await pause(250);
+			await take(500);
+		}
+		caption("Agent Graph", "What a chat's agent did, as it happens");
+		await onto(one(`[data-frame-pinned="${GRAPH}"]`), 480);
+		await press();
+		await waitFor("[data-coding-session] [data-graph-kind]");
+		await pause(3500);
+		await take(1900);
+
+		// The board whole, and a session started from a card.
+		caption("Tasks", "One board for you and your agents");
+		await go("/?app=pi.coding.app", `${one("a[data-coding-thing]")} !== null`);
+		await page.browser.click("a[data-coding-thing]");
+		const tasks = (await box("a[data-coding-thing]"))!;
+		at = { x: tasks.x + 90, y: tasks.y + tasks.height / 2 + 3 };
+		await pointer(at.x, at.y);
+		await waitFor('[data-tasks="ready"]');
+		await pause(450);
+		await take(1200);
+		const card = (inside: string) => withText("[data-tasks-card]", "Rate-limit the search endpoint", inside);
+		await onto(card("[data-tasks-start]"), 600);
+		await press();
+		await page.browser.wait(`(${card("[data-tasks-session]")}) != null`);
+		await pause(600);
+		caption("Tasks", "Start a session from a card: it says how the chat stands");
+		await take(1000);
+		await pause(3000);
+		await take(1100);
+
+		// Every session's graph, and what one card did.
+		caption("Agent Graph", "Every session, turn, tool call and subagent");
+		await go("/?app=local.graph.app", `${one("[data-graph-kind]")} !== null`);
+		await pause(3500);
+		await take(1300);
+		await onto(withText("[data-graph-node]", "reviewer"), 600);
+		await press();
+		await waitFor("[data-graph-details]");
+		await pause(600);
+		await take(1700);
+
+		// The pipeline's chat: the sidebar folded away gives the panel its room; a list unfolded; then every state, closer.
+		const [[, status, over, ago], ...later] = states() as [
+			readonly [string, string, object, number],
+			...(readonly [string, string, object, number])[],
 		];
-		await fresh("blocked", { tasks: blocked }, 2 * 3600);
-		await panel("panel-blocked");
-		const done = quiet.tasks.map((task) => ({ id: task.id, status: "accepted", attempt: 1 }));
-		await fresh("completed", { tasks: done }, 3 * 3600);
-		await panel("panel-done");
+		await writeFile(stateFile(RUN), JSON.stringify(state(Date.now() / 1000 - ago, status, over)));
+		caption("Pipeline", "What a run is doing, in the free space right of the chat");
+		await go(address("share"), said("I'm watching it"));
+		await pause(500);
+		await take(900);
+		await onto(one("[data-frame-sidebar-toggle]"), 600);
+		await press();
+		await page.browser.wait(`${one("[data-frame-sidebar-toggle]")}?.getAttribute('aria-expanded') === 'false'`);
+		await waitFor(PANEL);
+		await page.browser.wait(`${one(PANEL)}.innerText.includes('Unmerged')`);
+		await pause(700);
+		await take(1500);
+		caption("Pipeline", "Every worktree it made, and what is still unmerged");
+		await onto(one(`${PANEL} [data-pipeline-row="worktrees"]`), 600, -40);
+		await press();
+		await waitFor(`${PANEL} [data-pipeline-row="tree:${RUN}/integration-1ee9"]`);
+		await pause(350);
+		await take(1700);
+		await press();
+		await waitGone(`${PANEL} [data-pipeline-row="tree:${RUN}/integration-1ee9"]`);
+		await glide(FILM.width - 520, 430, 360);
+		const right: Camera = { x: FILM.width - 800, y: 0, zoom: 1.5 };
+		caption("Pipeline", "How many agents are at work, by role", right, true);
+		await take(1400);
+		const says: Record<string, string> = {
+			stuck: "It says when a run or a worker is stuck",
+			blocked: "What blocked it",
+			done: "And what a finished run left behind",
+		};
+		for (const [name, nextStatus, nextOver, nextAgo] of later) {
+			await fresh(nextStatus, nextOver, nextAgo, () => sidebar(false));
+			await pointer(at.x, at.y);
+			await pause(200);
+			caption("Pipeline", says[name]!, right);
+			await take(1500);
+		}
+
+		// The first chat again, and the light look.
+		caption("Dark and light", "It follows your system");
+		await go(address("build"), said("Want me to remove it?"));
+		await sidebar(true);
+		at = { x: 800, y: 500 };
+		await pointer(at.x, at.y);
+		await pause(400);
+		await take(800);
+		look = "light";
+		await scheme("light");
+		await take(2000);
+		await scheme("dark");
+		await writeFile(
+			join(OUT, "film.json"),
+			JSON.stringify({ width: FILM.width, height: FILM.height, frames: film }, null, "\t"),
+		);
 	});
 });

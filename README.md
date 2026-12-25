@@ -2,7 +2,11 @@
 
 A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. One install.
 
-![Pi Roam with I need to Pi, in dark](docs/hero-dark.jpg)
+![A tour of I need to Pi: the look, the limits, the apps beside a chat, the task board, the agent graph and the pipeline's panel](docs/tour.gif)
+
+| Dark | Light |
+| --- | --- |
+| ![Pi Roam with I need to Pi, in dark](docs/hero-dark.jpg) | ![Pi Roam with I need to Pi, in light](docs/hero-light.jpg) |
 
 ## Install
 
@@ -37,8 +41,6 @@ Six plugins, each with its own switch:
 ## A calmer window
 
 **Facelift** gives Pi softer greys, the system font and neutral buttons, in dark and in light. It follows your System, Light or Dark setting.
-
-![Pi Roam with I need to Pi, in light](docs/hero-light.jpg)
 
 **Framelift** makes the sidebar and the title bar one lighter frame, with the chat a darker card inside it.
 
@@ -123,4 +125,4 @@ In any chat, pipeline or not, it lists the chat's own subagents while they work.
 
 The dark look comes from [Paradev](https://github.com/paradevai/paradev), most icons from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
 
-The pictures show a staged demo, not real work: `docs/shots/` takes them on Pi Roam's own test server and draws the window around them.
+The pictures and the tour show a staged demo, not real work: `docs/shots/` works the bundle on Pi Roam's own test server, takes them there and draws the window around them.
