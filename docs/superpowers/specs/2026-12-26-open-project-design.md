@@ -15,14 +15,14 @@ folder and you're in. The plugin does that with the Mac's own folder window.
 - **Open** makes the project, named after the folder, with the nearest session defaults' model and not Private, and
   goes into it (on the start screen: picks it there).
 - A folder that already has a project the person sees goes to that project. No second one is made.
-- **Cancel** does nothing. Pressing Open project… again while a window is open replaces that window.
+- **Cancel** does nothing. There is one window at a time: asked for from another place, it opens anew and the first goes.
 - A refusal (no right to make one there, a folder Pi can't use) is said in a small sheet.
 
 ## Where Pi's own form stays
 
 The window opens on the Mac Pi runs on, so it is offered only on a page that Mac shows itself: a loopback address in a
-Mac's browser or app, signed in as an owner. Everywhere else (a phone, another computer, another language's words for
-the entry aside) and when the window can't be opened, Pi's form and its words are as before. A folder on another machine
+Mac's browser or app, signed in as an owner. Everywhere else (a phone, another computer) Pi's form and its words are as before, and
+when the window can't be opened the form comes up in its place. In another language the entry keeps Pi's words. A folder on another machine
 is picked from Pi's form there, or by turning the plugin off.
 
 ## Approaches

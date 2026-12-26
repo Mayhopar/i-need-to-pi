@@ -1,6 +1,6 @@
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. One install.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
 ![A tour of I need to Pi: the look, the limits, the apps beside a chat, the task board, the agent graph and the pipeline's panel](docs/tour.gif)
 
@@ -27,7 +27,7 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 ## What's inside
 
-Six plugins, each with its own switch:
+Seven plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -37,6 +37,7 @@ Six plugins, each with its own switch:
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
+| **[Open project](open-project/README.md)** | A new project from the Mac's own folder window |
 
 ## A calmer window
 
@@ -112,6 +113,12 @@ In any chat, pipeline or not, it lists the chat's own subagents while they work.
 <br clear="right">
 
 ![The panel while a run goes, when it is stuck, blocked, and done with leftovers](docs/pipeline-states.png)
+
+## Open project
+
+**New project…** becomes **Open project…** and opens the Mac's own folder window. Pick a folder and you're in its project: the one it already has, or a new one named after it. No form in between.
+
+You get it on the Mac your Pi runs on. On your phone, another computer, Windows or Linux it stays Pi's own form.
 
 ## Good to know
 

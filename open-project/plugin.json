@@ -1,0 +1,7 @@
+{
+	"name": "local.open-project",
+	"version": "0.1.0",
+	"title": "Open project",
+	"description": "Open a project by picking its folder in the Mac's own folder window.",
+	"requires": ["pi.coding", "pi.environments", "pi.sessions"]
+}
