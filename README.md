@@ -31,7 +31,7 @@ When a newer version is out, a card at the bottom of the sidebar says what chang
 
 **Installed from the ZIP or another folder?** The card says **Download** instead. Put the new files in place of the old ones, in the same folder, and restart Pi.
 
-On 1.8.0 or older there is no card yet. Update once on the **Plugins** page: open any plugin of the bundle there and press **Update to …**.
+Installed it before 0.0.3 (the numbers were 1.0.0 to 1.8.0 then)? There is no card yet. Update once on the **Plugins** page: open any plugin of the bundle there and press **Update to …**.
 
 ## What's inside
 

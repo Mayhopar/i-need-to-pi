@@ -2,7 +2,9 @@
 
 What changed in the whole bundle, by its version. Each plugin's own changelog says more.
 
-## [1.9.0]
+The numbers started again at 0.0.3, which came after 1.8.0.
+
+## [0.0.3]
 
 - A card at the bottom of the sidebar when a newer version is out: what changed, and a button to update.
 - Drag the line between a chat and an app to the edge, and the two become one area with tabs.

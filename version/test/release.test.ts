@@ -42,6 +42,13 @@ it("reads the newest version and what changed since the running one, newest firs
 	});
 });
 
+it("stops at the running version, also with higher numbers below it", () => {
+	// The bundle went from 1.8.0 to 0.0.3.
+	const again = "## [0.0.4]\n- New.\n\n## [0.0.3]\n- The card.\n\n## [1.8.0]\n- Old.\n";
+	assert.deepEqual(releaseOf(again, "0.0.3"), { version: "0.0.4", notes: ["New."] });
+	assert.equal(releaseOf(again, "0.0.4"), null);
+});
+
 it("reads no release from anything else", () => {
 	for (const text of ["", "404: Not Found", "<!doctype html><h2>[1.2.3]</h2>", "## [Unreleased]\n\n- Soon.\n"])
 		assert.equal(releaseOf(text, "1.9.0"), null, text);

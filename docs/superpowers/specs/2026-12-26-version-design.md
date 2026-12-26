@@ -34,8 +34,10 @@ names a commit, never a version, and skips copies installed from a folder (the Z
 ## Releases
 
 Every release gets a number: `package.json`, `version/plugin.json` and the first heading of `version/CHANGELOG.md` say the
-same one (a test holds them together). 1.9.0 is the first with the card, and lists what went out after 1.8.0 unnumbered.
-People on 1.8.0 or older see the card only from their next update on.
+same one (a test holds them together). The first with the card is 0.0.3: the owner starts
+the numbers again there, which nobody's card can trip over, since no copy out there has one yet. It lists what went out
+after 1.8.0 unnumbered. People on 1.8.0 or older see the card only from their next update on. From here on numbers only go
+up: a lower one shows no card.
 
 ## Approaches
 
