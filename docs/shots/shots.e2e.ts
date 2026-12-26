@@ -54,7 +54,7 @@ import { Board } from "../../tasks/own.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/tmp/i-need-to-pi-shots/raw";
 const BUNDLE = join(import.meta.dirname, "../..");
-const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project"];
+const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project", "version"];
 
 /** The window: the size most pictures are taken at, and one wide enough for the pipeline's panel at its full width. */
 const VIEW = { width: 1440, height: 900, phone: false } as const;

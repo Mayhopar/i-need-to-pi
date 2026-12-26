@@ -1,0 +1,43 @@
+# Version: design
+
+An eighth plugin in this bundle, `local.version` in `version/`, title "Version", with its own switch.
+
+## Intent
+
+People who installed the bundle see which version they have, and hear of a new one without looking for it. Pi's own
+notice says "1 plugin update" and names a commit, never a version, and skips copies installed from a folder (the ZIP).
+
+## What the person sees
+
+- **A line above the icons at the sidebar's foot:** "I need to Pi 1.9.0", and **Discuss**, a link to the bundle's thread
+  on Discord. For everyone who uses the Pi.
+- **A card above that line when a newer version is out,** for the Pi's owners (only they can update): the version, up to
+  three lines of what changed, **Update** and **All changes** (the changelog on GitHub). Its ✕ hides it until the next
+  version, on every device.
+- **Update** runs Pi's own update of the bundle. Why it couldn't is said in the card. A copy Pi can't update (a folder,
+  a pinned tag or commit) has **Download** in its place, the ZIP.
+- Nothing in the collapsed sidebar or on a phone.
+
+## The check
+
+- Once a day, one request from the Pi's server to GitHub for `version/CHANGELOG.md` on `main`. Nothing about the person or
+  their Pi goes with it. No answer: nothing is said, and it asks again an hour later.
+- That file is the bundle's changelog: its first heading is the newest version, the entries above the running version's
+  heading are what changed since. Pi's own Plugins page shows the same file.
+- A running version newer than GitHub's (a working copy) shows no card.
+
+## Releases
+
+Every release gets a number: `package.json`, `version/plugin.json` and the first heading of `version/CHANGELOG.md` say the
+same one (a test holds them together). 1.9.0 is the first with the line, and lists what went out after 1.8.0 unnumbered.
+People on 1.8.0 or older see the card only from their next update on.
+
+## Approaches
+
+1. **Read the bundle's changelog on GitHub** (picked): a version and words, for every way to install it.
+2. Pi's own update check: a commit instead of a version, no words, nothing for a folder.
+3. GitHub releases: the same answer, and a release to write by hand each time.
+
+## Not in it
+
+A note after an update ("what's new"), a check on demand, other languages.

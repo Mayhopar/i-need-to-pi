@@ -25,9 +25,17 @@ That's it. Needs Pi Roam 1.10 or later.
 
 Don't like it? Turn it off on the **Plugins** page and you have the usual Pi back.
 
+## Update
+
+The bottom of the sidebar says which version you have. When a newer one is out, a card there says what changed: press **Update**.
+
+**Installed from the ZIP or another folder?** The card says **Download** instead. Put the new files in place of the old ones, in the same folder, and restart Pi.
+
+On 1.8.0 or older there is no card yet. Update once on the **Plugins** page: open any plugin of the bundle there and press **Update to …**.
+
 ## What's inside
 
-Seven plugins, each with its own switch:
+Eight plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -38,6 +46,7 @@ Seven plugins, each with its own switch:
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
+| **[Version](version/README.md)** | Which version you have, and a card when a newer one is out |
 
 ## A calmer window
 
@@ -123,9 +132,14 @@ In any chat, pipeline or not, it lists the chat's own subagents while they work.
 
 You get it on the Mac your Pi runs on. On your phone, another computer, Windows or Linux it stays Pi's own.
 
+## Questions and ideas
+
+Talk about it in the [thread on Discord](https://discord.com/channels/1456806362351669492/1585415875241054210). **Discuss**, beside the version in the sidebar, opens it too.
+
 ## Good to know
 
 - **Limits uses the Claude and Codex accounts you connected to Pi**, only to ask Anthropic and OpenAI how much you've used. Your sign-in goes only to its own company and is never stored. The numbers come from addresses neither company documents, so they may stop working one day.
+- **Version asks GitHub once a day** for this repository's [changelog](version/CHANGELOG.md). It sends nothing about you or your Pi. Turn it off on the Plugins page and it asks no more.
 - **Pipeline only reads.** It reads the run's files and asks git, on the machine the chat works on. It never stops, merges or cleans up anything.
 - The Mac app draws the buttons at the top left and the window's corners. No plugin can change those.
 - Had [pi-roam-facelift](https://github.com/Mayhopar/pi-roam-facelift) installed? Remove it first; it's included here.
