@@ -1,8 +1,10 @@
 // Which way a chat's menu can mark it, as a plain rule; unread.tsx acts on it.
 
+import type { SessionStatus } from "@earendil-works/pi-roam/v1/web/sessions";
+
 /** What a chat's row says: its status as Pi reads it, its newest answer's time (0: none), the one left unread (0: none). */
 export type Seen = {
-	readonly status: "failed" | "working" | "unread" | "idle";
+	readonly status: SessionStatus;
 	readonly answeredAt: number;
 	readonly left: number;
 };

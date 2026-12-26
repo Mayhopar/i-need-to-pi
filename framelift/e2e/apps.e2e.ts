@@ -617,7 +617,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				page.browser.wait(`JSON.stringify(${GROUPS}) === ${JSON.stringify(JSON.stringify(expected))}`);
 			const LINE = "[data-coding-area] [data-pane-divider]";
 			const GOES = '[data-frame-merge="goes"]';
-			/** Opens `parts` beside the chat from their pins (made in the launcher the first time), the last one shown. */
+			/** Pins Tasks and the graph (from the launcher, the first time), and opens Tasks beside the chat. */
 			const pinned = async () => {
 				await page.browser.click(PANEL);
 				await waitFor(APPS);
@@ -650,10 +650,7 @@ for (const look of ["desktop", "app", "phone"] as const) {
 					await waitFor(GOES);
 					assert.equal(await exists(`${GOES} ${CHAT_TAB}`), true);
 					await shot("merge-left");
-					await page.browser.colorScheme("dark");
-					await new Promise((done) => setTimeout(done, 400));
-					await shot("merge-left-dark");
-					await page.browser.colorScheme("light");
+					await dark("merge-left");
 					await page.browser.call("Input.dispatchMouseEvent", {
 						type: "mouseMoved",
 						x: card.left + 400,

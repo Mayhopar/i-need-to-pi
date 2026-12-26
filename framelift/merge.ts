@@ -1,6 +1,7 @@
 // Two areas of a session made one, and one made two, as plain rules over Pi's pane tree: which side of the line
 // between two areas a drag squeezes (`squeezed`), the edits that make its tabs the other side's (`mergeOf`), where a
-// view opened since stands (`openedOf`), and the edits that put the chat back beside the rest (`apartOf`). The edits
+// view opened since stands (`openedOf`), the edits that put the chat back beside the rest (`apartOf`), and what of it
+// all shows (`standsOf`). The edits
 // are Pi's own (`PaneEdit`), which the session's host applies and keeps. Nothing of Pi or React runs in it (types
 // only); merge.tsx acts on it.
 
@@ -8,6 +9,9 @@ import type { PaneEdit, PaneGroup, PaneId, PaneNode, PaneSplit } from "@earendil
 
 /** The chat's pane in a session's area (Coding's `TRANSCRIPT`). */
 export const CHAT = "transcript" as PaneId;
+
+/** The chat's group shown alone, the views beside it kept out of sight: Pi's own "Zoom pane". */
+export const ALONE: readonly PaneEdit[] = [{ kind: "zoom", pane: CHAT }];
 
 /** Under this width (px) a side dragged narrower is squeezed. */
 export const LEAST = 200;
@@ -34,6 +38,25 @@ function groupsOf(tree: PaneNode): readonly PaneGroup[] {
 	return tree.kind === "group" ? [tree] : tree.children.flatMap(groupsOf);
 }
 
+/**
+ * What an area laid out as `tree` shows (`visible`: each group's own pane, a zoomed group's alone), the views `beside`
+ * the chat's group, and whether those are `hidden` (the chat's group zoomed). Only the panes `drawn` count: one whose
+ * plugin is off keeps its place in the tree.
+ */
+export function standsOf(tree: PaneNode, drawn: readonly PaneId[]) {
+	const groups = groupsOf(tree).flatMap((group) => {
+		const tabs = group.tabs.filter((pane) => drawn.includes(pane));
+		const shows = tabs.find((pane) => pane === group.active) ?? tabs[0];
+		return shows === undefined ? [] : [{ tabs, shows, zoomed: group.zoomed === true }];
+	});
+	const zoomed = groups.find((group) => group.zoomed);
+	return {
+		visible: (zoomed === undefined ? groups : [zoomed]).map((group) => group.shows),
+		beside: groups.flatMap((group) => (group.tabs.includes(CHAT) ? [] : group.tabs)),
+		hidden: zoomed?.tabs.includes(CHAT) === true,
+	};
+}
+
 /** The row whose line `edit` moves (the lowest holding its two groups in two children), with those children's places. */
 function rowOf(
 	tree: PaneNode,
@@ -58,9 +81,7 @@ export function mergeOf(
 	tree: PaneNode,
 	edit: LineEdit,
 	side: Side,
-):
-	| { readonly edits: readonly PaneEdit[]; readonly shows: PaneId | undefined; readonly went: readonly PaneId[] }
-	| undefined {
+): { readonly edits: readonly PaneEdit[]; readonly shows: PaneId; readonly went: readonly PaneId[] } | undefined {
 	const line = rowOf(tree, edit);
 	if (line === undefined) return undefined;
 	const { row, at } = line;
@@ -71,17 +92,21 @@ export function mergeOf(
 	const into = chats ?? stays[0]!;
 	const first = went[0] === CHAT || (side === "first" && chats === undefined);
 	const before = first ? (into.tabs[0] ?? null) : null;
-	const shows = into.active ?? into.tabs[0];
+	const shows = into.active ?? into.tabs[0]!;
 	const edits: PaneEdit[] = went.map((pane) => ({ kind: "move", pane, paneGroup: into.paneGroup, before }));
 	// Each tab moved shows as it lands: the one that showed there again.
-	if (shows !== undefined) edits.push({ kind: "activate", pane: shows });
+	edits.push({ kind: "activate", pane: shows });
 	// Pi gives the room of a side gone to the one before it. Where that is a third one, it keeps the width it had.
 	const third = side === "first" ? row.children[at.first - 1] : undefined;
 	if (third !== undefined) {
-		const [own, ...rest] = [at.first - 1, at.first, at.second].map((index) => row.sizes[index]!);
-		const share = own! / rest.reduce((sum, size) => sum + size, own!);
-		const [before, after] = [groupsOf(third)[0]!.paneGroup, stays[0]!.paneGroup];
-		edits.push({ kind: "resize", direction: "row", first: before, second: after, share });
+		const own = row.sizes[at.first - 1]!;
+		edits.push({
+			kind: "resize",
+			direction: "row",
+			first: groupsOf(third)[0]!.paneGroup,
+			second: stays[0]!.paneGroup,
+			share: own / (own + row.sizes[at.first]! + row.sizes[at.second]!),
+		});
 	}
 	return { edits, shows, went };
 }

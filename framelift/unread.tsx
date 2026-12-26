@@ -2,10 +2,10 @@
 // so a chat already read gets a mark of ours beside it (own.ts), and its row is handed to Pi's row view as one not read:
 // Pi draws the dot it draws for any unread chat. Opening the chat takes the mark back, and so does "Mark as read".
 
-import { type Context, type EpochMs, MyMarks, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ReadAt } from "@earendil-works/pi-roam/v1/sessions";
-import { CheckIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import type { RailAction, RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { type Context, MyMarks, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { CheckIcon, type PlainAccess, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import type { RailAction, RailRow, RailRowView, RowPresence } from "@earendil-works/pi-roam/v1/web/coding";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComponentProps, type ComponentType, useEffect, useMemo } from "react";
 import { DotIcon } from "./apps-icons.tsx";
@@ -15,15 +15,13 @@ import { leftUnread, marksAs, type Seen } from "./unread.ts";
 
 const NO_READ = [] as const;
 
-type Mark = (chat: WorkspaceId, mark: string, value: number, ctx: Context) => Promise<unknown>;
+/** The person's marks, while the sidebar is there (`MarksLink`): a menu item's `run` can hold nothing. */
+let held: PlainAccess<typeof MyMarks> | undefined;
 
-/** Sets a mark of the person's, while the sidebar is there (`MarksLink`): a menu item's `run` can hold nothing. */
-let set: Mark | undefined;
-
-const marked: Mark = async (...args) => {
+const marked = async (chat: WorkspaceId, mark: string, value: number, ctx: Context) => {
 	// The menu says it, and stays open.
-	if (set === undefined) throw new Error("Not ready yet. Try again.");
-	await set(...args);
+	if (held === undefined) throw new Error("Not ready yet. Try again.");
+	await held.set({ workspace: chat, row: chat, mark, value }, ctx);
 };
 
 /** Holds the person's marks for the menu's items. Draws nothing. */
@@ -32,23 +30,27 @@ export function MarksLink() {
 	const marks = hold.kind === "ready" ? hold.held.plain : undefined;
 	useEffect(() => {
 		if (marks === undefined) return;
-		const mine: Mark = (chat, mark, value, ctx) => marks.set({ workspace: chat, row: chat, mark, value }, ctx);
-		set = mine;
+		held = marks;
 		return () => {
-			if (set === mine) set = undefined;
+			if (held === marks) held = undefined;
 		};
 	}, [marks]);
 	return null;
 }
 
-/** What `row` says of its chat; `undefined` for anything else. */
-function seen(row: RailRow): Seen | undefined {
-	if (row.kind !== "workspace" || row.workspaceKind !== "pi.sessions.session" || row.presence.kind !== "present")
-		return undefined;
-	const { summary, marks } = row.presence;
-	const [answeredAt, left] = [summary?.answeredAt, marks[LeftUnread.name]];
+/** The row of a chat the person is let in to. */
+type ChatRow = Extract<RailRow, { readonly kind: "workspace" }> & {
+	readonly presence: Extract<RowPresence, { readonly kind: "present" }>;
+};
+
+const isChat = (row: RailRow): row is ChatRow =>
+	row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name && row.presence.kind === "present";
+
+/** What `row` says of its chat. */
+function seen({ presence }: ChatRow): Seen {
+	const [answeredAt, left] = [presence.summary?.answeredAt, presence.marks[LeftUnread.name]];
 	return {
-		status: markOf(row.presence),
+		status: markOf(presence),
 		answeredAt: typeof answeredAt === "number" ? answeredAt : 0,
 		left: typeof left === "number" ? left : 0,
 	};
@@ -60,9 +62,7 @@ export function withLeftUnread(
 ): ComponentType<ComponentProps<typeof RailRowView>> {
 	return function Row({ row, model }) {
 		const shown = useMemo((): RailRow => {
-			const chat = seen(row);
-			if (chat === undefined || !leftUnread(chat)) return row;
-			if (row.kind !== "workspace" || row.presence.kind !== "present") return row;
+			if (!isChat(row) || !leftUnread(seen(row))) return row;
 			return { ...row, presence: { ...row.presence, marks: { ...row.presence.marks, [ReadAt.name]: 0 } } };
 		}, [row]);
 		return <BuiltIn model={model} row={shown} />;
@@ -76,13 +76,9 @@ const item = (as: "read" | "unread", run: (chat: WorkspaceId, answeredAt: number
 		icon: as === "read" ? CheckIcon : DotIcon,
 		// After Pin.
 		order: 5,
-		appliesTo: (row) => {
-			const chat = seen(row);
-			return chat !== undefined && marksAs(chat) === as;
-		},
+		appliesTo: (row) => isChat(row) && marksAs(seen(row)) === as,
 		run: async (row, ctx) => {
-			const chat = seen(row);
-			if (chat !== undefined) await run(row.workspace, chat.answeredAt, ctx);
+			if (isChat(row)) await run(row.workspace, seen(row).answeredAt, ctx);
 		},
 	}) satisfies RailAction;
 
@@ -92,8 +88,7 @@ export const markActions: readonly RailAction[] = [
 		await marked(chat, LeftUnread.name, answeredAt, ctx);
 	}),
 	item("read", async (chat, answeredAt, ctx) => {
-		await marked(chat, ReadAt.name, answeredAt as EpochMs, ctx);
-		await marked(chat, LeftUnread.name, 0, ctx);
+		await Promise.all([marked(chat, ReadAt.name, answeredAt, ctx), marked(chat, LeftUnread.name, 0, ctx)]);
 	}),
 ];
 

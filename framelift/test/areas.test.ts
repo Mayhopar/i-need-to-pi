@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Areas, WANT_MS } from "../areas.ts";
 
-const SHOWN = { visible: [], merged: [], hidden: false };
+const SHOWN = { visible: [], beside: [], hidden: false, grid: undefined };
 
 it("answers the area linked last, and the one before once that goes", () => {
 	const areas = new Areas<string>();
@@ -10,7 +10,12 @@ it("answers the area linked last, and the one before once that goes", () => {
 	let told = 0;
 	areas.subscribe(() => told++);
 	assert.equal(areas.now().link, undefined);
-	const unlinkA = areas.link(a, "a's tabs", { visible: ["side:x"], merged: ["side:y"], hidden: true });
+	const unlinkA = areas.link(a, "a's tabs", {
+		visible: ["side:x"],
+		beside: ["side:y"],
+		hidden: true,
+		grid: undefined,
+	});
 	const unlinkB = areas.link(b, "b's tabs", SHOWN);
 	assert.equal(areas.now().link?.tabs, "b's tabs");
 	assert.equal(told, 2);
@@ -19,8 +24,9 @@ it("answers the area linked last, and the one before once that goes", () => {
 		key: a,
 		tabs: "a's tabs",
 		visible: ["side:x"],
-		merged: ["side:y"],
+		beside: ["side:y"],
 		hidden: true,
+		grid: undefined,
 	});
 	unlinkA();
 	// Taken back twice: once.
@@ -45,8 +51,6 @@ it("keeps a hide asked for until it is taken, for a moment only", () => {
 	const [a, b] = [{}, {}];
 	assert.equal(areas.take(a, 1000), false);
 	areas.want(a, 1000);
-	assert.equal(areas.wanted(a), true);
-	assert.equal(areas.wanted(b), false);
 	assert.equal(areas.take(b, 1001), false);
 	assert.equal(areas.take(a, 1500), true);
 	// Taken once.
@@ -54,7 +58,6 @@ it("keeps a hide asked for until it is taken, for a moment only", () => {
 	// Too late, it is forgotten; and so is one taken back.
 	areas.want(a, 1000);
 	assert.equal(areas.take(a, 1000 + WANT_MS + 1), false);
-	assert.equal(areas.wanted(a), false);
 	areas.want(a, 1000);
 	areas.want(a, null);
 	assert.equal(areas.take(a, 1001), false);

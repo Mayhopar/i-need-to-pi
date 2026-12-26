@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { PaneEdit, PaneGroup, PaneGroupId, PaneId, PaneNode } from "@earendil-works/pi-roam/v1/web/layout";
-import { apartOf, mergeOf, openedOf, squeezed } from "../merge.ts";
+import { apartOf, mergeOf, openedOf, squeezed, standsOf } from "../merge.ts";
 
 const id = (pane: string) => pane as PaneId;
 const at = (group: string) => group as PaneGroupId;
@@ -176,4 +176,35 @@ it("pulled apart, the chat stands left and the rest keeps its tabs", () => {
 	]);
 	assert.deepEqual(apartOf(group("c", CHAT)), []);
 	assert.deepEqual(apartOf(group("t", "tasks")), []);
+});
+
+it("says what shows, what stands beside the chat, and whether that is hidden", () => {
+	const drawn = [CHAT, "tasks", "graph"].map(id);
+	const alone = group("c", CHAT);
+	const two = group("t", "tasks", "graph*");
+	const stands = (tree: PaneNode) => standsOf(tree, drawn);
+	assert.deepEqual(stands(alone), { visible: [CHAT], beside: [], hidden: false });
+	assert.deepEqual(stands(group("c", CHAT, "tasks*")), { visible: ["tasks"], beside: [], hidden: false });
+	assert.deepEqual(stands(split("row", alone, two)), {
+		visible: [CHAT, "graph"],
+		beside: ["tasks", "graph"],
+		hidden: false,
+	});
+	// One group shown alone: the chat's, or another.
+	assert.deepEqual(stands(split("row", { ...alone, zoomed: true }, two)), {
+		visible: [CHAT],
+		beside: ["tasks", "graph"],
+		hidden: true,
+	});
+	assert.deepEqual(stands(split("row", alone, { ...two, zoomed: true })), {
+		visible: ["graph"],
+		beside: ["tasks", "graph"],
+		hidden: false,
+	});
+	// A view whose plugin is off keeps its place and is not drawn.
+	assert.deepEqual(stands(split("row", group("c", CHAT, "off*"), group("o", "gone"))), {
+		visible: [CHAT],
+		beside: [],
+		hidden: false,
+	});
 });

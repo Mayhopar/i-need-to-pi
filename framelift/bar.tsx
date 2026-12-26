@@ -24,8 +24,9 @@ import { useFootAccount } from "./account.tsx";
 import styles from "./apps.module.css";
 import { type Area, edgeOf, type PinAt, panelDoes, panelPressed, partOfPane, pinDoes, pinPressed } from "./apps.ts";
 import { PanelLeftIcon, PanelRightIcon } from "./apps-icons.tsx";
-import { type AppRow, AppsPane, areas, chatOf, openApp, pulls, useAreas, usePins, useRows, zoom } from "./area.tsx";
+import { type AppRow, AppsPane, areas, openApp, useAreas, usePins, useRows } from "./area.tsx";
 import type { AreasNow } from "./areas.ts";
+import { ALONE, apartOf, CHAT } from "./merge.ts";
 
 /** The sidebar toggle's id in the bar. */
 export const RAIL_ITEM = "local.frame.sidebar";
@@ -172,13 +173,13 @@ function paneOf(tabs: SessionTabs, part: string) {
 /** Where the area on the page stands for the right panel's toggle. */
 function areaAt(now: AreasNow<SessionTabs>, narrow: boolean): Area {
 	const { link } = now;
-	if (link === undefined) return { phone: narrow, views: 0, merged: 0, hidden: false, chat: true };
+	if (link === undefined) return { phone: narrow, views: 0, beside: 0, hidden: false, chat: true };
 	return {
 		phone: narrow,
 		views: link.tabs.views.filter((view) => view.kind !== "transcript").length,
-		merged: link.merged.length,
+		beside: link.beside.length,
 		hidden: link.hidden,
-		chat: link.tabs.shown === chatOf(link.tabs),
+		chat: link.tabs.shown === CHAT,
 	};
 }
 
@@ -190,8 +191,7 @@ function pressPanel(now: AreasNow<SessionTabs>, narrow: boolean): void {
 		now.opener?.();
 		return;
 	}
-	const { key, tabs } = link;
-	const chat = chatOf(tabs);
+	const { key, tabs, grid } = link;
 	const views = tabs.views.filter((view) => view.kind !== "transcript");
 	areas.want(key, null);
 	switch (panelDoes(areaAt(now, narrow))) {
@@ -199,27 +199,28 @@ function pressPanel(now: AreasNow<SessionTabs>, narrow: boolean): void {
 			tabs.open({ kind: "part", part: AppsPane.part });
 			break;
 		case "apart":
-			pulls.get(key)?.();
+			grid?.arrange(apartOf(grid.tree));
 			break;
 		case "show":
-			zoom(tabs);
+			grid?.arrange([{ kind: "zoom", pane: null }]);
 			break;
 		case "hide": {
 			// The launcher is only a way in: it closes. Every other view stays open, out of sight.
-			const beside = views.filter((view) => !link.merged.includes(view.pane));
-			const launcher = beside.find((view) => partOfPane(view.pane) === AppsPane.part);
+			const launcher = views.find(
+				(view) => partOfPane(view.pane) === AppsPane.part && link.beside.includes(view.pane),
+			);
 			if (launcher !== undefined) tabs.close([launcher.pane]);
-			if (beside.length === (launcher === undefined ? 0 : 1) || chat === undefined) break;
-			// Pi shows one group alone by zooming the focused pane's: with the chat focused, now; else once it is.
-			if (tabs.shown === chat) zoom(tabs);
+			if (link.beside.length === (launcher === undefined ? 0 : 1)) break;
+			// Pi ends a zoom while the focus is in another group: with the chat focused, now; else once it is.
+			if (tabs.shown === CHAT) grid?.arrange(ALONE);
 			else {
 				areas.want(key, Date.now());
-				tabs.show(chat);
+				tabs.show(CHAT);
 			}
 			break;
 		}
 		case "chat":
-			if (chat !== undefined) tabs.show(chat);
+			tabs.show(CHAT);
 			break;
 		case "last": {
 			const last = views.at(-1);

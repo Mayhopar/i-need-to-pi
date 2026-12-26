@@ -15,9 +15,9 @@ import {
 	type PaneLayoutProps,
 	type PaneNode,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { type ComponentType, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { AreaLink, pulls } from "./area.tsx";
-import { apartOf, CHAT, mergeOf, openedOf, type Side, squeezed } from "./merge.ts";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
+import { areas } from "./area.tsx";
+import { ALONE, CHAT, mergeOf, openedOf, type Side, squeezed, standsOf } from "./merge.ts";
 
 type Layout = ComponentType<PaneLayoutProps>;
 
@@ -27,7 +27,7 @@ export function withMerge(BuiltIn: Layout): Layout {
 		const tabs = useSessionTabs();
 		// A layout inside one of the session's views reads the same tabs, but holds no chat.
 		return tabs !== undefined && props.panes.some(({ pane }) => pane === CHAT) ? (
-			<Merging BuiltIn={BuiltIn} area={tabs.area} layout={props} />
+			<Merging BuiltIn={BuiltIn} layout={props} tabs={tabs} />
 		) : (
 			<BuiltIn {...props} />
 		);
@@ -39,14 +39,14 @@ type Settled = { readonly tree: PaneNode; readonly edits: readonly PaneEdit[]; r
 
 function Merging({
 	BuiltIn,
-	area,
+	tabs,
 	layout,
 }: {
 	readonly BuiltIn: Layout;
-	readonly area: SessionTabs["area"];
+	readonly tabs: SessionTabs;
 	readonly layout: PaneLayoutProps;
 }) {
-	const { tree, focused } = layout;
+	const { tree, focused, onChange: change } = layout;
 	// What a view opened since the last tree makes of this one, drawn at once and handed to the host after: Pi's own
 	// place for it is never drawn, so nothing is drawn anew that only seemed to move. The way to keep a value that
 	// follows a prop is React's: set while rendering, on a change only.
@@ -55,40 +55,36 @@ function Merging({
 		const edits = openedOf(settled.tree, tree, focused);
 		settle({ tree, edits, shown: edits.reduce(applyPaneEdit, tree) });
 	}
-	const latest = useRef(layout);
-	useLayoutEffect(() => {
-		latest.current = layout;
-	});
-	const line = useRef<Side | undefined>(undefined);
-	useEffect(() => followLine(area, line), [area]);
-	const onChange = useCallback((edit: PaneEdit) => {
-		const now = latest.current;
-		const side = line.current;
-		const merge = edit.kind === "resize" && side !== undefined ? mergeOf(now.tree, edit, side) : undefined;
-		if (merge === undefined) return now.onChange(edit);
-		for (const each of merge.edits) now.onChange(each);
-		// The focus was on a tab now out of sight: to the one that shows, in place, as a press in it moves it.
-		if (now.focused !== undefined && merge.went.includes(now.focused) && merge.shows !== undefined)
-			now.onFocus(merge.shows, { by: "press" });
-	}, []);
-	// After the host's own effects, which settle the tree it applies them to.
-	useEffect(() => {
-		for (const edit of settled.edits) latest.current.onChange(edit);
-	}, [settled]);
-	const apart = useEffectEvent(() => {
-		for (const edit of apartOf(tree)) layout.onChange(edit);
-	});
-	useEffect(() => {
-		pulls.set(area, () => apart());
-		return () => void pulls.delete(area);
-	}, [area]);
-	return (
-		<>
-			<BuiltIn {...layout} onChange={onChange} tree={settled.shown} />
-			{/* The bar's link to the area, also while the chat is a tab out of sight and its composer is not drawn. */}
-			<AreaLink />
-		</>
+	const arrange = useCallback(
+		(edits: readonly PaneEdit[]) => {
+			for (const edit of edits) change(edit);
+		},
+		[change],
 	);
+	const line = useRef<Side | undefined>(undefined);
+	const { area } = tabs;
+	useEffect(() => followLine(area, line), [area]);
+	const onChange = (edit: PaneEdit) => {
+		const side = line.current;
+		const merge = edit.kind === "resize" && side !== undefined ? mergeOf(tree, edit, side) : undefined;
+		if (merge === undefined) return change(edit);
+		arrange(merge.edits);
+		// The focus was on a tab now out of sight: to the one that shows, in place, as a press in it moves it.
+		if (focused !== undefined && merge.went.includes(focused)) layout.onFocus(merge.shows, { by: "press" });
+	};
+	// After the host's own effects, which settle the tree it applies them to.
+	useEffect(() => arrange(settled.edits), [settled, arrange]);
+	const { shown } = settled;
+	useEffect(() => {
+		// A hide the bar asked for while another view had the focus: done now that the chat has it.
+		if (tabs.shown === CHAT && areas.take(area, Date.now())) arrange(ALONE);
+		const stands = standsOf(
+			shown,
+			tabs.views.map((view) => view.pane),
+		);
+		return areas.link(area, tabs, { ...stands, grid: { tree: shown, arrange } });
+	}, [area, tabs, shown, arrange]);
+	return <BuiltIn {...layout} onChange={onChange} tree={shown} />;
 }
 
 /** How far (px) Pi lets a pointer move before it drags. */
@@ -130,6 +126,7 @@ function followLine(area: SessionTabs["area"], line: { current: Side | undefined
 		const up = (next: PointerEvent) => {
 			if (next.pointerId !== pointerId) return;
 			detach();
+			stop = () => {};
 			// After Pi's own listener of this release.
 			setTimeout(() => set(undefined));
 		};

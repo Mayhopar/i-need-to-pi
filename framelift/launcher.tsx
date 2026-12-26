@@ -9,7 +9,7 @@ import type { SideCommandsProps, SidePartProps } from "@earendil-works/pi-roam/v
 import { useEffect, useEffectEvent } from "react";
 import styles from "./apps.module.css";
 import { PinIcon } from "./apps-icons.tsx";
-import { type AppRow, AreaLink, areas, openApp, togglePin, usePins, useRows } from "./area.tsx";
+import { type AppRow, areas, openApp, PhoneLink, togglePin, usePins, useRows } from "./area.tsx";
 import { useOpened } from "./unread.tsx";
 
 /** The pane (see the file's head). */
@@ -23,7 +23,7 @@ export function Launcher(_props: SidePartProps<undefined>) {
 	};
 	return (
 		<div className={styles.launcher} data-frame-apps="">
-			<AreaLink />
+			<PhoneLink />
 			<div className={styles.list}>
 				<Group onOpen={open} pins={pins} rows={apps} title="Apps" />
 				<Group onOpen={open} pins={pins} rows={views} title="Views" />

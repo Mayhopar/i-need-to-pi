@@ -80,22 +80,22 @@ it("names the side entry a pane shows", () => {
 });
 
 it("says what the right-panel toggle does and reads", () => {
-	const desktop = { phone: false, chat: true, merged: 0 };
-	assert.equal(panelDoes({ ...desktop, views: 0, hidden: false }), "launcher");
-	assert.equal(panelDoes({ ...desktop, views: 2, hidden: false }), "hide");
-	assert.equal(panelDoes({ ...desktop, views: 2, hidden: true }), "show");
+	const desktop = { phone: false, chat: true };
+	assert.equal(panelDoes({ ...desktop, views: 0, beside: 0, hidden: false }), "launcher");
+	assert.equal(panelDoes({ ...desktop, views: 2, beside: 2, hidden: false }), "hide");
+	assert.equal(panelDoes({ ...desktop, views: 2, beside: 2, hidden: true }), "show");
 	// Hidden views that were all closed meanwhile: nothing to show, the launcher.
-	assert.equal(panelDoes({ ...desktop, views: 0, hidden: true }), "launcher");
-	assert.equal(panelPressed({ ...desktop, views: 0, hidden: false }), false);
-	assert.equal(panelPressed({ ...desktop, views: 2, hidden: false }), true);
-	assert.equal(panelPressed({ ...desktop, views: 2, hidden: true }), false);
+	assert.equal(panelDoes({ ...desktop, views: 0, beside: 0, hidden: true }), "launcher");
+	assert.equal(panelPressed({ ...desktop, views: 0, beside: 0, hidden: false }), false);
+	assert.equal(panelPressed({ ...desktop, views: 2, beside: 2, hidden: false }), true);
+	assert.equal(panelPressed({ ...desktop, views: 2, beside: 2, hidden: true }), false);
 	// Every view a tab of the chat's group: nothing stands beside it, and a press puts them there.
-	assert.equal(panelDoes({ ...desktop, views: 2, merged: 2, hidden: false }), "apart");
-	assert.equal(panelPressed({ ...desktop, views: 2, merged: 2, hidden: false }), false);
-	assert.equal(panelDoes({ ...desktop, views: 2, merged: 1, hidden: false }), "hide");
-	assert.equal(panelPressed({ ...desktop, views: 2, merged: 1, hidden: false }), true);
+	assert.equal(panelDoes({ ...desktop, views: 2, beside: 0, hidden: false }), "apart");
+	assert.equal(panelPressed({ ...desktop, views: 2, beside: 0, hidden: false }), false);
+	assert.equal(panelDoes({ ...desktop, views: 2, beside: 1, hidden: false }), "hide");
+	assert.equal(panelPressed({ ...desktop, views: 2, beside: 1, hidden: false }), true);
 	// A phone shows one view at a time: the chat, or a view in its place.
-	const phone = { phone: true, hidden: false, merged: 0 };
+	const phone = { phone: true, hidden: false, beside: 0 };
 	assert.equal(panelDoes({ ...phone, views: 0, chat: true }), "launcher");
 	assert.equal(panelDoes({ ...phone, views: 1, chat: true }), "last");
 	assert.equal(panelDoes({ ...phone, views: 1, chat: false }), "chat");

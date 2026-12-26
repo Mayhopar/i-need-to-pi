@@ -93,13 +93,13 @@ export function partOfPane(pane: string): string | undefined {
 
 /**
  * Where a session's area stands for the bar: `phone` (one view at a time), how many views are open but the chat
- * (`views`, the launcher among them), how many of them are tabs of the chat's own group (`merged`, 0 on a phone),
- * whether those beside it are hidden (`hidden`, never on a phone) and whether the chat is the view shown (`chat`).
+ * (`views`, the launcher among them), how many of them stand `beside` it (the others are tabs of its own group; 0 on a
+ * phone), whether those are hidden (`hidden`, never on a phone) and whether the chat is the view shown (`chat`).
  */
 export type Area = {
 	readonly phone: boolean;
 	readonly views: number;
-	readonly merged: number;
+	readonly beside: number;
 	readonly hidden: boolean;
 	readonly chat: boolean;
 };
@@ -107,7 +107,7 @@ export type Area = {
 /** Whether the right-panel toggle reads pressed: views show beside the chat; on a phone, one shows in its place. */
 export function panelPressed(at: Area): boolean {
 	if (at.phone) return !at.chat;
-	return at.views > at.merged && !at.hidden;
+	return at.beside > 0 && !at.hidden;
 }
 
 /**
@@ -118,7 +118,7 @@ export function panelPressed(at: Area): boolean {
 export function panelDoes(at: Area): "launcher" | "apart" | "show" | "hide" | "chat" | "last" {
 	if (at.phone) return at.chat ? (at.views > 0 ? "last" : "launcher") : "chat";
 	if (at.views === 0) return "launcher";
-	if (at.views === at.merged) return "apart";
+	if (at.beside === 0) return "apart";
 	return at.hidden ? "show" : "hide";
 }
 

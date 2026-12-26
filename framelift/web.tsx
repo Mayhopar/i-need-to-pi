@@ -6,10 +6,9 @@ import {
 	Translations,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { Components, componentOf, pageHold, plugin, UndoIcon } from "@earendil-works/pi-roam/v1/web";
+import { Components, componentOf, pageHold, UndoIcon } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarView } from "@earendil-works/pi-roam/v1/web/chrome";
-import type * as Coding from "@earendil-works/pi-roam/v1/web/coding";
-import { RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailActions, CodingRailSections, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import type { ComponentEntry, ComponentToken } from "@earendil-works/pi-roam/v1/web/kit";
 import { PaneLayout } from "@earendil-works/pi-roam/v1/web/layout";
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -17,7 +16,7 @@ import type { ComponentType } from "react";
 import { FootAccount } from "./account.tsx";
 import { AppsIcon } from "./apps-icons.tsx";
 import { RowArchive } from "./archive.tsx";
-import { AppsPane, AreaLink } from "./area.tsx";
+import { AppsPane, PhoneLink } from "./area.tsx";
 import { AppsBar, Bar, RailToggle } from "./bar.tsx";
 import { arrangedList, mounted, RowDrag } from "./drag.tsx";
 import "./frame.css";
@@ -27,12 +26,6 @@ import { withMerge } from "./merge.tsx";
 import { messages } from "./messages.ts";
 import { framePlugin } from "./plugin.ts";
 import { MarksLink, markActions, withLeftUnread } from "./unread.tsx";
-
-// Named here instead of imported from Coding's contract: Pi Roam 1.10.0 refuses to build a contract import when it was
-// started through a path spelled in another case than the folder's.
-const coding = plugin("pi.coding");
-const CodingRailSections: typeof Coding.CodingRailSections = coding.registry("rail-sections", { version: 1 });
-const CodingRailActions: typeof Coding.CodingRailActions = coding.registry("rail-actions", { version: 1 });
 
 /**
  * The frame's own parts drawn from inside the sidebar: its toggle (in the title bar), the account (at its foot) and the
@@ -76,7 +69,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [componentOf(TitleBarView, Bar, { replaces: true })]);
 	pageHold(self, AppsBar);
 	// The launcher, a view of every session's side area (in its "+" menu too); its commands part and the composer's
-	// footer part tell the bar of the area they are drawn in. Neither draws anything.
+	// footer part tell the bar of the area they are drawn in, a phone's (a desktop's: merge.tsx). Neither draws anything.
 	self.contribute(SessionParts, [
 		sidePart({
 			token: AppsPane,
@@ -86,7 +79,7 @@ export default defineFacet((host, self) => {
 			commands: LauncherDoor,
 		}),
 	]);
-	composerPart(self, { slot: "footer", part: "local.frame.area", component: AreaLink });
+	composerPart(self, { slot: "footer", part: "local.frame.area", component: PhoneLink });
 	// Sections for the rail's model and its life alone: they draw nothing of their own, so they take no room. A refused
 	// drop says why at the list's top.
 	self.contribute(CodingRailSections, [
