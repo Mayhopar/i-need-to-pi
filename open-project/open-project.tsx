@@ -2,19 +2,10 @@
 // other add sheet, and a new project where no window opens, is the one Pi draws.
 
 import { type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import {
-	type AddThing,
-	ErrorLine,
-	SheetFrame,
-	useAction,
-	useHeld,
-	useLinks,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
-import { useDialog } from "@earendil-works/pi-roam/v1/web/kit";
+import { type AddThing, useAction, useHeld, useLinks } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentProps, type ComponentType, useEffect, useEffectEvent, useState } from "react";
-import { messages } from "./messages.ts";
 import { FolderWindow } from "./own.ts";
+import { Refused } from "./refused.tsx";
 
 /** Coding's project kind by name: its contract would come along with the import. */
 const PROJECT = "pi.coding.project";
@@ -59,19 +50,8 @@ function OpenProject({ BuiltIn, ...props }: AddThingProps & { readonly BuiltIn: 
 		});
 		return () => gone.abort();
 	}, [calls, workspace, overlap]);
-	if (standing.kind === "refused") return <Refused onClose={onClose} why={standing.why} />;
+	if (standing.kind === "refused") return <Refused onClose={onClose} title="openProject" why={standing.why} />;
 	// No owner's page, or no window here: Pi's form.
 	if (standing.kind === "form" || held.kind === "unavailable" || held.kind === "failed") return <BuiltIn {...props} />;
 	return null;
-}
-
-/** Why the folder picked got no project. */
-function Refused({ why, onClose }: { readonly why: string; readonly onClose: () => void }) {
-	const { t } = useMessages(messages);
-	const { sheet, open } = useDialog(onClose);
-	return open ? (
-		<SheetFrame onClose={sheet.close} title={t("title")}>
-			<ErrorLine text={why} />
-		</SheetFrame>
-	) : null;
 }

@@ -1,8 +1,10 @@
 import { contribute, defineFacet, isLoopback, Translations, until } from "@earendil-works/pi-roam/v1";
 import { messages as coding } from "@earendil-works/pi-roam/v1/coding";
-import { AddThing, Components, componentOf } from "@earendil-works/pi-roam/v1/web";
-import type { ComponentEntry } from "@earendil-works/pi-roam/v1/web/kit";
-import type { ComponentProps, ComponentType } from "react";
+import { AddThing, Components, componentOf, pageHold } from "@earendil-works/pi-roam/v1/web";
+import type { ComponentEntry, ComponentToken } from "@earendil-works/pi-roam/v1/web/kit";
+import { LocationPage, LocationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
+import type { ComponentType } from "react";
+import { FolderAsks, withWindowPage, withWindowPress } from "./choose-folder.tsx";
 import { messages } from "./messages.ts";
 import { withFolderWindow } from "./open-project.tsx";
 import { openProjectPlugin } from "./plugin.ts";
@@ -24,15 +26,23 @@ export default defineFacet((host, self) => {
 	const here = onThisMac();
 	self.contribute(Translations, here ? [...messages.translations, ...renamed] : messages.translations);
 	if (!here) return;
-	contribute(host, openProjectPlugin.id("add-thing"), (self) => {
+	pageHold(self, FolderAsks);
+	contribute(host, openProjectPlugin.id("parts"), (self) => {
 		const replacing = self.writable<readonly ComponentEntry[]>([]);
 		self.contribute(Components, replacing);
 		const components = self.registry(Components);
 		self.onLive(async (ctx) => {
-			// The add sheet Pi would draw, taken before this plugin's takes its place: it still draws the rest.
-			const all = await until(components, (value) => value.has(AddThing.name), ctx);
-			const BuiltIn = all.get(AddThing.name)?.value.component as ComponentType<ComponentProps<typeof AddThing>>;
-			replacing.set([componentOf(AddThing, withFolderWindow(BuiltIn), { replaces: true })]);
+			// The parts Pi would draw, taken before this plugin's take their places: they still draw the rest.
+			const parts = [AddThing, LocationPage, LocationPicker];
+			const all = await until(components, (value) => parts.every(({ name }) => value.has(name)), ctx);
+			const builtIn = <Props,>(token: ComponentToken<Props>) =>
+				all.get(token.name)?.value.component as unknown as ComponentType<Props>;
+			const page = builtIn(LocationPage);
+			replacing.set([
+				componentOf(AddThing, withFolderWindow(builtIn(AddThing)), { replaces: true }),
+				componentOf(LocationPage, withWindowPage(page), { replaces: true }),
+				componentOf(LocationPicker, withWindowPress(builtIn(LocationPicker), page), { replaces: true }),
+			]);
 		});
 	});
 });

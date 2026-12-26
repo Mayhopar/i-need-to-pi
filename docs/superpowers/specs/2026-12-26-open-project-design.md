@@ -1,6 +1,6 @@
 # Open project: design
 
-A seventh plugin in this bundle, `local.open-project` in `open-project/`, title "Open project", version 0.1.0, with its
+A seventh plugin in this bundle, `local.open-project` in `open-project/`, title "Open project", with its
 own switch.
 
 ## Intent
@@ -17,6 +17,12 @@ folder and you're in. The plugin does that with the Mac's own folder window.
 - A folder that already has a project the person sees goes to that project. No second one is made.
 - **Cancel** does nothing. There is one window at a time: asked for from another place, it opens anew and the first goes.
 - A refusal (no right to make one there, a folder Pi can't use) is said in a small sheet.
+
+Since 0.2.0 the start screen's folders use the window too, which is the line the owner had meant all along (Change
+project › Choose a folder…): that entry, Change folder beside a project, and the name of a folder picked there. The
+folder goes where Pi's list would have put it: the chat starts in it, and no project is made. Where the chat works on
+another machine, and where no window opens, Pi's list comes up. Change location… in Cmd+K is always Pi's list, the way
+to other machines and scratch folders.
 
 ## Where Pi's own form stays
 
@@ -37,4 +43,4 @@ macOS's `osascript`. The server also finds the existing project and makes the ne
 
 ## Not in it
 
-"Change folder" on a chat and the other folder pickers. Windows and Linux.
+Moving a chat that is under way, and the other folder pickers (session defaults, backups). Windows and Linux.

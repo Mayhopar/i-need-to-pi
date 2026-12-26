@@ -1,7 +1,7 @@
 {
 	"name": "local.open-project",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Open project",
-	"description": "Open a project by picking its folder in the Mac's own folder window.",
-	"requires": ["pi.coding", "pi.environments", "pi.sessions"]
+	"description": "Pick a project's folder, or the one a new chat starts in, in the Mac's own folder window.",
+	"requires": ["pi.coding", "pi.commands", "pi.environments", "pi.files", "pi.sessions"]
 }

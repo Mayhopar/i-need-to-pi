@@ -32,6 +32,9 @@ const SHEET = "[data-things-add-thing]";
 const FORM = "[data-coding-project-make]";
 const FRAME = "[data-sheet-frame]";
 const WHERE = "[data-coding-where]";
+const CHANGE_FOLDER = "[data-coding-start-change-folder]";
+const FOLDER = "[data-coding-start] [data-sessions-location], main [data-sessions-location]";
+const MENU = "[data-command-menu]";
 const MENU_INPUT = '[role="dialog"] input';
 
 /** What the stand-in does: print `print` and exit `code`; `wait`: first stay up until it is closed. */
@@ -104,6 +107,16 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 				windowsVirtualKeyCode: 75,
 			});
 		await waitFor(MENU_INPUT);
+	};
+	/** The start screen's list of projects, then its Choose a folder…. */
+	const chooseFolder = async () => {
+		await page.browser.click(WHERE);
+		await waitFor(MENU_INPUT);
+		await page.browser.type(MENU_INPUT, "choose a folder");
+		await page.browser.wait(
+			`document.querySelector(${JSON.stringify(MENU)})?.innerText.includes('Choose a folder…')`,
+		);
+		await page.browser.enter();
 	};
 	const home = async () => {
 		await page.open("/?app=pi.coding.app");
@@ -213,6 +226,51 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 		await page.browser.enter();
 		await page.browser.wait(`document.querySelector(${JSON.stringify(WHERE)})?.innerText.includes('bakery')`);
 		assert.ok((await projects()).some((project) => project.name === "bakery" && project.folder === folder));
+	});
+
+	it("picks the folder a chat starts in, from the list of projects", async () => {
+		const before = await projects();
+		const folder = await newFolder("notes");
+		await picks(folder);
+		await chooseFolder();
+		await page.browser.wait(`document.querySelector(${JSON.stringify(WHERE)})?.innerText.includes('notes')`);
+		await waitGone(MENU);
+		await shot("folder");
+		// A folder to work in, as Pi has it: no project comes of it.
+		assert.deepEqual(await projects(), before);
+		// Cancel keeps it.
+		await answer({ print: "null" });
+		await chooseFolder();
+		await windowOpened(2);
+		await waitGone(MENU);
+		assert.match(await page.browser.text(WHERE), /notes/);
+		assert.deepEqual(page.browser.errors, []);
+	});
+
+	it("picks another folder beside a project, and again from its name", async () => {
+		await picks(await newFolder("webshop"));
+		await fromMenu();
+		await waitFor(CHANGE_FOLDER);
+		await picks(await newFolder("branch"));
+		await page.browser.click(CHANGE_FOLDER);
+		await waitFor(FOLDER);
+		await waitGone(MENU);
+		assert.match(await page.browser.text(FOLDER), /branch/);
+		await shot("beside-project");
+		await picks(await newFolder("other"));
+		await page.browser.click(FOLDER);
+		await page.browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.innerText.includes('other')`);
+		assert.equal(await exists(MENU), false);
+		assert.equal((await windows()).length, 3);
+	});
+
+	it("shows Pi's list of folders where the window can't open", async () => {
+		await answer({ code: 1 });
+		await chooseFolder();
+		await page.browser.wait(
+			`document.querySelector(${JSON.stringify(MENU)})?.innerText.includes('Folder on This device')`,
+		);
+		await shot("folder-list");
 	});
 
 	it("closes the window for a newer ask, and with its page", async () => {

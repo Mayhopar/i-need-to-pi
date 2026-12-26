@@ -37,7 +37,7 @@ Seven plugins, each with its own switch:
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
-| **[Open project](open-project/README.md)** | A new project from the Mac's own folder window |
+| **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
 
 ## A calmer window
 
@@ -116,9 +116,9 @@ In any chat, pipeline or not, it lists the chat's own subagents while they work.
 
 ## Open project
 
-**New project…** becomes **Open project…** and opens the Mac's own folder window. Pick a folder and you're in its project: the one it already has, or a new one named after it. No form in between.
+**New project…** becomes **Open project…** and opens the Mac's own folder window. Pick a folder and you're in its project: the one it already has, or a new one named after it. No form in between. **Choose a folder…** and **Change folder** on the start screen open the same window.
 
-You get it on the Mac your Pi runs on. On your phone, another computer, Windows or Linux it stays Pi's own form.
+You get it on the Mac your Pi runs on. On your phone, another computer, Windows or Linux it stays Pi's own.
 
 ## Good to know
 
