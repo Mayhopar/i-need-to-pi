@@ -199,10 +199,20 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 			assert.equal(discuss!.top, download!.top);
 			assert.ok(discuss!.left > card!.left && discuss!.right < download!.left && download!.right < card!.right);
 			assert.deepEqual([discuss!.height, download!.height], [28, 28]);
+			const above = changes!.bottom <= discuss!.top;
+			// Below All changes they span the card: the first from where its words start, the second to the end.
+			if (above) {
+				assert.equal(discuss!.left, changes!.left);
+				assert.ok(Math.abs(download!.right - (card!.right - (changes!.left - card!.left))) < 1);
+			}
+			const words = (selector: string) =>
+				js<boolean>(
+					`document.querySelector(${JSON.stringify(`${selector} span`)}).getBoundingClientRect().width > 1`,
+				);
 			return {
-				above: changes!.bottom <= discuss!.top,
-				discuss: discuss!.width === 28 ? "icon" : "words",
-				download: download!.width === 28 ? "icon" : "words",
+				above,
+				discuss: (await words("[data-version-discuss]")) ? "words" : "icon",
+				download: (await words("[data-version-download]")) ? "words" : "icon",
 			};
 		};
 		assert.deepEqual(await at(287), { above: false, discuss: "words", download: "words" });

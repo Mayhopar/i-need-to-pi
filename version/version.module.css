@@ -124,15 +124,22 @@
 }
 
 /* Where the card gets too narrow for all of it, step by step: All changes goes above the buttons, which stay beside each
- * other; then Discuss is its icon alone; then Download is too. Their words stay for a screen reader and the tooltip. */
+ * other over the card's width, the second taking what the first leaves; then Discuss is its icon alone; then Download
+ * is too. Their words stay for a screen reader and the tooltip. */
 @container (inline-size < 16.5rem) {
 	.acts {
 		flex-direction: column;
+		gap: 14px;
 		align-items: flex-start;
 	}
 
 	.buttons {
-		align-self: flex-end;
+		align-self: stretch;
+		margin: 0;
+	}
+
+	.get.get {
+		flex: 1;
 	}
 }
 
@@ -152,11 +159,6 @@
 }
 
 @container (inline-size < 8.5rem) {
-	.get.get {
-		inline-size: var(--frame-control, 28px);
-		padding: 0;
-	}
-
 	.get svg {
 		display: block;
 	}
