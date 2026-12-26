@@ -1,5 +1,4 @@
-import { contribute, defineFacet, isLoopback, Translations, until } from "@earendil-works/pi-roam/v1";
-import { messages as coding } from "@earendil-works/pi-roam/v1/coding";
+import { contribute, defineFacet, isLoopback, type Translation, Translations, until } from "@earendil-works/pi-roam/v1";
 import { AddThing, Components, componentOf, pageHold } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentEntry, ComponentToken } from "@earendil-works/pi-roam/v1/web/kit";
 import { LocationPage, LocationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -12,20 +11,17 @@ import { openProjectPlugin } from "./plugin.ts";
 /** Whether this page is shown by the Mac Pi runs on: the one screen the folder window can be seen on. */
 const onThisMac = () => isLoopback(new URL(location.href)) && navigator.userAgent.includes("Macintosh");
 
-/** Coding's own English texts, with its entries for a new project named for what they do here. */
-const renamed = coding.translations
-	.filter(({ locale }) => locale === "en")
-	.map(({ namespace, locale, messages: texts }) => ({
-		namespace,
-		locale,
-		messages: { ...texts, newProject: "Open project…" },
-		override: true as const,
-	}));
+/** Coding's entries for a new project, named for what they do here; its other texts stay its own. */
+const RENAMED: Translation = {
+	namespace: "pi.coding",
+	locale: "en",
+	messages: { newProject: "Open project…" },
+	override: true,
+};
 
 export default defineFacet((host, self) => {
-	const here = onThisMac();
-	self.contribute(Translations, here ? [...messages.translations, ...renamed] : messages.translations);
-	if (!here) return;
+	if (!onThisMac()) return;
+	self.contribute(Translations, [...messages.translations, RENAMED]);
 	pageHold(self, FolderAsks);
 	contribute(host, openProjectPlugin.id("parts"), (self) => {
 		const replacing = self.writable<readonly ComponentEntry[]>([]);

@@ -8,8 +8,8 @@ import { openProjectPlugin } from "./plugin.ts";
 /** How a window ended without a folder: cancelled, or none could be shown where the reader would see it. */
 const Without = [obj({ kind: lit("cancelled") }), obj({ kind: lit("noWindow") })] as const;
 
-/** How an open ended: in a project (made, or the folder's own), or without. */
-export const Opened = union([obj({ kind: lit("project"), workspace: WorkspaceId }), ...Without]);
+/** How an open ended: in a project (made, or the folder's own; as the page names a place it opens), or without. */
+export const Opened = union([obj({ kind: lit("workspace"), workspace: WorkspaceId }), ...Without]);
 
 /** How a pick ended: with a folder on the Mac Pi runs on, or without. */
 export const PickedFolder = union([obj({ kind: lit("folder"), location: Location }), ...Without]);

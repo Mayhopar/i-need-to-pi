@@ -37,8 +37,10 @@ const FOLDER = "[data-coding-start] [data-sessions-location], main [data-session
 const MENU = "[data-command-menu]";
 const MENU_INPUT = '[role="dialog"] input';
 
-/** What the stand-in does: print `print` and exit `code`; `wait`: first stay up until it is closed. */
-type Answer = { readonly print?: string; readonly code?: number; readonly wait?: true };
+/** Shell lines for the stand-in: a cancel, a window that can't open, and one that stays up until it is closed. */
+const CANCEL = "echo null";
+const NO_WINDOW = "exit 1";
+const STAY = "trap 'echo closed >> log; exit 143' TERM; while :; do sleep 0.02; done";
 
 describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }, () => {
 	let page: OpenedPage;
@@ -49,21 +51,25 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 	const exists = (selector: string) => js<boolean>(`document.querySelector(${JSON.stringify(selector)}) !== null`);
 	const waitFor = (selector: string) =>
 		page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+	const waitText = (selector: string, text: string) =>
+		page.browser.wait(
+			`document.querySelector(${JSON.stringify(selector)})?.innerText.includes(${JSON.stringify(text)})`,
+		);
 	const waitGone = (selector: string) =>
 		page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
 	const shot = (name: string) => page.browser.screenshot(join(SHOTS, `open-project-${name}.png`));
-	const answer = (next: Answer) => writeFile(join(root, "answer.json"), JSON.stringify(next));
-	const picks = (folder: string) => answer({ print: JSON.stringify(folder) });
+	/** What the next windows do: shell lines, `CANCEL` say. */
+	const answer = (lines: string) => writeFile(join(root, "answer"), `${lines}\n`);
+	const picks = (folder: string) => answer(`echo '${JSON.stringify(folder)}'`);
 	/** The windows opened so far, one line each: `open`, then `closed` for one closed from outside. */
 	const windows = async () => (await readFile(join(root, "log"), "utf8").catch(() => "")).split("\n").filter(Boolean);
+	/** Waits until `count` windows were opened, or closed from outside. */
 	const logged = async (line: "open" | "closed", count: number) => {
 		for (let tries = 0; (await windows()).filter((each) => each === line).length < count; tries += 1) {
 			assert.ok(tries < 200, `not ${count} times ${line}: ${await windows()}`);
 			await new Promise((done) => setTimeout(done, 25));
 		}
 	};
-	const windowOpened = (count: number) => logged("open", count);
-	const windowClosed = (count: number) => logged("closed", count);
 	const newFolder = async (name: string) => {
 		await mkdir(join(root, name), { recursive: true });
 		return join(root, name);
@@ -106,17 +112,19 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 				code: "KeyK",
 				windowsVirtualKeyCode: 75,
 			});
-		await waitFor(MENU_INPUT);
 	};
-	/** The start screen's list of projects, then its Choose a folder…. */
-	const chooseFolder = async () => {
-		await page.browser.click(WHERE);
+	/** An entry of the command menu once it is up, by its words; `picture` it before it is taken. */
+	const choose = async (entry: string, picture?: string) => {
 		await waitFor(MENU_INPUT);
-		await page.browser.type(MENU_INPUT, "choose a folder");
-		await page.browser.wait(
-			`document.querySelector(${JSON.stringify(MENU)})?.innerText.includes('Choose a folder…')`,
-		);
+		await page.browser.type(MENU_INPUT, entry);
+		await waitText(MENU, `${entry}…`);
+		if (picture !== undefined) await shot(picture);
 		await page.browser.enter();
+	};
+	/** An entry of the start screen's list of projects. */
+	const chooseWhere = async (entry: string) => {
+		await page.browser.click(WHERE);
+		await choose(entry);
 	};
 	const home = async () => {
 		await page.open("/?app=pi.coding.app");
@@ -125,26 +133,11 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 
 	before(async () => {
 		root = await realpath(await mkdtemp(join(tmpdir(), "open-project-")));
-		await writeFile(
-			join(root, "osascript.cjs"),
-			[
-				'const { appendFileSync, readFileSync } = require("node:fs");',
-				`const answer = JSON.parse(readFileSync(${JSON.stringify(join(root, "answer.json"))}, "utf8"));`,
-				`const log = (line) => appendFileSync(${JSON.stringify(join(root, "log"))}, line + "\\n");`,
-				'process.on("SIGTERM", () => { log("closed"); process.exit(143); });',
-				'log("open");',
-				"if (answer.wait) setInterval(() => {}, 1000);",
-				"else { if (answer.print) console.log(answer.print); process.exitCode = answer.code ?? 0; }",
-			].join("\n"),
-		);
-		// Started by the shell: a `#!` line can't hold the space in the path of Pi's own Node.
-		await writeFile(
-			join(root, "osascript"),
-			`#!/bin/sh\nexec "${process.execPath}" "${join(root, "osascript.cjs")}"\n`,
-			{ mode: 0o755 },
-		);
+		await writeFile(join(root, "osascript"), '#!/bin/sh\ncd "$(dirname "$0")"\necho open >> log\n. ./answer\n', {
+			mode: 0o755,
+		});
 		// A stand-in that can't start would let the real window onto the screen: tried first, by its own path.
-		await answer({ print: "null" });
+		await answer(CANCEL);
 		assert.equal(execFileSync(join(root, "osascript"), { encoding: "utf8" }), "null\n");
 		path = process.env.PATH;
 		process.env.PATH = `${root}:${path}`;
@@ -155,8 +148,9 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 	});
 
 	after(async () => {
-		process.env.PATH = path;
 		await page?.close(context);
+		// Last: a window asked for after it would be the real one.
+		process.env.PATH = path;
 		await rm(root, { recursive: true, force: true });
 	});
 
@@ -179,7 +173,7 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 		assert.deepEqual([made?.name, made?.folder], ["webshop", folder]);
 		assert.ok((await js<string>("location.pathname")).includes(made!.workspace));
 		assert.equal(await exists(FRAME), false);
-		await page.browser.wait("document.body.innerText.includes('webshop')");
+		await waitText("body", "webshop");
 		await shot("opened");
 		assert.deepEqual(page.browser.errors, []);
 	});
@@ -195,36 +189,29 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 	it("does nothing on Cancel, and can be asked again", async () => {
 		const before = await projects();
 		const at = await js<string>("location.href");
-		await answer({ print: "null" });
+		await answer(CANCEL);
 		await fromMenu();
-		await windowOpened(1);
+		await logged("open", 1);
 		await fromMenu();
-		await windowOpened(2);
+		await logged("open", 2);
 		assert.equal(await exists(FRAME), false);
 		assert.equal(await js<string>("location.href"), at);
 		assert.deepEqual(await projects(), before);
 	});
 
 	it("opens from Cmd+K", async () => {
-		await answer({ print: "null" });
+		await answer(CANCEL);
 		await commandMenu();
-		await page.browser.type(MENU_INPUT, "open project");
-		await page.browser.wait("document.body.innerText.includes('Open project…')");
-		await shot("command");
-		await page.browser.enter();
-		await windowOpened(1);
+		await choose("Open project", "command");
+		await logged("open", 1);
 		assert.equal(await exists(FORM), false);
 	});
 
 	it("picks the project on the start screen, asked from its list", async () => {
 		const folder = await newFolder("bakery");
 		await picks(folder);
-		await page.browser.click(WHERE);
-		await waitFor(MENU_INPUT);
-		await page.browser.type(MENU_INPUT, "open project");
-		await page.browser.wait("document.querySelector('[role=\"dialog\"]')?.innerText.includes('Open project…')");
-		await page.browser.enter();
-		await page.browser.wait(`document.querySelector(${JSON.stringify(WHERE)})?.innerText.includes('bakery')`);
+		await chooseWhere("Open project");
+		await waitText(WHERE, "bakery");
 		assert.ok((await projects()).some((project) => project.name === "bakery" && project.folder === folder));
 	});
 
@@ -232,16 +219,16 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 		const before = await projects();
 		const folder = await newFolder("notes");
 		await picks(folder);
-		await chooseFolder();
-		await page.browser.wait(`document.querySelector(${JSON.stringify(WHERE)})?.innerText.includes('notes')`);
+		await chooseWhere("Choose a folder");
+		await waitText(WHERE, "notes");
 		await waitGone(MENU);
 		await shot("folder");
 		// A folder to work in, as Pi has it: no project comes of it.
 		assert.deepEqual(await projects(), before);
 		// Cancel keeps it.
-		await answer({ print: "null" });
-		await chooseFolder();
-		await windowOpened(2);
+		await answer(CANCEL);
+		await chooseWhere("Choose a folder");
+		await logged("open", 2);
 		await waitGone(MENU);
 		assert.match(await page.browser.text(WHERE), /notes/);
 		assert.deepEqual(page.browser.errors, []);
@@ -259,33 +246,29 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 		await shot("beside-project");
 		await picks(await newFolder("other"));
 		await page.browser.click(FOLDER);
-		await page.browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.innerText.includes('other')`);
+		await waitText(FOLDER, "other");
 		assert.equal(await exists(MENU), false);
 		assert.equal((await windows()).length, 3);
 	});
 
 	it("shows Pi's list of folders where the window can't open", async () => {
-		await answer({ code: 1 });
-		await chooseFolder();
-		await page.browser.wait(
-			`document.querySelector(${JSON.stringify(MENU)})?.innerText.includes('Folder on This device')`,
-		);
+		await answer(NO_WINDOW);
+		await chooseWhere("Choose a folder");
+		await waitText(MENU, "Folder on This device");
 		await shot("folder-list");
 	});
 
 	it("closes the window for a newer ask, and with its page", async () => {
-		await answer({ wait: true });
+		await answer(STAY);
 		await fromMenu();
-		await windowOpened(1);
+		await logged("open", 1);
 		await commandMenu();
-		await page.browser.type(MENU_INPUT, "open project");
-		await page.browser.wait("document.body.innerText.includes('Open project…')");
-		await page.browser.enter();
-		await windowOpened(2);
-		await windowClosed(1);
+		await choose("Open project");
+		await logged("open", 2);
+		await logged("closed", 1);
 		assert.equal(await exists(FRAME), false);
 		await page.open("/?app=pi.coding.app");
-		await windowClosed(2);
+		await logged("closed", 2);
 	});
 
 	it("says why a folder got no project", async () => {
@@ -302,7 +285,7 @@ describe("open project", { skip: BROWSER_SKIP || process.platform !== "darwin" }
 	});
 
 	it("shows Pi's form where the window can't open", async () => {
-		await answer({ code: 1 });
+		await answer(NO_WINDOW);
 		await fromMenu();
 		await waitFor(`${SHEET} ${FORM}`);
 		await shot("form");

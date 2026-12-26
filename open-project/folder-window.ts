@@ -2,9 +2,9 @@
 // and the Mac app's bridge has no message for it.
 
 import { execFile } from "node:child_process";
-import { NAME_MAX } from "@earendil-works/pi-roam/v1";
+import { type Context, lastName, NAME_MAX } from "@earendil-works/pi-roam/v1";
 
-/** How the window ended: the folder picked, cancelled (its signal's abort too), or why there was no window. */
+/** How the window ended: the folder picked, cancelled (its context's abort too), or why there was no window. */
 export type Picked =
 	| { readonly kind: "folder"; readonly path: string }
 	| { readonly kind: "cancelled" }
@@ -32,11 +32,11 @@ app.activateIgnoringOtherApps(true);
 JSON.stringify(Number(panel.runModal) === Number($.NSModalResponseOK) ? panel.URL.path.js : null);
 `;
 
-/** Shows the window until the person picks or cancels; `signal` closes it. */
-export function pickFolder(signal: AbortSignal): Promise<Picked> {
+/** Shows the window until the person picks or cancels; the abort of `context` closes it. */
+export function pickFolder({ abortSignal: signal }: Context): Promise<Picked> {
 	return new Promise((resolve) => {
 		execFile("osascript", ["-l", "JavaScript", "-e", SCRIPT], { signal }, (error, out, said) => {
-			if (signal.aborted) resolve({ kind: "cancelled" });
+			if (signal?.aborted === true) resolve({ kind: "cancelled" });
 			else if (error === null) resolve(pickedOf(out));
 			// Not the error itself: its text is the whole script.
 			else resolve({ kind: "failed", error: new Error(`osascript ended with ${error.code}: ${said.trim()}`) });
@@ -58,7 +58,4 @@ export function pickedOf(out: string): Picked {
 }
 
 /** The name a project gets from its folder. */
-export function projectName(folder: string): string {
-	const name = folder.split("/").findLast((part) => part.trim() !== "");
-	return (name ?? folder).slice(0, NAME_MAX);
-}
+export const projectName = (folder: string): string => (lastName(folder).trim() || folder).slice(0, NAME_MAX);

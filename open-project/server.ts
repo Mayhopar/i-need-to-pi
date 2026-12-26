@@ -1,9 +1,7 @@
 // The folder window's two answers, for a person: a project (the one that has the folder picked, else a new one, made
 // as that person), or the folder itself, placed as Pi places a chat's.
 
-import { realpath } from "node:fs/promises";
 import {
-	type Context,
 	type Ctx,
 	defineFacet,
 	forbidden,
@@ -15,72 +13,72 @@ import {
 	reportError,
 	until,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { Files } from "@earendil-works/pi-roam/v1/files";
+import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
-import { type Picked, pickFolder, projectName } from "./folder-window.ts";
+import { pickFolder, projectName } from "./folder-window.ts";
 import { FolderWindow } from "./own.ts";
 
 type RoamCtx = Ctx<PiRoamPrincipal>;
 
 export default defineFacet((host) => {
-	/** The window open now, for the whole Pi: it stands on the one screen. */
-	let open: AbortController | undefined;
+	/** Closes the window shown last, for the whole Pi: there is one screen, so one window. */
+	let last = new AbortController();
 	/** Shows the window to the caller, in place of the one open. */
-	const show = async (ctx: RoamCtx): Promise<Exclude<Picked, { kind: "failed" }> | { readonly kind: "noWindow" }> => {
+	const show = async (ctx: RoamCtx) => {
 		const { admittedOrigin } = ctx;
 		// A page elsewhere (a phone, a relay) would open the window on a screen its reader doesn't see.
 		if (process.platform !== "darwin" || admittedOrigin === undefined || !isLoopback(new URL(admittedOrigin)))
-			return { kind: "noWindow" };
-		open?.abort();
-		const mine = new AbortController();
-		open = mine;
-		const picked = await pickFolder(AbortSignal.any([mine.signal, ...signalOf(ctx)]));
-		if (open === mine) open = undefined;
+			return { kind: "noWindow" } as const;
+		last.abort();
+		last = new AbortController();
+		const picked = await pickFolder(withAbortSignal(last.signal, ctx));
 		if (picked.kind !== "failed") return picked;
 		reportError("open-project: the folder window did not open", picked.error, ctx);
-		return { kind: "noWindow" };
+		return { kind: "noWindow" } as const;
 	};
 	host.serve(
 		FolderWindow,
 		(_params, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
+			const device = self.get(OneThing, { kind: ThisDevice.name });
+			// This device's one thing implements the machine interface.
+			const thisDevice = () => device.thing.value as MachineId;
 			return {
 				open: async ({ workspace }, ctx) => {
 					const { principal } = ctx;
 					if (principal?.kind !== "person") throw forbidden("open-project: only a person opens a project");
 					const picked = await show(ctx);
 					if (picked.kind !== "folder") return picked;
-					// As Pi stores a project's folder: links followed, spelled as the disk spells it. One that can't be read
-					// goes on as it is, for the make to refuse in Pi's words.
-					const folder = await realpath(picked.path).catch(() => picked.path);
-					const found = await projectAt(runtime.value.host, folder, ctx);
-					if (found !== undefined) return { kind: "project", workspace: found };
+					const location = await placedLocation(workspace, { machine: thisDevice(), folder: picked.path }, ctx);
+					const found = await projectAt(runtime.value.host, location, ctx);
+					if (found !== undefined) return { kind: "workspace", workspace: found };
 					const made = await makeWorkspace(
 						await ctx.get(Things, {}),
 						Project,
 						{
 							workspace,
-							name: projectName(folder),
-							input: { folder },
+							name: projectName(location.folder),
+							input: location,
 							by: { kind: "person", person: principal.person },
 						},
 						ctx,
 					);
-					return { kind: "project", workspace: made.workspace };
+					return { kind: "workspace", workspace: made.workspace };
 				},
 				pick: async ({ workspace, at }, ctx) => {
-					const machine = await thisDevice(runtime.value.host, ctx);
+					const machine = thisDevice();
 					if (at !== null && at !== machine) return { kind: "noWindow" };
 					const picked = await show(ctx);
 					if (picked.kind !== "folder") return picked;
-					const files = await ctx.get(Files, { workspace, machine });
 					return {
 						kind: "folder",
-						location: { machine, folder: await files.folder({ path: picked.path }, ctx) },
+						location: await placedLocation(workspace, { machine, folder: picked.path }, ctx),
 					};
 				},
 			};
@@ -89,17 +87,10 @@ export default defineFacet((host) => {
 	);
 });
 
-const signalOf = ({ abortSignal }: Context): readonly AbortSignal[] => (abortSignal === undefined ? [] : [abortSignal]);
-
-/** The machine Pi runs on. */
-const thisDevice = (host: Pick<Host<PiRoamPrincipal>, "root">, ctx: RoamCtx) =>
-	// This device's one thing implements the machine interface.
-	host.root(async (root) => (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId, ctx);
-
-/** The first project the caller sees whose sessions start in `folder` on this device, if any. */
+/** The first project the caller sees whose sessions start at `location`, if any. */
 async function projectAt(
 	host: Pick<Host<PiRoamPrincipal>, "root">,
-	folder: string,
+	{ machine, folder }: Location,
 	ctx: RoamCtx,
 ): Promise<WorkspaceId | undefined> {
 	const places = await ctx.get(RolePlaces, {
@@ -110,14 +101,11 @@ async function projectAt(
 		activity: false,
 	});
 	const { rows } = await until(places.list, () => true, ctx);
-	const device = await thisDevice(host, ctx);
 	return host.root(async (root) => {
-		const folders = await Promise.all(rows.map(async (row) => (await nearestDefaults(row.workspace, root)).location));
-		return rows.find((_row, at) => {
-			const location = folders[at];
-			return (
-				location?.kind === "folder" && location.location.machine === device && location.location.folder === folder
-			);
-		})?.workspace;
+		const starts = await Promise.all(rows.map(async (row) => (await nearestDefaults(row.workspace, root)).location));
+		const at = starts.findIndex(
+			(start) => start?.kind === "folder" && start.location.machine === machine && start.location.folder === folder,
+		);
+		return rows[at]?.workspace;
 	}, ctx);
 }

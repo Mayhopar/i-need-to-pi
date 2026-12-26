@@ -3,8 +3,7 @@
 // is asked for by a part that lives as long as the page, since the menu a press came from is gone by then.
 
 import { SearchDialog } from "@earendil-works/elanor-react";
-import { withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useOpenCommandMenu } from "@earendil-works/pi-roam/v1/web/commands";
 import type {
 	LocationPage,
@@ -23,8 +22,8 @@ import {
 	useState,
 } from "react";
 import { messages } from "./messages.ts";
-import { FolderWindow } from "./own.ts";
 import { Refused } from "./refused.tsx";
+import { useFolderWindow } from "./use-folder-window.ts";
 
 type PageComponent = ComponentType<ComponentProps<typeof LocationPage>>;
 type PickerComponent = ComponentType<ComponentProps<typeof LocationPicker>>;
@@ -90,34 +89,17 @@ export function FolderAsks() {
 /** One ask, from its window to the folder it answers. */
 function Asked({ asked, onDone }: { readonly asked: Ask; readonly onDone: () => void }) {
 	const { where, list } = asked;
+	const { workspace, value, onChange } = where;
 	const { t } = useMessages(messages);
-	const held = useHeld(FolderWindow, {}, []);
-	const calls = held.kind === "ready" ? held.held.plain : undefined;
-	const refused = held.kind === "unavailable" || held.kind === "failed";
-	const { overlap } = useAction(calls);
 	const openMenu = useOpenCommandMenu();
-	const [why, setWhy] = useState<string>();
-	const { workspace, value } = where;
 	const at = value === null ? null : value.kind === "folder" ? value.location.machine : value.machine;
-	const done = useEffectEvent(onDone);
-	const picked = useEffectEvent(where.onChange);
-	const showList = useEffectEvent(() => {
-		openMenu?.({ title: t("chooseFolder"), page: list });
-		onDone();
-	});
-	useEffect(() => {
-		if (refused) return showList();
-		if (calls === undefined) return;
-		// Gone from the page, or asked anew: the window goes too.
-		const gone = new AbortController();
-		void overlap((ctx) => calls.pick({ workspace, at }, withAbortSignal(gone.signal, ctx))).then((answer) => {
-			if (gone.signal.aborted) return;
-			if (answer.kind === "failed") return setWhy(answer.error);
-			if (answer.value.kind === "noWindow") return showList();
-			if (answer.value.kind === "folder") picked(answer.value);
-			done();
-		});
-		return () => gone.abort();
-	}, [calls, refused, workspace, at, overlap]);
+	const why = useFolderWindow(
+		(window, ctx) => window.pick({ workspace, at }, ctx),
+		(answer) => {
+			if (answer.kind === "noWindow") openMenu?.({ title: t("chooseFolder"), page: list });
+			else if (answer.kind === "folder") onChange(answer);
+			onDone();
+		},
+	);
 	return why === undefined ? null : <Refused onClose={onDone} title="chooseFolder" why={why} />;
 }

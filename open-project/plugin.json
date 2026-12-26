@@ -3,5 +3,5 @@
 	"version": "0.2.0",
 	"title": "Open project",
 	"description": "Pick a project's folder, or the one a new chat starts in, in the Mac's own folder window.",
-	"requires": ["pi.coding", "pi.commands", "pi.environments", "pi.files", "pi.sessions"]
+	"requires": ["pi.coding", "pi.commands", "pi.environments", "pi.sessions"]
 }
