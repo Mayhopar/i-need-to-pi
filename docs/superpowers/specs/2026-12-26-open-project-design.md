@@ -1,0 +1,40 @@
+# Open project: design
+
+A seventh plugin in this bundle, `local.open-project` in `open-project/`, title "Open project", version 0.1.0, with its
+own switch.
+
+## Intent
+
+Opening a project means typing a name, pressing Choose and finding the folder in a search field. On a Mac you pick a
+folder and you're in. The plugin does that with the Mac's own folder window.
+
+## What the person sees
+
+- **New project…** reads **Open project…** in the ⋯ beside New, in Cmd+K and in the start screen's list of projects.
+- It opens the Mac's folder window at once, in front, with New Folder and an Open button. No form before it.
+- **Open** makes the project, named after the folder, with the nearest session defaults' model and not Private, and
+  goes into it (on the start screen: picks it there).
+- A folder that already has a project the person sees goes to that project. No second one is made.
+- **Cancel** does nothing. Pressing Open project… again while a window is open replaces that window.
+- A refusal (no right to make one there, a folder Pi can't use) is said in a small sheet.
+
+## Where Pi's own form stays
+
+The window opens on the Mac Pi runs on, so it is offered only on a page that Mac shows itself: a loopback address in a
+Mac's browser or app, signed in as an owner. Everywhere else (a phone, another computer, another language's words for
+the entry aside) and when the window can't be opened, Pi's form and its words are as before. A folder on another machine
+is picked from Pi's form there, or by turning the plugin off.
+
+## Approaches
+
+1. **Wrap the add sheet** (picked): every way to a new project draws Pi's `AddThing` started on a project. The plugin
+   replaces that component, answers this one case and hands everything else to the one it replaced.
+2. Replace the folder field alone: keeps the form, so it stays two steps. The owner chose to go straight in.
+3. A button of its own beside New: leaves the old way next to the new one.
+
+The page can't ask the Mac app for the window (the app's bridge has no such message), so Pi's server runs it with
+macOS's `osascript`. The server also finds the existing project and makes the new one, as the person.
+
+## Not in it
+
+"Change folder" on a chat and the other folder pickers. Windows and Linux.
