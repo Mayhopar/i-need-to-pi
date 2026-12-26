@@ -54,7 +54,7 @@ import { Board } from "../../tasks/own.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/tmp/i-need-to-pi-shots/raw";
 const BUNDLE = join(import.meta.dirname, "../..");
-const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline"];
+const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project"];
 
 /** The window: the size most pictures are taken at, and one wide enough for the pipeline's panel at its full width. */
 const VIEW = { width: 1440, height: 900, phone: false } as const;
@@ -566,12 +566,12 @@ ${before}`,
 		const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 		const withText = (selector: string, text: string, inside = "") =>
 			`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.includes(${JSON.stringify(text)}))${inside === "" ? "" : `?.querySelector(${JSON.stringify(inside)})`}`;
-		const button = (type: "mousePressed" | "mouseReleased") =>
+		const button = (type: "mousePressed" | "mouseReleased", which: "left" | "right" = "left") =>
 			page.browser.call("Input.dispatchMouseEvent", {
 				type,
 				...at,
-				button: "left",
-				buttons: type === "mousePressed" ? 1 : 0,
+				button: which,
+				buttons: type === "mouseReleased" ? 0 : which === "left" ? 1 : 2,
 				clickCount: 1,
 			});
 		/** A press where the pointer is: a frame that shows it, then the press. */
@@ -638,6 +638,27 @@ ${before}`,
 		await pause(350);
 		await take(900);
 
+		// A chat marked as unread, from its menu: its dot is back. Closer: the sidebar, the whole menu above the caption.
+		const list: Camera = { x: -44, y: -8, zoom: 1.9 };
+		caption("Mark as unread", "Right-click a chat you want to come back to", list, true);
+		await take(200);
+		const back = (await found(withText("[data-coding-places] [data-coding-item-of=session]", "Fix login")))!;
+		await glide(back.x + 120, back.y + back.height / 2 + 3, 360);
+		await take(110, { click: true });
+		await button("mousePressed", "right");
+		await button("mouseReleased", "right");
+		const mark = withText('[data-coding-context-menu] [role="menuitem"]', "Mark as unread");
+		await page.browser.wait(`(${mark}) !== undefined`);
+		await pause(300);
+		await take(700);
+		await onto(mark, 300);
+		await press();
+		await waitGone("[data-coding-context-menu]");
+		await waitFor('[data-coding-places] [data-session-mark="unread"]');
+		await glide(back.x + 170, back.y + back.height * 3, 240);
+		await pause(300);
+		await take(1300);
+
 		// The limits, closer: the window's bottom left corner, its bottom edge as far above the caption as in the whole.
 		const foot: Camera = { x: -44, y: FILM.height - 397, zoom: 2.4 };
 		caption("Limits", "How much of your Claude and Codex plans is used", foot, true);
@@ -703,6 +724,31 @@ ${before}`,
 		await take(1000);
 		await pause(3000);
 		await take(1100);
+
+		// The line between the two dragged to the edge: one area with tabs. The chat's tab dragged out: two again.
+		caption("Two areas into one", "Drag the line to the edge: the chat becomes a tab");
+		const line = (await divider())!;
+		await glide(line.x + line.width / 2, FILM.height / 2, 480);
+		await take(400);
+		await grab();
+		await glide(SIDEBAR + 8 + 70, FILM.height / 2, 780);
+		await waitFor("[data-frame-merge]");
+		await pause(250);
+		await take(1100);
+		await drop();
+		await page.browser.wait(`document.querySelectorAll('[data-coding-area] [data-pane-group]').length === 1`);
+		await pause(400);
+		await take(1700);
+		caption("Two areas into one", "Drag its tab out, and they are side by side again");
+		await onto(one('[data-pane-tab="transcript"]'), 480);
+		await grab();
+		await glide(SIDEBAR + 8 + 110, FILM.height / 2, 720);
+		await pause(150);
+		await take(900);
+		await drop();
+		await page.browser.wait(`document.querySelectorAll('[data-coding-area] [data-pane-group]').length === 2`);
+		await pause(500);
+		await take(1700);
 
 		// Every session's graph, and what one card did.
 		caption("Agent Graph", "Every session, turn, tool call and subagent");

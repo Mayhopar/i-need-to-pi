@@ -2,7 +2,7 @@
 
 A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
-![A tour of I need to Pi: the look, the limits, the apps beside a chat, the task board, the agent graph and the pipeline's panel](docs/tour.gif)
+![A tour of I need to Pi: the look, a chat marked as unread, the limits, the apps beside a chat, the task board, two areas made one, the agent graph and the pipeline's panel](docs/tour.gif)
 
 | Dark | Light |
 | --- | --- |
@@ -50,6 +50,7 @@ Seven plugins, each with its own switch:
 - **Thin icons** all over, and one scale of rounded corners.
 - **A chat alone has no tab row.** No "Chat" tab and no + above it: the chat starts at the top of the card.
 - **Archive on every chat** you point at in the sidebar.
+- **Mark as unread:** right-click a chat you want to come back to, and its dot is back until you open it.
 - **Drag the sidebar into your order:** chats among chats, projects among projects. Drop a chat on a project to move it there.
 - **Your account** is your initial at the sidebar's foot, next to the limits.
 
@@ -60,6 +61,8 @@ Seven plugins, each with its own switch:
 The button at the top right of the window opens the right panel of a chat. With nothing open it lists what can stand there: the bundle's apps first, then Pi's own views. With views open it hides them, and shows them again as they were.
 
 Pin an app in that list and its button stays in the top bar.
+
+**Need the whole width?** Drag the line between the chat and an app to the edge, and the two become one area with tabs. Drag a tab out to have them side by side again.
 
 ![The Apps list beside a chat, two apps pinned in the top bar](docs/apps.png)
 
