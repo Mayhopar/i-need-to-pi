@@ -16,6 +16,9 @@ export const AppsPane = plugin("local.frame").sidePart<undefined>("apps");
 /** The page's session areas. */
 export const areas = new Areas<SessionTabs>();
 
+/** What puts an area's chat back beside the tabs it shares its group with, by the area's key (merge.tsx sets it). */
+export const pulls = new WeakMap<object, () => void>();
+
 /** Pi's own "Zoom pane": the focused pane's group drawn alone, the others kept mounted out of sight; again to end. */
 const ZOOM = "pi.layout.zoom";
 
@@ -31,6 +34,19 @@ function visibleOf(tabs: SessionTabs, narrow: boolean): readonly string[] {
 	return [...element.querySelectorAll("[data-pane-body][data-pane]")].flatMap((body) =>
 		body.getClientRects().length === 0 ? [] : (body.getAttribute("data-pane") ?? []),
 	);
+}
+
+/** The views that are tabs of the chat's own group in area `tabs`; none on a phone, which draws no groups. */
+function mergedOf(tabs: SessionTabs, narrow: boolean): readonly string[] {
+	const chat = chatOf(tabs);
+	if (narrow || chat === undefined) return [];
+	const group = tabs.area.current
+		?.querySelector(`[data-pane-tab="${CSS.escape(chat)}"]`)
+		?.closest("[data-pane-group]");
+	return [...(group?.querySelectorAll("[data-pane-tab]") ?? [])].flatMap((tab) => {
+		const pane = tab.getAttribute("data-pane-tab");
+		return pane === null || pane === chat ? [] : [pane];
+	});
 }
 
 /** Whether area `tabs` draws the chat's group alone (zoomed), the views beside it out of sight. */
@@ -55,9 +71,9 @@ export function zoom(tabs: SessionTabs): boolean {
 }
 
 /**
- * Tells the page's store of the session area it is drawn in: nothing outside an area. Draws nothing. Mounted by the
- * composer of every conversation (a part of its footer) and by the launcher, so an area a person can write in is
- * always linked, and one they can only read is once the launcher shows.
+ * Tells the page's store of the session area it is drawn in: nothing outside an area. Draws nothing. Mounted beside
+ * the area's pane layout on a desktop (merge.tsx), so also while the chat is a tab out of sight; on a phone, which has
+ * no such layout, by the composer of every conversation (a part of its footer) and by the launcher.
  */
 export function AreaLink() {
 	const tabs = useSessionTabs();
@@ -71,7 +87,11 @@ function Linked({ tabs }: { readonly tabs: SessionTabs }) {
 	useEffect(() => {
 		// A hide asked for while another view had the focus: done now that the chat has it.
 		if (areas.wanted(tabs.area) && tabs.shown === chatOf(tabs) && areas.take(tabs.area, Date.now())) zoom(tabs);
-		return areas.link(tabs.area, tabs, { visible: visibleOf(tabs, narrow), hidden: hiddenOf(tabs, narrow) });
+		return areas.link(tabs.area, tabs, {
+			visible: visibleOf(tabs, narrow),
+			merged: mergedOf(tabs, narrow),
+			hidden: hiddenOf(tabs, narrow),
+		});
 	}, [tabs, narrow]);
 	return null;
 }

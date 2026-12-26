@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Areas, WANT_MS } from "../areas.ts";
 
-const SHOWN = { visible: [], hidden: false };
+const SHOWN = { visible: [], merged: [], hidden: false };
 
 it("answers the area linked last, and the one before once that goes", () => {
 	const areas = new Areas<string>();
@@ -10,12 +10,18 @@ it("answers the area linked last, and the one before once that goes", () => {
 	let told = 0;
 	areas.subscribe(() => told++);
 	assert.equal(areas.now().link, undefined);
-	const unlinkA = areas.link(a, "a's tabs", { visible: ["side:x"], hidden: true });
+	const unlinkA = areas.link(a, "a's tabs", { visible: ["side:x"], merged: ["side:y"], hidden: true });
 	const unlinkB = areas.link(b, "b's tabs", SHOWN);
 	assert.equal(areas.now().link?.tabs, "b's tabs");
 	assert.equal(told, 2);
 	unlinkB();
-	assert.deepEqual(areas.now().link, { key: a, tabs: "a's tabs", visible: ["side:x"], hidden: true });
+	assert.deepEqual(areas.now().link, {
+		key: a,
+		tabs: "a's tabs",
+		visible: ["side:x"],
+		merged: ["side:y"],
+		hidden: true,
+	});
 	unlinkA();
 	// Taken back twice: once.
 	unlinkA();

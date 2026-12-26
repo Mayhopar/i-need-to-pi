@@ -1,8 +1,11 @@
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, Translations, until } from "@earendil-works/pi-roam/v1";
 import { Components, componentOf, pageHold, plugin, UndoIcon } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarView } from "@earendil-works/pi-roam/v1/web/chrome";
 import type * as Coding from "@earendil-works/pi-roam/v1/web/coding";
+import type { ComponentEntry } from "@earendil-works/pi-roam/v1/web/kit";
+import { PaneLayout, type PaneLayoutProps } from "@earendil-works/pi-roam/v1/web/layout";
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { ComponentType } from "react";
 import { FootAccount } from "./account.tsx";
 import { AppsIcon } from "./apps-icons.tsx";
 import { RowArchive } from "./archive.tsx";
@@ -12,6 +15,7 @@ import { arrangedList, mounted, RowDrag } from "./drag.tsx";
 import "./frame.css";
 import { Icons } from "./icons.tsx";
 import { Launcher, LauncherDoor } from "./launcher.tsx";
+import { withMerge } from "./merge.tsx";
 import { messages } from "./messages.ts";
 
 // Named here instead of imported from Coding's contract: Pi Roam 1.10.0 refuses to build a contract import when it was
@@ -30,7 +34,18 @@ function RailChrome() {
 	);
 }
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	// Pi's pane layout, drawn by ours: the page's own is read before ours takes its place, and still draws everything.
+	contribute(host, "local.frame.panes", (self) => {
+		const replacing = self.writable<readonly ComponentEntry[]>([]);
+		self.contribute(Components, replacing);
+		const components = self.registry(Components);
+		self.onLive(async (ctx) => {
+			const all = await until(components, (value) => value.has(PaneLayout.name), ctx);
+			const BuiltIn = all.get(PaneLayout.name)?.value.component as ComponentType<PaneLayoutProps> | undefined;
+			if (BuiltIn !== undefined) replacing.set([componentOf(PaneLayout, withMerge(BuiltIn), { replaces: true })]);
+		});
+	});
 	pageHold(self, Icons);
 	// The title bar: the sidebar's toggle at its start, the pinned apps and the right panel's toggle at its end.
 	self.contribute(Components, [componentOf(TitleBarView, Bar, { replaces: true })]);

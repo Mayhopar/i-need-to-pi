@@ -24,7 +24,7 @@ import { useFootAccount } from "./account.tsx";
 import styles from "./apps.module.css";
 import { type Area, edgeOf, type PinAt, panelDoes, panelPressed, partOfPane, pinDoes, pinPressed } from "./apps.ts";
 import { PanelLeftIcon, PanelRightIcon } from "./apps-icons.tsx";
-import { type AppRow, AppsPane, areas, chatOf, openApp, useAreas, usePins, useRows, zoom } from "./area.tsx";
+import { type AppRow, AppsPane, areas, chatOf, openApp, pulls, useAreas, usePins, useRows, zoom } from "./area.tsx";
 import type { AreasNow } from "./areas.ts";
 
 /** The sidebar toggle's id in the bar. */
@@ -172,10 +172,11 @@ function paneOf(tabs: SessionTabs, part: string) {
 /** Where the area on the page stands for the right panel's toggle. */
 function areaAt(now: AreasNow<SessionTabs>, narrow: boolean): Area {
 	const { link } = now;
-	if (link === undefined) return { phone: narrow, views: 0, hidden: false, chat: true };
+	if (link === undefined) return { phone: narrow, views: 0, merged: 0, hidden: false, chat: true };
 	return {
 		phone: narrow,
 		views: link.tabs.views.filter((view) => view.kind !== "transcript").length,
+		merged: link.merged.length,
 		hidden: link.hidden,
 		chat: link.tabs.shown === chatOf(link.tabs),
 	};
@@ -191,18 +192,22 @@ function pressPanel(now: AreasNow<SessionTabs>, narrow: boolean): void {
 	}
 	const { key, tabs } = link;
 	const chat = chatOf(tabs);
-	const beside = tabs.views.filter((view) => view.kind !== "transcript");
+	const views = tabs.views.filter((view) => view.kind !== "transcript");
 	areas.want(key, null);
 	switch (panelDoes(areaAt(now, narrow))) {
 		case "launcher":
 			tabs.open({ kind: "part", part: AppsPane.part });
+			break;
+		case "apart":
+			pulls.get(key)?.();
 			break;
 		case "show":
 			zoom(tabs);
 			break;
 		case "hide": {
 			// The launcher is only a way in: it closes. Every other view stays open, out of sight.
-			const launcher = paneOf(tabs, AppsPane.part);
+			const beside = views.filter((view) => !link.merged.includes(view.pane));
+			const launcher = beside.find((view) => partOfPane(view.pane) === AppsPane.part);
 			if (launcher !== undefined) tabs.close([launcher.pane]);
 			if (beside.length === (launcher === undefined ? 0 : 1) || chat === undefined) break;
 			// Pi shows one group alone by zooming the focused pane's: with the chat focused, now; else once it is.
@@ -217,7 +222,7 @@ function pressPanel(now: AreasNow<SessionTabs>, narrow: boolean): void {
 			if (chat !== undefined) tabs.show(chat);
 			break;
 		case "last": {
-			const last = beside.at(-1);
+			const last = views.at(-1);
 			if (last !== undefined) tabs.show(last.pane);
 			break;
 		}

@@ -577,6 +577,183 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				await waitGone(APPS);
 				assert.deepEqual(page.browser.errors, []);
 			});
+
+			/** The tabs of each group of the session's area, in order, the one that shows marked `*`. */
+			const GROUPS = `[...document.querySelectorAll('[data-coding-area] [data-pane-group]')].map((group) => [...group.querySelectorAll('[data-pane-tab]')].map((tab) => tab.dataset.paneTab.replace('side:local.', '').replace('.pane', '') + (tab.hasAttribute('data-active') ? '*' : '')).join(' '))`;
+			const waitGroups = (...expected: string[]) =>
+				page.browser.wait(`JSON.stringify(${GROUPS}) === ${JSON.stringify(JSON.stringify(expected))}`);
+			const LINE = "[data-coding-area] [data-pane-divider]";
+			const GOES = '[data-frame-merge="goes"]';
+			/** Opens `parts` beside the chat from their pins (made in the launcher the first time), the last one shown. */
+			const pinned = async () => {
+				await page.browser.click(PANEL);
+				await waitFor(APPS);
+				for (const part of [TASKS, GRAPH])
+					if (!(await exists(`[data-frame-pinned="${part}"]`)))
+						await page.browser.click(`[data-frame-pin="${part}"]`);
+				await waitFor(`[data-frame-pinned="${GRAPH}"]`);
+				await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
+				await waitGone(APPS);
+				await waitGroups("transcript*", "tasks*");
+			};
+			const closeAll = async () => {
+				await page.browser.click("[data-pane-group]:has([data-pane-close]) [data-pane-group-menu]");
+				const all = `[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Close all')`;
+				await page.browser.wait(`${all} !== undefined`);
+				await js(`${all}.click()`);
+			};
+
+			it("the line dragged far left makes the chat a tab before the others, which keep showing", async () => {
+				await openSession();
+				await pinned();
+				const card = (await box("[data-coding-app] > main"))!;
+				const chat = (await box(CHAT))!;
+				// Not far enough: the two stay, and nothing fades.
+				await page.browser.drag(LINE, card.left + 260, 500, async () => assert.equal(await exists(GOES), false));
+				await waitGroups("transcript*", "tasks*");
+				assert.ok((await box(CHAT))!.width < chat.width);
+				// Far, and back before letting go: the same.
+				await page.browser.drag(LINE, card.left + 90, 500, async () => {
+					await waitFor(GOES);
+					assert.equal(await exists(`${GOES} ${CHAT_TAB}`), true);
+					await shot("merge-left");
+					await page.browser.colorScheme("dark");
+					await new Promise((done) => setTimeout(done, 400));
+					await shot("merge-left-dark");
+					await page.browser.colorScheme("light");
+					await page.browser.call("Input.dispatchMouseEvent", {
+						type: "mouseMoved",
+						x: card.left + 400,
+						y: 500,
+						button: "left",
+						buttons: 1,
+					});
+					await waitGone(GOES);
+					await page.browser.call("Input.dispatchMouseEvent", {
+						type: "mouseReleased",
+						x: card.left + 400,
+						y: 500,
+						button: "left",
+						buttons: 0,
+						clickCount: 1,
+					});
+				});
+				await waitGroups("transcript*", "tasks*");
+				// The chat has the focus, as while a person writes in it: the board shows all the same.
+				await page.browser.click(`${CHAT} [data-composer] [contenteditable], ${CHAT} [data-composer] textarea`);
+				await waitAttr("[data-coding-area]", "data-coding-area", "transcript");
+				await page.browser.drag(LINE, card.left + 90, 500);
+				await waitGroups("transcript tasks*");
+				await waitAttr("[data-coding-area]", "data-coding-area", `side:${TASKS}`);
+				assert.equal(await exists("[data-frame-merge]"), false);
+				assert.equal(await exists(LINE), false);
+				const board = (await box("[data-coding-session] [data-tasks]"))!;
+				assert.ok(board.width > card.width - 60, JSON.stringify({ board, card }));
+				// Both tabs are there to press, and to drag; the chat's own can't close.
+				assert.notEqual(await box(CHAT_TAB), null);
+				assert.equal(await exists('[data-pane-close="transcript"]'), false);
+				assert.equal(await exists(`[data-pane-close="side:${TASKS}"]`), true);
+				await shot("merged-left");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("merged, an app opened is one more tab, and closing them all leaves the chat, the next one beside it", async () => {
+				await waitFor(`[data-frame-pinned="${GRAPH}"]`);
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGroups("transcript tasks graph*");
+				await page.browser.click(`${CHAT_TAB} [role="tab"]`);
+				await waitGroups("transcript* tasks graph");
+				// From the "+" too, where Pi would split.
+				await page.browser.click("[data-coding-add]");
+				await waitFor('[data-coding-add-item="local.frame.apps"]');
+				await page.browser.click('[data-coding-add-item="local.frame.apps"]');
+				await waitGroups("transcript tasks graph frame.apps*");
+				await shot("merged-more");
+				await closeAll();
+				await waitGroups("transcript*");
+				assert.equal(await box(CHAT_TAB), null);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				// The chat is drawn on as it was: never out of sight in between.
+				await js(`void (document.querySelector('${CHAT} [data-composer]').dataset.same = '')`);
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGroups("transcript*", "graph*");
+				assert.equal(await exists(`${CHAT} [data-composer][data-same]`), true);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("the line dragged far right makes the others tabs after the chat, and the toggle puts them back", async () => {
+				await page.browser.click(`[data-frame-pinned="${TASKS}"]`);
+				await waitGroups("transcript*", "graph tasks*");
+				const card = (await box("[data-coding-app] > main"))!;
+				// Escape while the side is faded: nothing merges.
+				await page.browser.drag(LINE, card.right - 60, 500, async () => {
+					await waitFor(GOES);
+					assert.equal(await exists(`${GOES} [data-pane-tab="side:${TASKS}"]`), true);
+					await shot("merge-right");
+					await page.browser.escape();
+					await waitGone(GOES);
+				});
+				await waitGroups("transcript*", "graph tasks*");
+				await page.browser.drag(LINE, card.right - 60, 500);
+				await waitGroups("transcript* graph tasks");
+				await waitAttr("[data-coding-area]", "data-coding-area", "transcript");
+				assert.ok((await box(CHAT))!.width > card.width - 4);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				await shot("merged-right");
+				await page.browser.click(PANEL);
+				await waitGroups("transcript*", "graph* tasks");
+				await waitAttr(PANEL, "aria-pressed", "true");
+				assert.ok((await box(CHAT))!.right < (await box(pane(GRAPH)))!.left);
+				await shot("apart");
+				// The toggle again hides what stands beside the chat, as before.
+				await page.browser.click(PANEL);
+				await waitAttr(PANEL, "aria-pressed", "false");
+				await page.browser.click(PANEL);
+				await waitAttr(PANEL, "aria-pressed", "true");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("merged, a tab dragged to a side of the content stands there again", async () => {
+				const card = (await box("[data-coding-app] > main"))!;
+				await page.browser.drag(LINE, card.left + 60, 500);
+				await waitGroups("transcript graph* tasks");
+				// The chat to the left.
+				await page.browser.drag(`${CHAT_TAB} [role="tab"]`, card.left + 60, 500, () => shot("drag-chat-out"));
+				await waitGroups("transcript*", "graph* tasks");
+				const line = (await box(LINE))!;
+				assert.ok(Math.abs(line.left - (card.left + card.width / 2)) < 4, JSON.stringify({ line, card }));
+				// The board to the right, out of one area again: the graph stays a tab beside the chat's.
+				await page.browser.drag(LINE, card.right - 60, 500);
+				await waitGroups("transcript* graph tasks");
+				await page.browser.drag(`${pane(TASKS)} [role="tab"]`, card.right - 60, 500);
+				await waitGroups("transcript* graph", "tasks*");
+				assert.deepEqual(page.browser.errors, []);
+			});
+
+			it("of three areas only the two beside the line merge, and the third keeps its width", async () => {
+				const card = (await box("[data-coding-app] > main"))!;
+				await page.browser.drag(`${pane(GRAPH)} [role="tab"]`, (await box(CHAT))!.right - 20, 500);
+				await waitGroups("transcript*", "graph*", "tasks*");
+				const chat = (await box(CHAT))!;
+				await page.browser.drag('[data-coding-area] [data-pane-divider="1"]', chat.right + 40, 500, () =>
+					waitFor(GOES),
+				);
+				await waitGroups("transcript*", "graph tasks*");
+				const after = (await box(CHAT))!;
+				assert.ok(Math.abs(after.width - chat.width) < 2, JSON.stringify({ chat, after }));
+				// The middle one into the chat's, and closed there: the next app stands beside the chat, not over it.
+				await page.browser.drag(`${pane(TASKS)} [role="tab"]`, card.right - 20, 500);
+				await waitGroups("transcript*", "graph*", "tasks*");
+				await page.browser.drag(LINE, (await box(`[data-pane-body][data-pane="side:${GRAPH}"]`))!.right - 40, 500);
+				await waitGroups("transcript* graph", "tasks*");
+				await page.browser.click(`${pane(GRAPH)} [role="tab"]`);
+				await page.browser.click(`[data-pane-close="side:${GRAPH}"]`);
+				await waitGroups("transcript*", "tasks*");
+				await page.browser.click(`[data-frame-pinned="${GRAPH}"]`);
+				await waitGroups("transcript*", "graph*", "tasks*");
+				assert.deepEqual(page.browser.errors, []);
+			});
 		} else {
 			it("on a phone the toggle shows the launcher in the chat's place, and the chat again", async () => {
 				await openSession();

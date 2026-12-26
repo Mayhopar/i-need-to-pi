@@ -14,7 +14,20 @@ The button at the top right of the window opens the right panel of a chat.
 - **Views open:** it hides them, and the chat takes the room. Press again and they are back as they were, also after a reload. Opening a view while they are hidden shows them all again.
 - **Pin an app** with the pin on its row. A pinned app is a button in the top bar, just before the panel button: press it to open the app beside the chat, again to close it. On a page with no chat, a pinned Agent Graph opens the whole graph, and a press goes back; apps with nothing to show there are not drawn. Nothing is pinned at first. Pins are kept in this browser or app.
 
-A chat alone in its pane has no tab row: no "Chat" tab and no **+** beside it. The views beside it keep their tabs and their **+**, which also offers the session's own things and New…. If you drag a view in as a second tab of the chat's pane, the chat's tab and **+** are back.
+A chat alone in its pane has no tab row: no "Chat" tab and no **+** beside it. The views beside it keep their tabs and their **+**, which also offers the session's own things and New…. With a second tab in the chat's pane, the chat's tab and **+** are back.
+
+## Two areas into one
+
+Drag the line between the chat and what stands beside it all the way to one side, and the two become one area with tabs.
+
+- **Far left:** the chat becomes the first tab, and the view you had beside it takes the whole width.
+- **Far right:** what stands beside the chat becomes tabs after it, and the chat takes the whole width.
+
+With more than two areas side by side, only the two on either side of the line you drag become one; the others keep their place and width.
+
+The side that is about to become tabs fades while you drag. Let go to merge, or drag back to keep both. An app you open meanwhile is one more tab.
+
+To put them side by side again, drag the chat's tab to the left of the content, or another tab to the right. The button at the top right does it too: it puts everything but the chat back on the right. Every tab but the chat closes with its ×, or all at once with **Close all** under ⋯.
 
 On a phone one view shows at a time: the button shows Apps, or the last view, in the chat's place, and the chat again.
 
@@ -31,7 +44,9 @@ The desktop app draws its own back, forward, Pi and server buttons at the top of
 
 ## How it works
 
-One stylesheet, `frame.css`, the Archive button, dragging, the apps' parts, and the icons, which are swapped by the shape Pi draws. Your order is only `order` in CSS: Pi's list underneath stays its own. The stylesheet finds Pi's parts by their data attributes. If an update renames one, that part goes back to its usual look. Phones keep Pi's layout.
+One stylesheet, `frame.css`, the Archive button, dragging, the apps' parts, merging, and the icons, which are swapped by the shape Pi draws. Your order is only `order` in CSS: Pi's list underneath stays its own. The stylesheet finds Pi's parts by their data attributes. If an update renames one, that part goes back to its usual look. Phones keep Pi's layout.
+
+Merging two areas is Pi's own arrangement too. Framelift draws Pi's pane layout and changes one thing: letting the line go near an edge moves the tabs instead of resizing. If Pi changes that layout's parts, the line is a plain one again.
 
 Hiding the views is Pi's own "Zoom pane" on the chat (Cmd+; then Z does the same), run for you; Pi keeps it with the rest of a chat's arrangement.
 

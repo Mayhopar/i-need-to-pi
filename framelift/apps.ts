@@ -92,13 +92,14 @@ export function partOfPane(pane: string): string | undefined {
 }
 
 /**
- * Where a session's area stands for the bar: `phone` (one view at a time), how many views are open beside the chat
- * (`views`, the launcher among them), whether they are hidden (`hidden`, never on a phone) and whether the chat is the
- * view shown (`chat`).
+ * Where a session's area stands for the bar: `phone` (one view at a time), how many views are open but the chat
+ * (`views`, the launcher among them), how many of them are tabs of the chat's own group (`merged`, 0 on a phone),
+ * whether those beside it are hidden (`hidden`, never on a phone) and whether the chat is the view shown (`chat`).
  */
 export type Area = {
 	readonly phone: boolean;
 	readonly views: number;
+	readonly merged: number;
 	readonly hidden: boolean;
 	readonly chat: boolean;
 };
@@ -106,16 +107,18 @@ export type Area = {
 /** Whether the right-panel toggle reads pressed: views show beside the chat; on a phone, one shows in its place. */
 export function panelPressed(at: Area): boolean {
 	if (at.phone) return !at.chat;
-	return at.views > 0 && !at.hidden;
+	return at.views > at.merged && !at.hidden;
 }
 
 /**
- * What a press of the right-panel toggle does: with nothing open the `launcher`; with views hidden `show` them; with
- * views showing `hide` them. On a phone the `chat` again while a view shows, else the `last` view, else the launcher.
+ * What a press of the right-panel toggle does: with nothing open the `launcher`; with every view a tab of the chat's
+ * group, those `apart` from it again; with views hidden `show` them; with views showing `hide` them. On a phone the
+ * `chat` again while a view shows, else the `last` view, else the launcher.
  */
-export function panelDoes(at: Area): "launcher" | "show" | "hide" | "chat" | "last" {
+export function panelDoes(at: Area): "launcher" | "apart" | "show" | "hide" | "chat" | "last" {
 	if (at.phone) return at.chat ? (at.views > 0 ? "last" : "launcher") : "chat";
 	if (at.views === 0) return "launcher";
+	if (at.views === at.merged) return "apart";
 	return at.hidden ? "show" : "hide";
 }
 

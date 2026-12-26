@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.0]
+
+- Drag the line between the chat and what stands beside it to one side, and the two become one area with tabs, the chat first. Drag a tab out to the left or right, or press the button at the top right, to have them side by side again.
+- An app opened while they are one area is one more tab. With every tab but the chat closed, the next one opens beside it.
+
 ## [0.16.0]
 
 - A chat alone in its pane shows no "Chat" tab and no + beside it. The button at the top right opens what can stand beside the chat; a view there keeps its tabs and its +.

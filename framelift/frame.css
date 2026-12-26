@@ -238,6 +238,28 @@ svg[data-frame-icon] > path {
 	[data-title-row="up"] [data-pane-tabs][data-top-band][data-pane-solo="transcript"] > * {
 		display: none;
 	}
+
+	/* The line between two areas, dragged so far that letting go makes them one (merge.tsx): the side that becomes tabs
+	   fades, and the one that takes them has the look of Pi's own place to drop a tab. */
+	[data-frame-merge="goes"] {
+		opacity: 0.3;
+		transition: opacity 120ms;
+	}
+
+	[data-frame-merge="stays"] {
+		position: relative;
+	}
+
+	[data-frame-merge="stays"]::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-fill-ghost-neutral-active);
+		pointer-events: none;
+	}
 }
 
 @media (width >= 48rem) {
