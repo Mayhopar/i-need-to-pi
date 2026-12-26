@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.0]
+
+- Mark as unread in a chat's menu in the sidebar: its dot is back until you open the chat again. A chat with a dot offers Mark as read.
+
 ## [0.17.0]
 
 - Drag the line between the chat and what stands beside it to one side, and the two become one area with tabs, the chat first. Drag a tab out to the left or right, or press the button at the top right, to have them side by side again.

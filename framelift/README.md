@@ -33,6 +33,10 @@ On a phone one view shows at a time: the button shows Apps, or the last view, in
 
 Your account is your initial at the bottom left of the sidebar: it opens your settings, and pointing at it says your name. On a phone, and on pages without the sidebar (Home, the whole graph), your name stays at the top right. The sidebar's collapse button is in the top bar, over the left edge of the content: it moves with that edge as you drag the sidebar wider or narrower, and when the edge would take it under the app's own controls at the top left (a collapsed sidebar in the Mac app) it stops right after them. On a phone Pi's own ☰ opens the sidebar.
 
+## Mark a chat as unread
+
+Right-click a chat in the sidebar, or press its ⋯, and choose **Mark as unread**. Its dot is back until you open the chat again. A chat with a dot offers **Mark as read** instead. The marks are kept on your Pi, so your phone shows them too.
+
 ## Drag the sidebar
 
 - **Put it in your order:** drag a chat among chats, a project among projects, a pinned chat among pinned ones. New chats still come first, new projects last. **Reset order** in a row's menu goes back to Pi's.

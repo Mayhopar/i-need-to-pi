@@ -326,6 +326,39 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				assert.deepEqual(page.browser.errors, []);
 			});
 
+			it("a chat read is marked as unread from its menu, until it is opened again or marked as read", async () => {
+				await openSession();
+				const item = `[data-coding-item="${fix}"]`;
+				const dot = `${item} [data-session-mark="unread"]`;
+				const choose = async (words: string) => {
+					const at = (await box(item))!;
+					const [x, y] = [at.left + 60, (at.top + at.bottom) / 2];
+					for (const type of ["mousePressed", "mouseReleased"])
+						await page.browser.call("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+					const found = `[...document.querySelectorAll('[data-coding-context-menu] [role="menuitem"]')].find((each) => each.textContent === '${words}')`;
+					await page.browser.wait(`${found} !== undefined`);
+					await shot(words.replaceAll(" ", "-").toLowerCase());
+					await js(`${found}.click()`);
+					await waitGone("[data-coding-context-menu]");
+				};
+				assert.equal(await exists(dot), false);
+				await choose("Mark as unread");
+				await waitFor(dot);
+				await shot("marked-unread");
+				await choose("Mark as read");
+				await waitGone(dot);
+				await choose("Mark as unread");
+				await waitFor(dot);
+				// Kept: elsewhere, and after a reload. Opened, it is read.
+				await page.open("/?app=pi.coding.app");
+				await page.browser.click("[data-coding-fold]");
+				await waitFor(dot);
+				await page.browser.click(`${item} [data-coding-row]`);
+				await waitFor("[data-coding-session]");
+				await waitGone(dot);
+				assert.deepEqual(page.browser.errors, []);
+			});
+
 			it("the bar's icon buttons have the box of the buttons at the sidebar's foot", async () => {
 				await openSession();
 				await page.browser.click(PANEL);

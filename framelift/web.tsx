@@ -1,9 +1,17 @@
-import { contribute, defineFacet, Translations, until } from "@earendil-works/pi-roam/v1";
+import {
+	contribute,
+	defineFacet,
+	type FacetHost,
+	type PiRoamPrincipal,
+	Translations,
+	until,
+} from "@earendil-works/pi-roam/v1";
 import { Components, componentOf, pageHold, plugin, UndoIcon } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarView } from "@earendil-works/pi-roam/v1/web/chrome";
 import type * as Coding from "@earendil-works/pi-roam/v1/web/coding";
-import type { ComponentEntry } from "@earendil-works/pi-roam/v1/web/kit";
-import { PaneLayout, type PaneLayoutProps } from "@earendil-works/pi-roam/v1/web/layout";
+import { RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import type { ComponentEntry, ComponentToken } from "@earendil-works/pi-roam/v1/web/kit";
+import { PaneLayout } from "@earendil-works/pi-roam/v1/web/layout";
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentType } from "react";
 import { FootAccount } from "./account.tsx";
@@ -17,6 +25,8 @@ import { Icons } from "./icons.tsx";
 import { Launcher, LauncherDoor } from "./launcher.tsx";
 import { withMerge } from "./merge.tsx";
 import { messages } from "./messages.ts";
+import { framePlugin } from "./plugin.ts";
+import { MarksLink, markActions, withLeftUnread } from "./unread.tsx";
 
 // Named here instead of imported from Coding's contract: Pi Roam 1.10.0 refuses to build a contract import when it was
 // started through a path spelled in another case than the folder's.
@@ -24,28 +34,43 @@ const coding = plugin("pi.coding");
 const CodingRailSections: typeof Coding.CodingRailSections = coding.registry("rail-sections", { version: 1 });
 const CodingRailActions: typeof Coding.CodingRailActions = coding.registry("rail-actions", { version: 1 });
 
-/** The frame's own parts drawn from inside the sidebar: its toggle (in the title bar) and the account (at its foot). */
+/**
+ * The frame's own parts drawn from inside the sidebar: its toggle (in the title bar), the account (at its foot) and the
+ * marks its menus set.
+ */
 function RailChrome() {
 	return (
 		<>
 			<RailToggle />
 			<FootAccount />
+			<MarksLink />
 		</>
 	);
 }
 
-export default defineFacet((host, self) => {
-	// Pi's pane layout, drawn by ours: the page's own is read before ours takes its place, and still draws everything.
-	contribute(host, "local.frame.panes", (self) => {
+/** Draws component `token` through `around`, which gets the page's own, read before ours takes its place. */
+function standIn<Props>(
+	host: FacetHost<PiRoamPrincipal>,
+	name: string,
+	token: ComponentToken<Props>,
+	around: (BuiltIn: ComponentType<Props>) => ComponentType<Props>,
+): void {
+	contribute(host, framePlugin.id(name), (self) => {
 		const replacing = self.writable<readonly ComponentEntry[]>([]);
 		self.contribute(Components, replacing);
 		const components = self.registry(Components);
 		self.onLive(async (ctx) => {
-			const all = await until(components, (value) => value.has(PaneLayout.name), ctx);
-			const BuiltIn = all.get(PaneLayout.name)?.value.component as ComponentType<PaneLayoutProps> | undefined;
-			if (BuiltIn !== undefined) replacing.set([componentOf(PaneLayout, withMerge(BuiltIn), { replaces: true })]);
+			const all = await until(components, (value) => value.has(token.name), ctx);
+			const BuiltIn = all.get(token.name)?.value.component as ComponentType<Props> | undefined;
+			if (BuiltIn !== undefined) replacing.set([componentOf(token, around(BuiltIn), { replaces: true })]);
 		});
 	});
+}
+
+export default defineFacet((host, self) => {
+	// Pi's pane layout and its sidebar's rows, drawn by ours.
+	standIn(host, "panes", PaneLayout, withMerge);
+	standIn(host, "rows", RailRowView, withLeftUnread);
 	pageHold(self, Icons);
 	// The title bar: the sidebar's toggle at its start, the pinned apps and the right panel's toggle at its end.
 	self.contribute(Components, [componentOf(TitleBarView, Bar, { replaces: true })]);
@@ -70,6 +95,7 @@ export default defineFacet((host, self) => {
 		{ slot: "body", part: "local.frame.chrome", order: 1002, component: RailChrome },
 	]);
 	self.contribute(CodingRailActions, [
+		...markActions,
 		{
 			id: "local.frame.reset-order",
 			title: messages.message("resetOrder"),

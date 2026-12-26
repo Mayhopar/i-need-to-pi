@@ -10,6 +10,7 @@ import { useEffect, useEffectEvent } from "react";
 import styles from "./apps.module.css";
 import { PinIcon } from "./apps-icons.tsx";
 import { type AppRow, AreaLink, areas, openApp, togglePin, usePins, useRows } from "./area.tsx";
+import { useOpened } from "./unread.tsx";
 
 /** The pane (see the file's head). */
 export function Launcher(_props: SidePartProps<undefined>) {
@@ -97,9 +98,11 @@ function Group({
 /**
  * The launcher's part in every session's frame, also while it is closed (a side entry's `commands`): it tells the
  * title bar's toggle that a session's area is on the page and how to open the launcher in it, for an area nothing
- * else of ours is drawn in (a reader with no composer). Draws nothing.
+ * else of ours is drawn in (a reader with no composer). It also takes a chat's "Mark as unread" back as the chat is
+ * opened (unread.tsx). Draws nothing.
  */
-export function LauncherDoor({ open }: SideCommandsProps<undefined>) {
+export function LauncherDoor({ session, open }: SideCommandsProps<undefined>) {
+	useOpened(session);
 	// The frame hands a new function each render: the one of the moment is called.
 	const opened = useEffectEvent(() => open());
 	useEffect(() => areas.opener(() => opened()), []);
