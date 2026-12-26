@@ -25,6 +25,7 @@ import { Launcher, LauncherDoor } from "./launcher.tsx";
 import { withMerge } from "./merge.tsx";
 import { messages } from "./messages.ts";
 import { framePlugin } from "./plugin.ts";
+import { TypingFocus } from "./typing.tsx";
 import { MarksLink, markActions, withLeftUnread } from "./unread.tsx";
 
 /**
@@ -65,6 +66,7 @@ export default defineFacet((host, self) => {
 	standIn(host, "panes", PaneLayout, withMerge);
 	standIn(host, "rows", RailRowView, withLeftUnread);
 	pageHold(self, Icons);
+	pageHold(self, TypingFocus);
 	// The title bar: the sidebar's toggle at its start, the pinned apps and the right panel's toggle at its end.
 	self.contribute(Components, [componentOf(TitleBarView, Bar, { replaces: true })]);
 	pageHold(self, AppsBar);

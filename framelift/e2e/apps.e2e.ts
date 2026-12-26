@@ -359,6 +359,23 @@ for (const look of ["desktop", "app", "phone"] as const) {
 				assert.deepEqual(page.browser.errors, []);
 			});
 
+			it("the message field has the focus before text goes into it", async () => {
+				await openSession();
+				const field = `document.querySelector('${CHAT} [data-composer] [role="textbox"]')`;
+				// The Mac app's WebKit types into a field that lost the focus but kept the caret; Chromium does not. So the
+				// events that come before the text stand in for the keys.
+				for (const event of [
+					"new InputEvent('beforeinput', { bubbles: true })",
+					"new ClipboardEvent('paste', { bubbles: true })",
+				]) {
+					await js(`${field}.blur()`);
+					assert.equal(await js(`document.activeElement === ${field}`), false);
+					await js(`void ${field}.dispatchEvent(${event})`);
+					assert.equal(await js(`document.activeElement === ${field}`), true, event);
+				}
+				assert.deepEqual(page.browser.errors, []);
+			});
+
 			it("the bar's icon buttons have the box of the buttons at the sidebar's foot", async () => {
 				await openSession();
 				await page.browser.click(PANEL);

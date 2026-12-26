@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.1]
+
+- Open another chat in the Mac app and start typing: the first letter stays first. Pi put the caret back before it, so "there" came out as "heret".
+
 ## [0.18.0]
 
 - Mark as unread in a chat's menu in the sidebar: its dot is back until you open the chat again. A chat with a dot offers Mark as read.
