@@ -17,7 +17,7 @@
 .line {
 	display: flex;
 	gap: 8px;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	padding-inline: var(--rail-row-end, 8px);
 	color: var(--semantic-color-text-secondary);
@@ -76,12 +76,32 @@
 	display: flex;
 	gap: 12px;
 	align-items: center;
+	justify-content: flex-end;
 }
 
-.acts .act {
-	padding-inline: 10px;
-	font: inherit;
-	text-decoration: none;
+/* A button here has an open tab's box: Framelift's, or the same size without it. */
+.button.button {
+	flex: none;
+	gap: 6px;
+	block-size: var(--frame-control, 28px);
+	padding: 0 10px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	/* Elanor's edge inside the fill, in the frame's own color, would make the box look smaller. */
+	box-shadow: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Discord's own purple, the same in light and dark, white on it. */
+.discuss.discuss {
+	--button-fill: #5865f2;
+	--button-fill-hover: #4752c4;
+	--button-fill-active: #3c45a5;
+	color: #ffffff;
+}
+
+.discuss svg {
+	inline-size: 14px;
+	block-size: 14px;
 }
 
 .card [data-error-line] {

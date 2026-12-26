@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useId, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { DiscordIcon } from "./discord-icon.tsx";
 import { messages } from "./messages.ts";
 import { type Release, Updates } from "./own.ts";
 import manifest from "./plugin.json" with { type: "json" };
@@ -45,9 +46,15 @@ export function VersionLine() {
 				<span className={styles.running} data-version-running="">
 					{t("running", manifest.version)}
 				</span>
-				<Link data-version-discuss="" href={THREAD} variant="inherit" {...OUT}>
+				<ButtonLink
+					className={`${styles.button} ${styles.discuss}`}
+					data-version-discuss=""
+					href={THREAD}
+					iconStart={<DiscordIcon />}
+					{...OUT}
+				>
 					{t("discuss")}
-				</Link>
+				</ButtonLink>
 			</div>
 		</div>,
 		place,
@@ -135,34 +142,23 @@ function Card({ offer, updates }: { readonly offer: Release; readonly updates: P
 				</ul>
 			)}
 			<div className={styles.acts}>
+				<Link data-version-changes="" href={CHANGES} variant="inherit" {...OUT}>
+					{t("allChanges")}
+				</Link>
 				{updatable === undefined ? (
-					<ButtonLink
-						className={styles.act}
-						data-version-download=""
-						density="compact"
-						hierarchy="secondary"
-						href={ZIP}
-						semantic="neutral"
-						{...OUT}
-					>
+					<ButtonLink className={styles.button} data-version-download="" href={ZIP} {...OUT}>
 						{t("download")}
 					</ButtonLink>
 				) : (
 					<Button
-						className={styles.act}
+						className={styles.button}
 						data-version-update=""
-						density="compact"
-						pending={busy}
-						hierarchy="secondary"
 						onClick={() => void update(updatable)}
-						semantic="neutral"
+						pending={busy}
 					>
 						{busy ? t("updating") : t("update")}
 					</Button>
 				)}
-				<Link data-version-changes="" href={CHANGES} variant="inherit" {...OUT}>
-					{t("allChanges")}
-				</Link>
 			</div>
 			<ErrorLine text={updating.error ?? trouble ?? hiding.error} />
 		</section>

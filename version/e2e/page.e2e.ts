@@ -156,8 +156,21 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 			await href("[data-version-changes]"),
 			"https://github.com/Mayhopar/i-need-to-pi/blob/main/version/CHANGELOG.md",
 		);
+		// An open tab's height, and the card's own acts end at its right.
+		const box = (selector: string) =>
+			js<{ height: number; right: number }>(
+				`(({ height, right }) => ({ height, right }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
+			);
+		const [changes, download, discuss] = await Promise.all(
+			["[data-version-changes]", "[data-version-download]", "[data-version-discuss]"].map(box),
+		);
+		assert.deepEqual([download!.height, discuss!.height], [28, 28]);
+		assert.ok(changes!.right < download!.right);
+		assert.ok(Math.abs(download!.right - discuss!.right) <= 1);
 		await shot("card-dark");
 		await page.browser.colorScheme("light");
+		// The colors fade over.
+		await new Promise((done) => setTimeout(done, 500));
 		await shot("card-light");
 		await home();
 		await waitFor(CARD);

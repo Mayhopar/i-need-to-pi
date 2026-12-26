@@ -9,11 +9,11 @@ notice says "1 plugin update" and names a commit, never a version, and skips cop
 
 ## What the person sees
 
-- **A line above the icons at the sidebar's foot:** "I need to Pi 1.9.0", and **Discuss**, a link to the bundle's thread
-  on Discord. For everyone who uses the Pi.
+- **A line above the icons at the sidebar's foot:** "I need to Pi 1.9.0", and **Discuss**, a button in Discord's purple
+  with its mark, to the bundle's thread there. For everyone who uses the Pi.
 - **A card above that line when a newer version is out,** for the Pi's owners (only they can update): the version, up to
-  three lines of what changed, **Update** and **All changes** (the changelog on GitHub). Its ✕ hides it until the next
-  version, on every device.
+  three lines of what changed and, at its right, **All changes** (a link to the changelog on GitHub) and **Update**, filled.
+  The buttons have a tab's size. The card's ✕ hides it until the next version, on every device.
 - **Update** runs Pi's own update of the bundle. Why it couldn't is said in the card. A copy Pi can't update (a folder,
   a pinned tag or commit) has **Download** in its place, the ZIP.
 - Nothing in the collapsed sidebar or on a phone.
