@@ -184,6 +184,35 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(page.browser.errors, []);
 	});
 
+	it("gives way step by step where the card is narrow", async () => {
+		const box = (selector: string) =>
+			js<{ left: number; right: number; top: number; bottom: number; width: number; height: number }>(
+				`(({ left, right, top, bottom, width, height }) => ({ left, right, top, bottom, width, height }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
+			);
+		const at = async (width: number) => {
+			await js(`document.querySelector(${JSON.stringify(CARD)}).style.inlineSize = "${width}px"`);
+			await shot(`narrow-${width}`);
+			const [card, changes, discuss, download] = await Promise.all(
+				[CARD, "[data-version-changes]", "[data-version-discuss]", "[data-version-download]"].map(box),
+			);
+			// The two buttons always in one row, inside the card.
+			assert.equal(discuss!.top, download!.top);
+			assert.ok(discuss!.left > card!.left && discuss!.right < download!.left && download!.right < card!.right);
+			assert.deepEqual([discuss!.height, download!.height], [28, 28]);
+			return {
+				above: changes!.bottom <= discuss!.top,
+				discuss: discuss!.width === 28 ? "icon" : "words",
+				download: download!.width === 28 ? "icon" : "words",
+			};
+		};
+		assert.deepEqual(await at(287), { above: false, discuss: "words", download: "words" });
+		assert.deepEqual(await at(224), { above: true, discuss: "words", download: "words" });
+		assert.deepEqual(await at(180), { above: true, discuss: "icon", download: "words" });
+		assert.deepEqual(await at(130), { above: true, discuss: "icon", download: "icon" });
+		await js(`document.querySelector(${JSON.stringify(CARD)}).style.inlineSize = ""`);
+		assert.deepEqual(page.browser.errors, []);
+	});
+
 	it("shows nothing in the collapsed sidebar", async () => {
 		const shown = () => js<boolean>(`document.querySelector(${JSON.stringify(CARD)}).getClientRects().length > 0`);
 		assert.equal(await shown(), true);

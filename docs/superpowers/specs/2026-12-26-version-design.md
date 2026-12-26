@@ -15,6 +15,10 @@ names a commit, never a version, and skips copies installed from a folder (the Z
   one they have and up to three lines of what changed. Below them, under the words, **All changes** (a link to the changelog
   on GitHub), and at the right **Discuss** (a button in Discord's purple with its mark, to the bundle's thread there) and
   **Update**, filled. The buttons have a tab's size. The card's ✕ hides it until the next version, on every device.
+- **The versions first, what changed a step dimmer,** so the card reads in that order.
+- **Where the card gets narrow,** All changes goes above the two buttons, which stay beside each other; narrower still,
+  Discuss is its icon alone, then Update or Download is one too. At the usual text size the sidebar's least width (240 px)
+  needs the first step alone.
 - **Update** runs Pi's own update of the bundle. Why it couldn't is said in the card. A copy Pi can't update (a folder,
   a pinned tag or commit) has **Download** in its place, the ZIP.
 - Nothing in the collapsed sidebar or on a phone.
