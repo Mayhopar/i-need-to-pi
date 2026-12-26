@@ -22,6 +22,12 @@ Turn the plugin off on the **Plugins** page and it asks no more.
 
 Give `package.json`, `plugin.json` here and the first heading of `CHANGELOG.md` the same new version; `node --test version/test/` says when they differ. The card shows on every Pi within a day of the push to `main`.
 
+After the push, publish the version on GitHub's Releases page too, tagged `v` and its number, with its lines of the changelog as the notes:
+
+```sh
+gh release create v0.0.4 --target main --title 0.0.4 --notes "…"
+```
+
 ## License
 
 [MIT](../LICENSE), with [third-party notices](../THIRD-PARTY-NOTICES.md).
