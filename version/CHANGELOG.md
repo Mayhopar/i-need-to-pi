@@ -4,7 +4,7 @@ What changed in the whole bundle, by its version. Each plugin's own changelog sa
 
 ## [1.9.0]
 
-- Your version at the bottom of the sidebar, and a card there when a newer one is out.
+- A card at the bottom of the sidebar when a newer version is out: what changed, and a button to update.
 - Drag the line between a chat and an app to the edge, and the two become one area with tabs.
 - Mark a chat as unread: right-click it in the sidebar.
 - Choose a folder… and Change folder on the start screen open the Mac's folder window too.

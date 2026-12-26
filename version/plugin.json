@@ -2,6 +2,6 @@
 	"name": "local.version",
 	"version": "1.9.0",
 	"title": "Version",
-	"description": "Which version of I need to Pi you have, and a card when a newer one is out.",
+	"description": "A card in the sidebar when a newer version of I need to Pi is out.",
 	"requires": ["pi.coding", "pi.control"]
 }

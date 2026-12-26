@@ -2,7 +2,7 @@ import { versionPlugin } from "./plugin.ts";
 
 export const messages = versionPlugin.messages({
 	en: {
-		running: (version: string) => `I need to Pi ${version}`,
+		running: (version: string) => `You have ${version}`,
 		discuss: "Discuss",
 		newVersion: (version: string) => `I need to Pi ${version} is out`,
 		update: "Update",

@@ -1,43 +1,21 @@
-/* The version's line and the new version's card (line.tsx), above the sidebar's foot. Pi's tokens only. */
-
-.version {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	/* The rows' column in the rail: the card stands as a row's fill does, the line as its words do. */
-	padding-inline: var(--rail-inset, 8px);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
-}
-
-[data-coding-sidebar][data-collapsed] .version {
-	display: none;
-}
-
-.line {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	justify-content: space-between;
-	padding-inline: var(--rail-row-end, 8px);
-	color: var(--semantic-color-text-secondary);
-	white-space: nowrap;
-}
-
-.running {
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
+/* The new version's card (card.tsx), above the sidebar's foot. Pi's tokens only. */
 
 .card {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	/* As wide as a row's fill in the rail. */
+	margin-inline: var(--rail-inset, 8px);
 	padding: 10px var(--rail-row-end, 8px);
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-large);
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 12px;
+}
+
+[data-coding-sidebar][data-collapsed] .card {
+	display: none;
 }
 
 .head {
@@ -55,13 +33,33 @@
 	font-size: 13px;
 }
 
+.running {
+	margin: -6px 0 0;
+}
+
 .notes {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	margin: 0;
-	padding-inline-start: 14px;
-	list-style: disc;
+	padding: 0;
+	/* No marker, yet still a list to a screen reader in Safari, which `none` ends. */
+	list-style: "";
+}
+
+.notes li {
+	position: relative;
+	padding-inline-start: 12px;
+}
+
+/* The bullet, drawn here so it starts where the card's words do; the browser's own stands a little before them. */
+.notes li::before {
+	position: absolute;
+	inset-block-start: calc((1lh - 4px) / 2);
+	inset-inline-start: 0;
+	border: 2px solid;
+	border-radius: 50%;
+	content: "";
 }
 
 /* A long line stops after its second: All changes has the rest. */
@@ -72,11 +70,18 @@
 	-webkit-line-clamp: 2;
 }
 
+/* In a narrow sidebar the acts take a second row. */
 .acts {
 	display: flex;
-	gap: 12px;
+	flex-wrap: wrap;
+	gap: 8px;
 	align-items: center;
 	justify-content: flex-end;
+}
+
+/* All changes under the card's words, the buttons at its other end. */
+.acts > :first-child {
+	margin-inline-end: auto;
 }
 
 /* A button here has an open tab's box: Framelift's, or the same size without it. */

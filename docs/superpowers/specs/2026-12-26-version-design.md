@@ -4,16 +4,17 @@ An eighth plugin in this bundle, `local.version` in `version/`, title "Version",
 
 ## Intent
 
-People who installed the bundle see which version they have, and hear of a new one without looking for it. Pi's own
-notice says "1 plugin update" and names a commit, never a version, and skips copies installed from a folder (the ZIP).
+People who installed the bundle hear of a new version without looking for it. Pi's own notice says "1 plugin update" and
+names a commit, never a version, and skips copies installed from a folder (the ZIP).
 
 ## What the person sees
 
-- **A line above the icons at the sidebar's foot:** "I need to Pi 1.9.0", and **Discuss**, a button in Discord's purple
-  with its mark, to the bundle's thread there. For everyone who uses the Pi.
-- **A card above that line when a newer version is out,** for the Pi's owners (only they can update): the version, up to
-  three lines of what changed and, at its right, **All changes** (a link to the changelog on GitHub) and **Update**, filled.
-  The buttons have a tab's size. The card's ✕ hides it until the next version, on every device.
+- **Nothing, until a newer version is out.** The first build kept the version and Discuss in the sidebar all the time; the
+  owner wants them on the card alone.
+- **Then a card above the icons at the sidebar's foot,** for the Pi's owners (only they can update): the new version, the
+  one they have and up to three lines of what changed. Below them, under the words, **All changes** (a link to the changelog
+  on GitHub), and at the right **Discuss** (a button in Discord's purple with its mark, to the bundle's thread there) and
+  **Update**, filled. The buttons have a tab's size. The card's ✕ hides it until the next version, on every device.
 - **Update** runs Pi's own update of the bundle. Why it couldn't is said in the card. A copy Pi can't update (a folder,
   a pinned tag or commit) has **Download** in its place, the ZIP.
 - Nothing in the collapsed sidebar or on a phone.
@@ -29,7 +30,7 @@ notice says "1 plugin update" and names a commit, never a version, and skips cop
 ## Releases
 
 Every release gets a number: `package.json`, `version/plugin.json` and the first heading of `version/CHANGELOG.md` say the
-same one (a test holds them together). 1.9.0 is the first with the line, and lists what went out after 1.8.0 unnumbered.
+same one (a test holds them together). 1.9.0 is the first with the card, and lists what went out after 1.8.0 unnumbered.
 People on 1.8.0 or older see the card only from their next update on.
 
 ## Approaches

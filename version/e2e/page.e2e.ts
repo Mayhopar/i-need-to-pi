@@ -1,4 +1,4 @@
-// The version's line and the new version's card on Pi Roam's own test server, in headless Chromium: beside the whole
+// The new version's card on Pi Roam's own test server, in headless Chromium: beside the whole
 // bundle, and alone, installed from a git repository and updated to its next commit by the card's button.
 //
 // GitHub isn't asked: `fetch` is stood in for, for the changelog's address alone, and answers what each case sets.
@@ -14,7 +14,7 @@ import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -31,7 +31,6 @@ import manifest from "../plugin.json" with { type: "json" };
 
 const BUNDLE = join(import.meta.dirname, "../..");
 const REPOSITORY = "https://github.com/Mayhopar/i-need-to-pi";
-const LINE = "[data-version]";
 const RUNNING = "[data-version-running]";
 const CARD = "[data-version-card]";
 const FOOT = "[data-coding-rail-foot]";
@@ -86,9 +85,9 @@ function on(page: () => OpenedPage) {
 	};
 }
 
-describe("the version beside the whole bundle", { skip: BROWSER_SKIP }, () => {
+describe("no new version", { skip: BROWSER_SKIP }, () => {
 	let page: OpenedPage;
-	const { js, exists, waitFor, href, shot, home } = on(() => page);
+	const { exists, waitFor, shot, home } = on(() => page);
 
 	before(async () => {
 		standIn();
@@ -102,21 +101,13 @@ describe("the version beside the whole bundle", { skip: BROWSER_SKIP }, () => {
 		globalThis.fetch = realFetch;
 	});
 
-	it("says the version above the foot, and no more while GitHub can't be reached", async () => {
+	it("leaves the sidebar as it is, also while GitHub can't be reached", async () => {
 		await home();
-		await waitFor(LINE);
-		assert.equal(await page.browser.text(RUNNING), `I need to Pi ${manifest.version}`);
-		assert.equal(
-			await href("[data-version-discuss]"),
-			"https://discord.com/channels/1456806362351669492/1585415875241054210",
-		);
-		const [line, foot] = await js<[number, number]>(
-			`[document.querySelector(${JSON.stringify(LINE)}).getBoundingClientRect().bottom, document.querySelector(${JSON.stringify(FOOT)}).getBoundingClientRect().top]`,
-		);
-		assert.ok(line <= foot, `${line} above ${foot}`);
-		assert.equal(await exists(CARD), false);
+		await waitFor(FOOT);
+		await new Promise((done) => setTimeout(done, 500));
 		assert.ok(asked > 0);
-		await shot("line");
+		for (const part of [CARD, RUNNING, "[data-version-discuss]"]) assert.equal(await exists(part), false, part);
+		await shot("none");
 		assert.deepEqual(page.browser.errors, []);
 	});
 });
@@ -143,6 +134,11 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 		await home();
 		await waitFor(CARD);
 		assert.match(await page.browser.text(CARD), /^I need to Pi 99\.1\.0 is out/);
+		assert.equal(await page.browser.text(RUNNING), `You have ${manifest.version}`);
+		assert.equal(
+			await href("[data-version-discuss]"),
+			"https://discord.com/channels/1456806362351669492/1585415875241054210",
+		);
 		assert.deepEqual(
 			await js(`[...document.querySelectorAll("${CARD} li")].map((each) => each.innerText.slice(0, 20))`),
 			["Search in the task b", "A chat's menu can co", "Windows and Linux op"],
@@ -158,15 +154,25 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 		);
 		// An open tab's height, and the card's own acts end at its right.
 		const box = (selector: string) =>
-			js<{ height: number; right: number }>(
-				`(({ height, right }) => ({ height, right }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
+			js<{ height: number; left: number; right: number; top: number; bottom: number }>(
+				`(({ height, left, right, top, bottom }) => ({ height, left, right, top, bottom }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
 			);
-		const [changes, download, discuss] = await Promise.all(
-			["[data-version-changes]", "[data-version-download]", "[data-version-discuss]"].map(box),
+		const [card, foot, words, notes, changes, discuss, download] = await Promise.all(
+			[
+				CARD,
+				FOOT,
+				RUNNING,
+				`${CARD} li`,
+				"[data-version-changes]",
+				"[data-version-discuss]",
+				"[data-version-download]",
+			].map(box),
 		);
-		assert.deepEqual([download!.height, discuss!.height], [28, 28]);
-		assert.ok(changes!.right < download!.right);
-		assert.ok(Math.abs(download!.right - discuss!.right) <= 1);
+		assert.ok(card!.bottom <= foot!.top, `${card!.bottom} above ${foot!.top}`);
+		assert.deepEqual([discuss!.height, download!.height], [28, 28]);
+		assert.deepEqual([notes!.left, changes!.left], [words!.left, words!.left]);
+		assert.ok(changes!.right < discuss!.left && discuss!.right < download!.left, "one row, in this order");
+		assert.ok(card!.right - download!.right < 12);
 		await shot("card-dark");
 		await page.browser.colorScheme("light");
 		// The colors fade over.
@@ -179,11 +185,15 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows nothing in the collapsed sidebar", async () => {
-		const shown = () => js<boolean>(`document.querySelector(${JSON.stringify(LINE)}).getClientRects().length > 0`);
+		const shown = () => js<boolean>(`document.querySelector(${JSON.stringify(CARD)}).getClientRects().length > 0`);
 		assert.equal(await shown(), true);
 		await page.browser.click("[data-frame-sidebar-toggle]");
 		await waitFor("[data-coding-sidebar][data-collapsed]");
 		assert.equal(await shown(), false);
+		// The toggle follows the content's edge a moment later: a click before that misses it.
+		await page.browser.wait(
+			`document.querySelector("[data-frame-sidebar-toggle]").getBoundingClientRect().left < 100`,
+		);
 		await page.browser.click("[data-frame-sidebar-toggle]");
 		await waitGone("[data-coding-sidebar][data-collapsed]");
 		assert.equal(await shown(), true);
@@ -191,7 +201,7 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 
 	it("shows nothing on a phone", async () => {
 		await page.browser.size(PHONE);
-		await waitGone(LINE);
+		await waitGone(CARD);
 		await page.browser.size(DESKTOP);
 		await waitFor(CARD);
 	});
@@ -200,7 +210,7 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 		await page.browser.click("[data-version-hide]");
 		await waitGone(CARD);
 		await home();
-		await waitFor(RUNNING);
+		await waitFor(FOOT);
 		await new Promise((done) => setTimeout(done, 500));
 		assert.equal(await exists(CARD), false);
 		assert.deepEqual(page.browser.errors, []);
@@ -232,9 +242,9 @@ describe("someone who isn't an owner", { skip: BROWSER_SKIP }, () => {
 		globalThis.fetch = realFetch;
 	});
 
-	it("sees the version and no card", async () => {
+	it("sees no card", async () => {
 		await home();
-		await waitFor(RUNNING);
+		await waitFor(FOOT);
 		await new Promise((done) => setTimeout(done, 500));
 		assert.equal(await exists(CARD), false);
 		assert.deepEqual(page.browser.errors, []);
@@ -313,8 +323,13 @@ describe("an installed copy", { skip: BROWSER_SKIP }, () => {
 		await writeFile(file, (await readFile(file, "utf8")).replace(manifest.version, "99.1.0"));
 		git("commit", "-qam", "next");
 		await page.browser.click("[data-version-update]");
-		await page.browser.wait(`document.querySelector("${RUNNING}")?.innerText === "I need to Pi 99.1.0"`, 60_000);
 		await waitGone(CARD);
+		const version = await client.root(async (ctx) => {
+			const plugins = await ctx.get(ControlPlugins, {});
+			const { rows } = await until(plugins.plugins, () => true, ctx);
+			return rows.find((row) => row.manifest?.name === manifest.name)?.manifest?.version;
+		}, context);
+		assert.equal(version, "99.1.0");
 		await shot("updated");
 		assert.deepEqual(page.browser.errors, []);
 	});

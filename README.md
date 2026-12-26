@@ -27,7 +27,7 @@ Don't like it? Turn it off on the **Plugins** page and you have the usual Pi bac
 
 ## Update
 
-The bottom of the sidebar says which version you have. When a newer one is out, a card there says what changed: press **Update**.
+When a newer version is out, a card at the bottom of the sidebar says what changed: press **Update**.
 
 **Installed from the ZIP or another folder?** The card says **Download** instead. Put the new files in place of the old ones, in the same folder, and restart Pi.
 
@@ -46,7 +46,7 @@ Eight plugins, each with its own switch:
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
-| **[Version](version/README.md)** | Which version you have, and a card when a newer one is out |
+| **[Version](version/README.md)** | A card in the sidebar when a newer version is out |
 
 ## A calmer window
 
@@ -134,7 +134,7 @@ You get it on the Mac your Pi runs on. On your phone, another computer, Windows 
 
 ## Questions and ideas
 
-Talk about it in the [thread on Discord](https://discord.com/channels/1456806362351669492/1585415875241054210). **Discuss**, beside the version in the sidebar, opens it too.
+Talk about it in the [thread on Discord](https://discord.com/channels/1456806362351669492/1585415875241054210). **Discuss** on the card for a new version opens it too.
 
 ## Good to know
 

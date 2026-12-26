@@ -1,6 +1,6 @@
-// The bundle's version above the sidebar's foot, a link to its thread on Discord beside it, and for the Pi's owners a card
-// above both while a newer version is out. A section of the rail draws them, so they come and go with it; nothing on a
-// phone, and nothing in the collapsed sidebar (version.module.css).
+// The new version's card above the sidebar's foot: for the Pi's owners, while a version newer than the running one is out.
+// Nothing stands there otherwise. A section of the rail draws it, so it comes and goes with the rail; not on a phone, and
+// not in the collapsed sidebar (version.module.css).
 
 import { Button, ButtonLink, IconButton, Link } from "@earendil-works/elanor-react";
 import {
@@ -35,32 +35,6 @@ const ZIP = `${REPOSITORY}/archive/refs/heads/main.zip`;
 /** A link out of Pi, in the reader's browser. */
 const OUT = { rel: "noopener noreferrer", target: "_blank" } as const;
 
-export function VersionLine() {
-	const { t } = useMessages(messages);
-	const place = usePlace(!useNarrowViewport());
-	if (place === null) return null;
-	return createPortal(
-		<div className={styles.version} data-version="">
-			<NewVersion />
-			<div className={styles.line}>
-				<span className={styles.running} data-version-running="">
-					{t("running", manifest.version)}
-				</span>
-				<ButtonLink
-					className={`${styles.button} ${styles.discuss}`}
-					data-version-discuss=""
-					href={THREAD}
-					iconStart={<DiscordIcon />}
-					{...OUT}
-				>
-					{t("discuss")}
-				</ButtonLink>
-			</div>
-		</div>,
-		place,
-	);
-}
-
 /**
  * A place of ours right before the sidebar's foot, which has no slot, while `on`. The foot is drawn beside the rail, in the
  * same commit, so it is there; an element of its own keeps the keyboard's order the one people see.
@@ -81,15 +55,17 @@ function usePlace(on: boolean): HTMLElement | null {
 	return place;
 }
 
-/** The card, for an owner while a version newer than the running one is out and not hidden. */
-function NewVersion() {
+/** The card, for an owner while there is a new version they haven't hidden (see the file's head). */
+export function NewVersion() {
 	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
+	const narrow = useNarrowViewport();
 	// Only an owner asks: the object admits nobody else.
-	const hold = useHeld(Updates, owner ? {} : undefined, ["offer"]);
-	if (hold.kind !== "ready") return null;
-	const { offer } = hold.held.data;
-	return offer === null ? null : <Card offer={offer} updates={hold.held.plain} />;
+	const owner = me?.kind === "person" && me.owner;
+	const hold = useHeld(Updates, owner && !narrow ? {} : undefined, ["offer"]);
+	const offer = hold.kind === "ready" ? hold.held.data.offer : null;
+	const place = usePlace(offer !== null);
+	if (hold.kind !== "ready" || offer === null || place === null) return null;
+	return createPortal(<Card offer={offer} updates={hold.held.plain} />, place);
 }
 
 function Card({ offer, updates }: { readonly offer: Release; readonly updates: PlainAccess<typeof Updates> }) {
@@ -132,6 +108,9 @@ function Card({ offer, updates }: { readonly offer: Release; readonly updates: P
 					<CloseIcon />
 				</IconButton>
 			</div>
+			<p className={styles.running} data-version-running="">
+				{t("running", manifest.version)}
+			</p>
 			{offer.notes.length === 0 ? null : (
 				<ul className={styles.notes}>
 					{offer.notes.map((note) => (
@@ -145,6 +124,15 @@ function Card({ offer, updates }: { readonly offer: Release; readonly updates: P
 				<Link data-version-changes="" href={CHANGES} variant="inherit" {...OUT}>
 					{t("allChanges")}
 				</Link>
+				<ButtonLink
+					className={`${styles.button} ${styles.discuss}`}
+					data-version-discuss=""
+					href={THREAD}
+					iconStart={<DiscordIcon />}
+					{...OUT}
+				>
+					{t("discuss")}
+				</ButtonLink>
 				{updatable === undefined ? (
 					<ButtonLink className={styles.button} data-version-download="" href={ZIP} {...OUT}>
 						{t("download")}
