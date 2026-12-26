@@ -17,8 +17,8 @@ names a commit, never a version, and skips copies installed from a folder (the Z
   **Update**, filled. The buttons have a tab's size. The card's ✕ hides it until the next version, on every device.
 - **The versions first, what changed a step dimmer,** so the card reads in that order.
 - **Where the card gets narrow,** All changes goes above the two buttons, which stay beside each other over the card's
-  width, Update or Download taking what Discuss leaves; narrower still, Discuss is its icon alone, then the other too. At the usual text size the sidebar's least width (240 px)
-  needs the first step alone.
+  width, Update or Download taking what Discuss leaves; narrower still, Discuss is its icon alone, then the other too. At
+  the usual text size the sidebar's least width (240 px) needs the first step alone.
 - **Update** runs Pi's own update of the bundle. Why it couldn't is said in the card. A copy Pi can't update (a folder,
   a pinned tag or commit) has **Download** in its place, the ZIP.
 - Nothing in the collapsed sidebar or on a phone.
@@ -34,16 +34,18 @@ names a commit, never a version, and skips copies installed from a folder (the Z
 ## Releases
 
 Every release gets a number: `package.json`, `version/plugin.json` and the first heading of `version/CHANGELOG.md` say the
-same one (a test holds them together). The first with the card is 0.0.3: the owner starts
-the numbers again there, which nobody's card can trip over, since no copy out there has one yet. It lists what went out
-after 1.8.0 unnumbered. People on 1.8.0 or older see the card only from their next update on. From here on numbers only go
-up: a lower one shows no card.
+same one (a test holds them together). Each is also published on GitHub's Releases page after the push, tagged `v` and its
+number, with its lines of the changelog as the notes (`version/README.md`). That page is for people: the card never reads it.
+
+0.0.3 is the first with the card, released on 2026-12-26. The owner started the numbers again there, which no card could
+trip over: no copy out there had one yet. It lists what went out after 1.8.0 unnumbered. People on 1.8.0 or older see the
+card only from their next update on. From here on numbers only go up: a lower one shows no card.
 
 ## Approaches
 
 1. **Read the bundle's changelog on GitHub** (picked): a version and words, for every way to install it.
 2. Pi's own update check: a commit instead of a version, no words, nothing for a folder.
-3. GitHub releases: the same answer, and a release to write by hand each time.
+3. GitHub releases as the source: the same answer, but a version with its release forgotten would never be told.
 
 ## Not in it
 
