@@ -1,6 +1,6 @@
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
 ![A tour of I need to Pi: the look, a chat marked as unread, the limits, the apps beside a chat, the task board, two areas made one, the agent graph and the pipeline's panel](docs/tour.gif)
 
@@ -35,7 +35,7 @@ Installed it before 0.0.3 (the numbers were 1.0.0 to 1.8.0 then)? There is no ca
 
 ## What's inside
 
-Eight plugins, each with its own switch:
+Nine plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -44,6 +44,7 @@ Eight plugins, each with its own switch:
 | **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
+| **[Plain](plain/README.md)** | A design tool beside a chat, on files you and your agent both edit |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
 | **[Version](version/README.md)** | A card in the sidebar when a newer version is out |
@@ -103,6 +104,18 @@ It opens beside a chat for that session alone, or whole for every recent session
 
 ![Agent Graph: every session, its turns, their tool calls and a subagent](docs/graph.png)
 
+## Plain
+
+A design tool beside the chat: boards, boxes, text, auto layout, components and variables. Designs are files in your project's `designs/` folder, so your agent works on the same ones.
+
+- **Ask the agent for a screen** and it appears in Plain. Change it by hand, then ask for more.
+- **Everything saves by itself.** The agent's changes show up on your canvas as it makes them, and Undo takes them back.
+- **If you both change it at the same moment,** the agent's version shows and yours is one Undo away.
+
+Plain opens its own designs, not ordinary web pages. Your agent has the rules and checks its work.
+
+![A pricing page in Plain beside a chat: layers on the left, the board, and the selected card's properties](docs/plain.png)
+
 ## Pipeline
 
 A quiet panel right of the chat, in the free space next to it. It takes no room from the chat, and it is gone when you open the right panel or the window is too narrow.
@@ -147,6 +160,6 @@ Talk about it in the [thread on Discord](https://discord.com/channels/1456806362
 
 ## Credits
 
-The dark look comes from [Paradev](https://github.com/paradevai/paradev), most icons from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
+The dark look comes from [Paradev](https://github.com/paradevai/paradev), the design tool is [plain](https://github.com/forktheseguys/plain), most icons are from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
 
 The pictures and the tour show a staged demo, not real work: `docs/shots/` works the bundle on Pi Roam's own test server, takes them there and draws the window around them.

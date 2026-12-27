@@ -80,6 +80,17 @@ A `<style>` at the top level holds values used by name. Names are lowercase with
 <div title="Dark" theme="dark" style="width:240px;height:120px;padding:24px;background-color:var(--page);color:var(--ink)"><span>Hello</span></div>
 ```
 
+A variable is a whole value, of a color (`color`, `background-color`, `border-color`) or of a length (sizes, `padding`, `gap`, `border-radius`,
+`font-size` and the like, not `line-height`). It can’t be a part of one: for a border write three properties.
+
+```html refused
+<style>:root{--line:#e3e8f0}</style><div style="width:80px;height:80px;border:1px solid var(--line)"></div>
+```
+
+```html
+<style>:root{--line:#e3e8f0}</style><div style="width:80px;height:80px;border-width:1px;border-style:solid;border-color:var(--line)"></div>
+```
+
 A name's first word is its group when it has more than one: `--space-gap` belongs to `space`, and only `[theme-space="tight"]` changes it.
 
 ## Components

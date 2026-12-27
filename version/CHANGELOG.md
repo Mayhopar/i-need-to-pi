@@ -4,6 +4,10 @@ What changed in the whole bundle, by its version. Each plugin's own changelog sa
 
 The numbers started again at 0.0.3, which came after 1.8.0.
 
+## [0.0.4]
+
+- Plain: a design tool beside a chat, on files you and your agent both edit.
+
 ## [0.0.3]
 
 - A card at the bottom of the sidebar when a newer version is out: what changed, and a button to update.
