@@ -16,3 +16,7 @@ export function fileOf(name: string): string | undefined {
 export function nameOf(file: string): string {
 	return file.replace(/\.html$/i, "");
 }
+
+/** A new design: plain's own New board. */
+export const EMPTY =
+	'<div title="Board" style="position:relative;width:640px;height:480px;background-color:white"></div>';

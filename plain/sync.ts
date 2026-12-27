@@ -74,7 +74,10 @@ export function syncOf({ editor, load, save, show, later }: SyncDeps): Sync {
 			wrong = { kind: content.kind };
 			return;
 		}
+		// The text it was, under another number (Pi started anew): no one's change.
+		const same = known !== undefined && content.text === known.text;
 		known = content;
+		if (same) return;
 		const why = content.text === editor.read() ? undefined : editor.take(content.text);
 		wrong = why === undefined ? undefined : { kind: "broken", why };
 	};

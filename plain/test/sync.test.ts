@@ -84,6 +84,10 @@ function world(start: string | undefined) {
 			at += 1;
 			if (!quiet) sync.announced(at);
 		},
+		/** The file stays, its version is another: what a restart of Pi does. */
+		renumber: () => {
+			at += 5;
+		},
 		setBusy: (now: boolean) => {
 			busy = now;
 			if (!now) sync.settled();
@@ -271,6 +275,17 @@ describe("a design between the canvas and its file", () => {
 		await settle();
 		assert.equal(w.file(), "ab");
 		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("saves my change after Pi started anew, whose file is the same under another number", async () => {
+		const w = world("a");
+		await w.open();
+		w.renumber();
+		w.draw("mine");
+		await settle();
+		assert.equal(w.canvas(), "mine");
+		assert.equal(w.file(), "mine");
+		assert.deepEqual(w.steps(), ["a", "mine"]);
 	});
 
 	it("ends with the canvas and the file the same, whatever happened in whatever order", async () => {
