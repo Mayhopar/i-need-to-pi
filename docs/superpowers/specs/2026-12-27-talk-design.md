@@ -131,6 +131,7 @@ A device is one browser at one address of the Pi, or the Mac app.
   opens it), the time, Mute and End. Moving between pages changes nothing.
 - **Updating Talk itself ends a call**; updating or switching another plugin doesn't.
 - **One call at a time.** Joining or answering another ends the one you are on; the button says so.
+- **A network that changes** (Wi-Fi to a phone's) doesn't end a call: the bar says "Reconnecting…" while it finds a new way.
 - **A page that reloads** drops out; while someone is still on the call it offers Join. A call between two ends when one has
   been alone for 30 seconds.
 - **Guests through Radius** talk from a small window that opens with Call, Answer or Join, since Radius gives a shared Pi's
@@ -235,7 +236,10 @@ fails in a browser, its guests are told to use another or the Pi's own address.
 4. Real phone numbers through Twilio: neither private nor where the work is.
 
 Within 1: calls go directly between browsers rather than through a media server, which would have to run somewhere; that sets the
-limit of six. Pi's chat mode was not built on, since what is said there goes to the agent.
+limit of six. The browser's WebRTC is used directly, with MDN's "perfect negotiation" for both sides. Looked at on 2026-12-27 and not
+taken: Trystero (small, MIT, but a package, and what it adds, finding each other without a server, Pi does already), PeerJS and
+simple-peer (packages, last released in 2025 and 2022), LiveKit (needs a media server; the way to go if six is ever too few). Pi's
+chat mode was not built on, since what is said there goes to the agent.
 
 ## Size and order
 
