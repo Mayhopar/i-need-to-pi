@@ -1,0 +1,1587 @@
+/* ── canvas/gestures ── */
+/* Every mark is brand blue: borders and outlines take the colour. */
+.gestures {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--bg-brand);
+}
+.gestures div {
+  position: absolute;
+}
+.grip {
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+.grip span {
+  width: 8px;
+  height: 8px;
+  border: 1px solid;
+  background: white;
+}
+.gestures .edge {
+  pointer-events: auto;
+}
+.gestures .turn {
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  pointer-events: auto;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-width='2'%3E%3Cpath id='a' d='M5 14a8 8 0 0 1 13-6m1-5v6h-6'/%3E%3Cuse href='%23a' stroke='%23fff' stroke-width='4'/%3E%3Cuse href='%23a' stroke='%23000'/%3E%3C/svg%3E")
+      12 12,
+    crosshair;
+}
+.hand :is(.grip, .edge, .turn),
+.tools:has([data-action='Select'][aria-pressed='false']) ~ .studio :is(.grip, .edge, .turn) {
+  pointer-events: none;
+  visibility: hidden;
+}
+.gestures .marquee {
+  outline: 1px solid;
+  background: #0c8ce922;
+}
+.gestures :is(.slot, .guide) {
+  background: currentColor;
+}
+.gestures .target {
+  outline: 2px solid;
+  outline-offset: -2px;
+}
+.gestures .board {
+  outline: 1px solid;
+  background: white;
+}
+.gestures :is(.dimensions, .spacing) {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--bg-brand);
+  color: var(--text);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 11px system-ui;
+}
+
+/* ── canvas/guides ── */
+/* A layout guide is a filled path in its own colour, a ruler guide a line 1 px wide at every zoom. */
+.guides {
+  stroke: none;
+}
+.line {
+  stroke: #f24822;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+.line.on {
+  stroke: var(--bg-brand);
+}
+.dots {
+  stroke-dasharray: 3 5;
+}
+/* What the pointer takes. A drawing tool and the hand go through it. */
+.guides polyline {
+  stroke-width: 7;
+  vector-effect: non-scaling-stroke;
+}
+.tools:has([data-action='Select'][aria-pressed='true']) ~ .studio .canvas:not(.hand) polyline {
+  pointer-events: stroke;
+}
+/* The corner belongs to both rulers: the top one fills it, the left one draws its line over it. */
+.ruler {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 20px;
+  padding-left: 20px;
+  border: solid var(--border);
+  border-width: 0 0 1px;
+  background: var(--bg);
+  fill: var(--text-secondary);
+}
+.ruler.left {
+  width: 20px;
+  height: 100%;
+  padding: 20px 0 0;
+  border-width: 0 1px 0 0;
+  background-clip: content-box;
+}
+.artboard:not(.rulers) .ruler {
+  display: none;
+}
+.rulers footer {
+  margin-top: 20px;
+}
+.ruler rect {
+  fill: #0c8ce933;
+}
+.end {
+  fill: var(--text-selected);
+}
+.red {
+  fill: #f24822;
+}
+
+/* ── library/dialogs ── */
+/* Dialogs: a title row that stays, a body that scrolls under it. */
+.artboard dialog {
+  width: min(900px, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: var(--bg);
+  color: inherit;
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+.artboard dialog .title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.artboard dialog label {
+  color: var(--text-secondary);
+}
+.artboard dialog :is(input, select, textarea) {
+  color: var(--text);
+}
+.artboard dialog button:not(.icon, .primary) {
+  border: 1px solid var(--border);
+}
+/* Errors and the primary button. A foot without them has no height, so no line. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  padding: 0 16px;
+  background: var(--bg);
+  box-shadow: 0 -1px var(--border);
+}
+.foot > * {
+  margin: 8px 0;
+}
+.foot > p {
+  flex: 1;
+}
+dialog p:empty {
+  display: none;
+}
+/* A form per action. Its fields share a line as long as they fit. */
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.action label {
+  flex: 1 1 260px;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+}
+.artboard dialog .action select {
+  width: 100%;
+}
+.action button {
+  width: 168px;
+  margin: 4px 0 4px auto;
+}
+dialog iframe {
+  display: block;
+  width: 100%;
+  height: 104px;
+  border-radius: 5px;
+}
+.variant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  padding: 16px;
+}
+.variant-grid strong {
+  display: block;
+  margin: 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 24px;
+  font-weight: 550;
+}
+.variant-grid section > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.axis-tools {
+  padding: 0 16px 12px;
+  border-top: 1px solid var(--border);
+}
+/* The main and its HTML, the controls beside them or, in a narrow window, below. */
+.main-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px;
+}
+.main-editor > :first-child {
+  flex: 9999 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.main-editor iframe {
+  height: 160px;
+}
+.main-editor textarea {
+  flex: 1;
+  min-height: 160px;
+  margin: 0;
+  border-radius: 5px;
+}
+.main-editor > :last-child {
+  flex: 1 1 288px;
+  margin: -4px 0;
+}
+.main-editor .action + .action {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── library/instance ── */
+/* The name of the main is the second line of the title, as "From this file" is in Figma. */
+.inspector h3:has(+ .component-controls) {
+  padding-bottom: 0;
+  border: 0;
+}
+.component-controls p {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 0 0 4px -4px;
+  color: var(--text-secondary);
+}
+.component-controls span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+/* ── library/variables ── */
+.variables-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(600px, 100dvh - 48px);
+  overflow: hidden;
+}
+.variables-dialog .tables {
+  flex: 1;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.variables-dialog :is(.find, form) {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+}
+.variables-dialog form + form {
+  padding-top: 0;
+}
+/* The rows of a table agree on their columns through the number of modes alone. */
+.tables > section {
+  min-width: max-content;
+}
+.tables section > div {
+  display: grid;
+  grid-template-columns: 200px repeat(var(--modes), minmax(160px, 1fr)) 88px 48px 24px 24px;
+  align-items: center;
+  gap: 0 8px;
+  height: 41px;
+  padding-right: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.tables section > div > :is(h4, div) {
+  height: 40px;
+  padding: 0 0 0 16px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tables section > div > :not(:first-child):is(h4, div) {
+  margin-left: -8px;
+}
+.variables-dialog label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 5px;
+}
+.variables-dialog input {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  field-sizing: content;
+}
+.variables-dialog :is(.find label, form input) {
+  flex: 1;
+  background: var(--bg-secondary);
+}
+.tables input {
+  background: none;
+}
+.tables div + div > label,
+.tables label:hover {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.tables div:first-child > label {
+  margin-left: -8px;
+}
+.variables-dialog .find select {
+  width: 120px;
+}
+dialog .tables select {
+  color: var(--text-secondary);
+}
+.tables [role='group']:not(:hover, :focus-within) select {
+  border-color: transparent;
+  background-image: none;
+}
+.variables-dialog form button {
+  width: 104px;
+}
+.tables [role='group']:not(:hover, :focus-within) button {
+  opacity: 0;
+}
+.variables-dialog p {
+  margin: 0;
+  padding: 8px 16px;
+}
+:is(.tables, .resolved) .swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+}
+.tables .swatch {
+  margin-left: 5px;
+}
+.tables .swatch + input {
+  padding-left: 5px;
+}
+
+.variable-bindings {
+  order: 2;
+}
+.resolved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+}
+.resolved output {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+/* The plus button of a section that opens a list: below itself, as it has no chosen row. */
+.plus {
+  width: 24px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: transparent;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 6.5V17.5M6.5 12H17.5' stroke='white' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.plus:hover {
+  background-color: var(--bg-secondary);
+}
+.plus :is(option, optgroup) {
+  color: var(--text);
+}
+.plus::picker(select) {
+  color: var(--text);
+  top: calc(anchor(bottom) + 4px);
+  max-height: 50dvh;
+  position-try-fallbacks: flip-block;
+}
+
+/* ── workspace/inspector ── */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.artboard :is(h3, h4) {
+  margin: 0;
+  font-weight: 550;
+}
+.artboard h3 {
+  display: flex;
+  gap: 4px;
+  padding: 12px 8px 12px 16px;
+  font-size: 13px;
+  line-height: 24px;
+}
+.artboard h3 input {
+  flex: 1;
+  min-width: 0;
+  margin-left: -8px;
+  background: none;
+}
+.artboard h4 {
+  line-height: 40px;
+}
+.inspector > :is(h4, code) {
+  padding: 0 16px;
+}
+.inspector code {
+  padding-bottom: 12px;
+  white-space: pre-wrap;
+}
+/* Each section ends with 12 px and a line. The one fieldset around them only disables. */
+.properties {
+  display: contents;
+}
+.inspector section {
+  margin: 0;
+  padding: 0 8px 12px 16px;
+}
+.inspector :is(h3, section, code) {
+  border-bottom: 1px solid var(--border);
+}
+
+/* Two columns and one for a button. A title alone needs no space below it. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 32px;
+}
+.row:only-child {
+  margin-bottom: -12px;
+  color: var(--text-secondary);
+}
+.row.tall {
+  align-items: start;
+  padding: 4px 0;
+}
+.row :is(h4, .wide) {
+  grid-column: span 2;
+}
+.row > .icon:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--bg-selected);
+  color: var(--text-selected);
+}
+
+/* A field: a handle to drag, the value with its unit, a menu. */
+.row :is(label, .box) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  white-space: nowrap;
+}
+.row label:hover:not(:focus-within) {
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+.row label > span {
+  flex: 0 0 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.row label > input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  outline: 0;
+  appearance: textfield;
+}
+.row label > input:first-child {
+  padding-left: 8px;
+}
+.row ::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.row ::-webkit-inner-spin-button {
+  appearance: none;
+}
+.artboard :is(input, select):disabled {
+  color: var(--text-tertiary);
+}
+/* Without field-sizing the unit stands at the end of the field. */
+@supports (field-sizing: content) {
+  .row [data-unit] > input {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 1ch;
+    field-sizing: content;
+  }
+}
+[data-unit]::after {
+  content: attr(data-unit);
+  padding-right: 8px;
+}
+
+/* A menu in a field shows its arrow, or the word of a choice that sets the value. */
+.row label select {
+  flex: none;
+  width: 24px;
+  min-width: 0;
+  border-width: 0 0 0 1px;
+  border-color: var(--bg);
+  border-radius: 0;
+  padding: 0;
+  overflow: clip;
+  background-color: transparent;
+  color: transparent;
+}
+.row label option {
+  color: var(--text);
+}
+.row label option:disabled {
+  color: var(--text-tertiary);
+}
+.row label .quiet {
+  border-color: transparent;
+}
+.row label.auto select {
+  width: 36px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background-image: none;
+  color: inherit;
+  text-align-last: right;
+  justify-content: end;
+}
+.auto > input,
+.line > span {
+  color: var(--text-secondary);
+}
+
+/* Buttons that share a box. In a switch one of them is chosen. */
+.set {
+  display: flex;
+  gap: 1px;
+  height: 24px;
+  border-radius: 5px;
+  overflow: clip;
+}
+.row .set > * {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  background: var(--bg-secondary);
+  border-radius: 0;
+}
+.row .set > :enabled:not([aria-pressed='true']):hover {
+  background: var(--border);
+}
+.switch {
+  gap: 0;
+  background: var(--bg-secondary);
+}
+.row .switch > [aria-pressed='true'] {
+  background: var(--bg);
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.alignment {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  height: 56px;
+  padding: 5px 1px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+}
+.alignment > button {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  line-height: 0;
+  background: none;
+  color: var(--text-tertiary);
+}
+.alignment > [aria-pressed='true'] {
+  color: var(--text-selected);
+}
+.alignment > * > .glyph,
+.alignment > *::before {
+  grid-area: 1/1;
+  width: 16px;
+  height: 16px;
+}
+.alignment > *::before {
+  content: '';
+  width: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.alignment > :not([aria-pressed='true'], :enabled:hover) > .glyph,
+.alignment > :is([aria-pressed='true'], :enabled:hover)::before {
+  visibility: hidden;
+}
+
+/* A paint: swatch and hex, a line, the opacity. */
+.paint {
+  display: flex;
+  gap: 1px;
+  width: 156px;
+  border-radius: 5px;
+  overflow: clip;
+}
+.row .paint > label {
+  flex: 1;
+  border-radius: 0;
+}
+.row .paint > [data-unit] {
+  flex: none;
+}
+.row .paint > [data-unit] > input {
+  flex: none;
+  width: 38px;
+  padding-left: 7px;
+  field-sizing: fixed;
+}
+.row .paint [type='color'],
+.row .swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 5px;
+  padding: 0;
+  border-radius: 2px;
+  background-size: cover;
+}
+.artboard ::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.artboard ::-webkit-color-swatch {
+  border: 0;
+  border-radius: 2px;
+}
+
+/* An effect or a guide: its name, the eye of the row in use, minus. The eye out of use keeps its place for the keyboard. */
+.item,
+.line {
+  display: flex;
+}
+.item > :nth-last-child(3) {
+  flex: 1;
+  border: 1px solid var(--border);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item > .effect {
+  padding: 0;
+}
+.item > [aria-expanded='true'] {
+  border-color: var(--bg-brand);
+  background: var(--bg-selected);
+}
+.item > :nth-last-child(2) {
+  margin-right: -4px;
+}
+.item:not(:hover, :focus-within) > .effect[aria-expanded='false'] + * {
+  width: 0;
+  margin-right: -8px;
+  overflow: hidden;
+}
+/* A row in a drag and the line at its place, drawn as in the Layers panel, are as wide as the inspector. */
+.item[data-drop] {
+  margin: 0 -8px 0 -16px;
+  padding: 0 8px 0 16px;
+  --bg-brand: var(--text);
+}
+.item[data-drop=''] {
+  background: var(--bg-selected);
+}
+
+/* The settings of a row: a label, then a field up to the edge. */
+.settings .title {
+  margin-bottom: 8px;
+}
+/* Firefox leaves the letter spacing out of the width and would cut the word. */
+.title select {
+  width: auto;
+  border: 0;
+  padding-left: 0;
+  text-overflow: clip;
+}
+.line {
+  padding: 0 16px;
+}
+.line > span {
+  width: 64px;
+}
+.line > span + * {
+  flex: 1;
+}
+
+.picker .title {
+  margin-bottom: 16px;
+}
+.area {
+  position: relative;
+  height: 208px;
+  margin: 0 16px 16px;
+  border-radius: 2px;
+  touch-action: none;
+  background:
+    linear-gradient(#0000, #000), linear-gradient(90deg, #fff, #0000), hsl(var(--h) 100% 50%);
+}
+.area i,
+.picker ::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 1px #000;
+  background: none;
+}
+.picker ::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 1px #000;
+  background: none;
+}
+.area i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  translate: -50% -50%;
+  background: var(--rgb);
+}
+.picker input {
+  appearance: none;
+  display: block;
+  width: 208px;
+  height: 16px;
+  margin: 0 16px 8px;
+  padding: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, red, #ff0, #0f0, #0ff, #00f, #f0f, red);
+}
+.picker input:last-child {
+  background:
+    linear-gradient(90deg, #0000, var(--rgb)),
+    repeating-conic-gradient(#fff 0 25%, #bbb 0 50%) 0/8px 8px;
+}
+
+/* ── workspace/layers ── */
+/* A panel fills the sidebar: a title, a search field and a list that scrolls under them. */
+:is(.layers, .assets) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+/* Drawn, so the names of the rail buttons are not in the page twice. */
+:is(.layers, .assets)::before {
+  content: 'Layers';
+  flex: none;
+  padding: 12px 16px 4px;
+  line-height: 24px;
+  font-weight: 550;
+}
+.assets::before {
+  content: 'Assets';
+}
+.search {
+  display: grid;
+  flex: none;
+  margin: 8px 16px 4px;
+}
+.search > * {
+  grid-area: 1/1;
+}
+.search .glyph {
+  z-index: 1;
+}
+.search input {
+  padding-left: 24px;
+}
+.search ::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+[role='tree'],
+.assets > div {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+/* Figma's 24 px per level, less only when a deep file would leave no room for the names. */
+[role='treeitem'] {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  padding-left: calc(8px + var(--level) * min(24px, (100% - 156px) / var(--depth)));
+  position: relative;
+  z-index: 0;
+}
+[role='treeitem'] > * {
+  width: 24px;
+  padding: 0;
+  flex: none;
+}
+/* The caret's box ends where the glyph begins. */
+[role='treeitem'] > :first-child {
+  width: 20px;
+  padding-left: 4px;
+  text-align: left;
+  background: none;
+}
+[role='treeitem'] > .layer {
+  flex: 1;
+  height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: none;
+}
+.layer svg {
+  margin-right: 8px;
+  color: var(--text-tertiary);
+}
+.instance:not(.muted) .layer {
+  color: var(--text-component);
+}
+[aria-selected='true'] svg,
+.instance svg {
+  color: inherit;
+}
+/* The highlight lies behind the row, so a click still lands on its buttons. It is
+   always there and only gets a colour: a box added during a drag makes Firefox lose the drop. */
+[role='treeitem']::before {
+  content: '';
+  position: absolute;
+  inset: 4px 8px;
+  z-index: -1;
+  border-radius: 5px;
+}
+[role='treeitem']:hover::before {
+  background: var(--bg-secondary);
+}
+[role='treeitem'][data-in]::before {
+  inset: 0 8px;
+  border-radius: 0;
+  background: var(--bg-selected-secondary);
+}
+[role='treeitem'][aria-selected='true']::before {
+  background: var(--bg-selected);
+}
+/* A selected row and the rows under it are one block. */
+[aria-selected='true']:not([data-in]):has(+ [data-in])::before {
+  bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+[role='treeitem'][data-in]:not(:has(+ [data-in]))::before {
+  bottom: 4px;
+  border-radius: 0 0 5px 5px;
+}
+[role='treeitem']:not(:hover, :focus-within, [aria-selected='true']) .layer ~ button:not(.on) {
+  opacity: 0;
+}
+/* A name uses the room of the two buttons while they do not show. */
+[role='treeitem']:not(:hover, :focus-within, [aria-selected='true'], .muted) .layer {
+  margin-right: -40px;
+}
+[role='treeitem'][data-drop] {
+  z-index: 1;
+}
+[data-drop='before'] {
+  box-shadow: 0 -2px var(--bg-brand);
+}
+[data-drop='after'] {
+  box-shadow: 0 2px var(--bg-brand);
+}
+[data-drop='inside']::before {
+  outline: 2px solid var(--bg-brand);
+  outline-offset: -2px;
+}
+.assets > div {
+  padding: 4px 8px 8px;
+}
+.component-asset {
+  display: flex;
+  align-items: center;
+  height: 74px;
+  position: relative;
+  border-radius: 5px;
+}
+.component-asset:hover {
+  background: var(--bg-secondary);
+}
+/* The button is the row: the picture lies on its left padding, the actions on its right end. */
+.component-asset > :first-child {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  padding-left: 74px;
+  margin-right: -80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: none;
+}
+.component-asset:is(:hover, :focus-within) > :first-child {
+  padding-right: 84px;
+}
+.component-asset:not(:hover, :focus-within) > .icon {
+  opacity: 0;
+}
+/* A preview shows board content: black text by default, not the shell's white. */
+.asset-preview {
+  position: absolute;
+  left: 8px;
+  width: 58px;
+  height: 58px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 0.5px var(--border);
+  color: #000;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* An error shown under the editor with no dialog open. */
+.dialogs > p,
+.artboard dialog p {
+  color: var(--text-danger);
+}
+
+/* ── workspace ── */
+body:has(> main > .artboard) {
+  margin: 0;
+}
+.artboard {
+  --shadow:
+    0 10px 16px #00000059, 0 2px 5px #00000059, inset 0 0.5px #ffffff14, inset 0 0 0.5px #ffffff59;
+  --shadow-raised:
+    0 1px 3px #0006, 0 0 0.5px #00000080, inset 0 0.5px #ffffff1a, inset 0 0 0.5px #ffffff4d;
+  --bg: #2c2c2c;
+  --bg-secondary: #383838;
+  --border: #444;
+  --bg-selected: #394360;
+  --bg-selected-secondary: #32394d;
+  --bg-brand: #0c8ce9;
+  --bg-brand-hover: #0a6dc2;
+  --bg-menu: #1e1e1e;
+  --canvas: #1e1e1e;
+  --text: #fff;
+  --text-secondary: #ffffffb3;
+  --text-tertiary: #fff6;
+  --text-selected: #7cc4f8;
+  --text-component: #d1a8ff;
+  --text-danger: #fca397;
+  color-scheme: dark;
+  display: grid;
+  position: relative;
+  height: 100dvh;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+  background: var(--canvas);
+  font:
+    450 11px/16px system-ui,
+    sans-serif;
+  letter-spacing: 0.055px;
+  -webkit-font-smoothing: antialiased;
+  color: var(--text);
+  overflow: hidden;
+}
+.artboard,
+.artboard * {
+  box-sizing: border-box;
+}
+.dialogs {
+  display: contents;
+}
+.artboard > * {
+  grid-area: 1/2;
+}
+/* What every control starts with. Rules outside the layer win, whatever their order and weight,
+   so a panel changes a control with one class. */
+@layer base {
+  .artboard :is(input, select, button) {
+    font: inherit;
+    letter-spacing: inherit;
+    border: 0;
+    border-radius: 5px;
+    height: 24px;
+    padding: 0 8px;
+    background: none;
+    color: inherit;
+    white-space: nowrap;
+  }
+  .artboard :is(input, textarea, button:enabled:hover) {
+    background: var(--bg-secondary);
+  }
+  .artboard button:enabled {
+    cursor: pointer;
+  }
+  .artboard :is(button:disabled, .muted) {
+    color: var(--text-tertiary);
+  }
+  .artboard button:enabled:active {
+    background: var(--border);
+  }
+  .artboard button[aria-pressed='true'] {
+    background: var(--bg-secondary);
+    font-weight: 550;
+  }
+  .artboard :is(.icon, .toggle, .tools button, .rail button) {
+    width: 24px;
+    padding: 0;
+    font-size: 0;
+    letter-spacing: 0;
+    flex: none;
+  }
+  .artboard select {
+    appearance: none;
+    width: 88px;
+    min-width: 0;
+    max-width: 100%;
+    padding-right: 24px;
+    border: 1px solid var(--border);
+    background: var(--bg)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M9 10.5l3 3 3-3' fill='none' stroke='white'/%3E%3C/svg%3E")
+      right center no-repeat;
+    text-overflow: ellipsis;
+  }
+  .artboard textarea {
+    display: block;
+    width: 100%;
+    height: calc(100% - 60px);
+    padding: 12px;
+    margin: 6px 0;
+    font: 12px/1.5 monospace;
+    color: inherit;
+    border: 0;
+    resize: none;
+  }
+  @supports (appearance: base-select) {
+    .artboard select,
+    .artboard select::picker(select) {
+      appearance: base-select;
+    }
+    .artboard select {
+      align-items: center;
+      overflow: clip;
+      overflow-clip-margin: content-box;
+    }
+    .artboard select > button:disabled {
+      display: contents;
+      color: inherit;
+    }
+    selectedcontent {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .artboard select::picker-icon {
+      display: none;
+    }
+    .artboard select::picker(select) {
+      position-anchor: auto;
+      position-area: none;
+      position: fixed;
+      inset: auto;
+      right: calc(anchor(right) - 8px);
+      top: clamp(0px, anchor(top) - 8px - var(--i) * 24px, 100dvh - 16px - var(--n) * 24px);
+      margin: 0;
+      padding: 8px;
+      max-height: 100dvh;
+      overflow: auto;
+      position-try-fallbacks: none;
+      border: 0;
+      border-radius: 13px;
+      background: var(--bg-menu);
+      color: inherit;
+      box-shadow: var(--shadow);
+    }
+    .artboard option {
+      height: 24px;
+      padding: 0 12px 0 0;
+      border-radius: 5px;
+      gap: 0;
+      white-space: pre;
+    }
+    .artboard option::checkmark {
+      width: 24px;
+      text-align: center;
+    }
+    .artboard option::after {
+      content: attr(data-more);
+    }
+    .artboard option:enabled:is(:hover, :focus-visible) {
+      background: var(--bg-brand);
+    }
+  }
+}
+.artboard [hidden],
+.artboard.overview
+  :is(.rail, aside, .tools, .toggle, [data-action='zoom'], .overlay, .gestures, .ruler),
+.code :is(.palette, .toggle, [data-action='zoom'], [data-tab]) {
+  display: none !important;
+}
+header strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 550;
+}
+.title {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.title h2 {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 550;
+}
+.artboard :focus-visible,
+.properties label:focus-within {
+  outline: 1px solid var(--bg-brand);
+  outline-offset: -1px;
+}
+.artboard button.primary:enabled,
+.palette [aria-pressed='true']:enabled,
+.artboard aside i:hover {
+  background: var(--bg-brand);
+}
+.artboard button.primary:enabled:hover {
+  background: var(--bg-brand-hover);
+}
+.artboard .primary {
+  min-width: 54px;
+  height: 32px;
+  margin-left: auto;
+}
+.glyph {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+  flex: none;
+}
+.glyph path {
+  vector-effect: non-scaling-stroke;
+}
+[role='tree'] .glyph {
+  width: 16px;
+  height: 16px;
+}
+.artboard .rail {
+  grid-column: 1;
+  background: linear-gradient(var(--border) 0 0) 0 64px/100% 1px no-repeat local var(--bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0 8px;
+  overflow: auto;
+}
+.artboard .rail button {
+  width: 48px;
+  height: 40px;
+  background: none;
+}
+.rail .glyph {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 5px;
+}
+.rail button:enabled:hover .glyph {
+  background: var(--bg-secondary);
+}
+.rail :is([aria-pressed='true'], [aria-expanded='true']) .glyph,
+.artboard button[data-action='zoom'][aria-expanded='true'] {
+  background: var(--bg-selected);
+  color: var(--text-selected);
+}
+/* The menu button is as high as its tile, so the menu opens 4 px below it. */
+.artboard .rail button:first-child {
+  height: 32px;
+  margin-bottom: 24px;
+}
+.rail hr {
+  border: none;
+  margin: auto;
+}
+.artboard header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.artboard header > div {
+  pointer-events: auto;
+  background: var(--bg);
+  padding: 0 8px;
+  position: relative;
+}
+.artboard header > div:first-child {
+  width: var(--panel, 240px);
+  height: 65px;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template: 22px 16px / minmax(0, 1fr) auto;
+  row-gap: 1px;
+  padding: 13px 8px 0 16px;
+}
+.artboard small {
+  grid-column: 1;
+  font: inherit;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.artboard header > div:last-child {
+  width: var(--panel, 240px);
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Without its panel a block is as wide as its content, a card in the corner. */
+.artboard:not(.code) header > div:is(.overview *, :has([aria-expanded='false'])) {
+  width: auto;
+  border-bottom-right-radius: 13px;
+}
+.artboard:not(.code) header > div:last-child:is(.overview *, :has([aria-expanded='false'])) {
+  border-radius: 0 0 0 13px;
+}
+.artboard button.toggle {
+  width: 32px;
+  height: 32px;
+}
+.artboard .left-toggle {
+  grid-area: 1/2;
+  margin-top: -5px;
+}
+/* Source has no panels: its header is one bar. */
+.code header {
+  background: var(--bg);
+  box-shadow: inset 0 -1px var(--border);
+}
+[data-action='zoom'] {
+  position: absolute;
+  right: 8px;
+  top: 48px;
+}
+[data-action='zoom']::after {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  rotate: 45deg;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  margin: 0 2px 3px 8px;
+}
+[aria-expanded='false'] ~ [data-action='zoom'] {
+  position: static;
+  margin-left: auto;
+}
+.studio {
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+.artboard aside {
+  position: relative;
+  background: var(--bg);
+  overflow: auto;
+  flex: none;
+  margin-top: 65px;
+  width: 240px;
+}
+.artboard aside.right {
+  margin-top: 48px;
+}
+.right nav {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  height: 33px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.right nav button:not([aria-pressed='true']) {
+  color: var(--text-secondary);
+}
+.artboard :is(.menu, .picker, .settings, footer) {
+  border: 0;
+  background: var(--bg-menu);
+  color: inherit;
+  border-radius: 13px;
+  box-shadow: var(--shadow);
+}
+.artboard .menu {
+  position-anchor: auto;
+  inset: auto;
+  margin: 4px 0;
+  top: anchor(bottom);
+  left: anchor(left);
+  position-try-fallbacks: flip-block, flip-inline;
+  overflow: auto;
+}
+.artboard .menu {
+  min-width: 198px;
+  padding: 8px;
+  max-height: calc(100dvh - 80px);
+}
+.artboard .main-menu {
+  margin-left: 8px;
+}
+.artboard .zoom-menu {
+  left: auto;
+  right: anchor(right);
+}
+.artboard :is(.picker, .settings) {
+  inset: auto;
+  margin: 0;
+  padding: 0 0 8px;
+  width: 240px;
+  overflow: visible;
+  background: var(--bg);
+}
+.artboard .menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 16px;
+}
+.artboard .menu button:enabled:is(:hover, :focus-visible) {
+  background: var(--bg-brand);
+}
+.artboard kbd {
+  font: inherit;
+}
+.artboard :enabled > kbd {
+  color: var(--text-secondary);
+}
+.menu hr {
+  margin: 8px -8px;
+  border: 0;
+  border-top: 1px solid #ffffff1a;
+}
+.artboard footer {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 284px;
+  padding: 4px 12px;
+}
+.artboard footer:has(output:empty) {
+  visibility: hidden;
+}
+.artboard .tools {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 12px;
+  width: max-content;
+  margin: auto;
+  padding: 8px;
+  border-radius: 13px;
+  background: var(--bg);
+  box-shadow: var(--shadow-raised);
+}
+/* The line after the tools is as high as the toolbar. */
+.palette {
+  display: flex;
+  gap: 8px;
+  margin: -8px 8px -8px 0;
+  padding: 8px 8px 8px 0;
+  border-right: 1px solid var(--border);
+}
+.artboard .palette button {
+  width: 32px;
+  height: 32px;
+}
+.mode {
+  display: flex;
+  height: 32px;
+  padding: 2px;
+  gap: 2px;
+  background: var(--border);
+  border-radius: 5px;
+}
+.artboard .mode > button {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  color: var(--text-secondary);
+}
+.artboard .mode > [aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--text-selected);
+  box-shadow: var(--shadow-raised);
+}
+.artboard :is(.source, pre) {
+  background: var(--bg);
+  border-radius: 5px;
+  margin: 81px 16px 76px;
+  padding: 16px;
+  overflow: auto;
+}
+.artboard pre {
+  color: var(--text-danger);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.artboard .source:not([hidden]) + pre {
+  align-self: end;
+  margin-left: 40%;
+  max-height: 30%;
+}
+.artboard aside i {
+  position: absolute;
+  width: 6px;
+  top: 0;
+  bottom: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.left i {
+  right: 0;
+}
+.right i {
+  left: 0;
+}
+@media (min-width: 900px) {
+  .artboard :is(aside, header > div) {
+    max-width: calc(50% - 175px);
+  }
+}
+@media (max-width: 899px) {
+  .artboard aside {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    box-shadow: 0 2px 18px #0006;
+  }
+  .artboard aside.right {
+    left: auto;
+    right: 0;
+  }
+  .artboard:not(.code) header:has(.toggle[aria-expanded='true']) ~ .tools {
+    visibility: hidden;
+  }
+  .artboard footer {
+    top: 76px;
+  }
+  .artboard :is(aside, header > div) {
+    max-width: 50%;
+  }
+}
+.artboard :is(.canvas, aside i, button) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.artboard .measure {
+  display: block;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── canvas/frame ── */
+.artboard .canvas {
+  position: relative;
+  overflow: clip;
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  touch-action: none;
+}
+.surface {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.artboard iframe {
+  color-scheme: light;
+  flex: none;
+  background: white;
+}
+.surface iframe {
+  position: absolute;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--bg-brand);
+  stroke-width: 1.5;
+}
+[data-testid='hover'] {
+  stroke-width: 1;
+}
+.hand {
+  cursor: grab;
+}
+.hand iframe {
+  pointer-events: none;
+}
+.artboard .board-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-secondary);
+}

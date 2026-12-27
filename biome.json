@@ -1,4 +1,6 @@
 {
 	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
-	"files": { "includes": ["**", "!.pipeline-artifacts"] }
+	"files": {
+		"includes": ["**", "!.pipeline-artifacts", "!plain/vendor"]
+	}
 }
