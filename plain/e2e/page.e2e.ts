@@ -16,6 +16,7 @@ import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
@@ -40,6 +41,9 @@ const FRAME = `${PANE} iframe`;
 const PLAIN = `document.querySelector('${FRAME}').contentWindow`;
 const BOARD = `${PLAIN}.document.querySelector('.surface iframe').contentDocument`;
 
+/** The text layer being typed in. */
+const EDITING = `${BOARD}.querySelector('[contenteditable]')`;
+
 const board = (inside: string) =>
 	`<div title="Board" style="position:relative;width:320px;height:240px;background-color:white">${inside}</div>`;
 const box = (color: string) =>
@@ -59,8 +63,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 		const shot = (name: string) => page.browser.screenshot(join(SHOTS, `plain-${colorScheme}-${name}.png`));
 
 		/** Waits until the file `name` holds what `has` says. */
-		const written = async (name: string, has: (html: string) => boolean) => {
-			for (let turn = 0; turn < 100; turn++) {
+		const written = async (name: string, has: (html: string) => boolean, most = 5000) => {
+			for (let turn = 0; turn < most / 50; turn++) {
 				const html = await onDisk(name).catch(() => "");
 				if (has(html)) return html;
 				await sleep(50);
@@ -104,6 +108,44 @@ for (const colorScheme of ["light", "dark"] as const) {
 				...common,
 			});
 			await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...common });
+		};
+		/** Selects the box and duplicates it, with the keyboard. */
+		const duplicate = async () => {
+			await mouse("mousePressed", 60, 60);
+			await mouse("mouseReleased", 60, 60);
+			await press("d", "KeyD", process.platform === "darwin" ? 4 : 2);
+		};
+		const boxes = (html: string) => html.split('title="Box"').length - 1;
+		/** Opens the text layer for typing with a double press, and types `text` at its end. */
+		const editWords = async (text: string) => {
+			for (const count of [1, 2]) {
+				await mouse("mousePressed", 60, 50, count);
+				await mouse("mouseReleased", 60, 50, count);
+			}
+			await page.browser.wait(`${EDITING} !== null`);
+			await page.browser.call("Input.insertText", { text });
+		};
+		/** Takes the page's connection to Pi away, or gives it back. */
+		const away = async (now: boolean) => {
+			await page.browser.call("Network.enable");
+			await page.browser.call("Network.emulateNetworkConditions", {
+				offline: now,
+				latency: 0,
+				downloadThroughput: -1,
+				uploadThroughput: -1,
+			});
+			if (!now) return;
+			// The connection that is open stays open in Chrome: Pi ends it, and the page can't make another.
+			const tokens = await page.browser.evaluate<string[]>("Object.values(localStorage)");
+			const signIn = await page.server.host.root(async (ctx) => {
+				const signIns = await ctx.get(SignIns, {});
+				for (const token of tokens) {
+					const who = await signIns.verify(token, ctx).catch(() => null);
+					if (who?.kind === "person" && who.signIn !== undefined) return who.signIn;
+				}
+				return assert.fail("no sign-in on the page");
+			}, context);
+			(await page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
 		};
 		/** Whether the part of plain's page is within its window from side to side. */
 		const inSight = (part: string) =>
@@ -235,16 +277,10 @@ for (const colorScheme of ["light", "dark"] as const) {
 		it("keeps what is being typed while the file changes under it", async () => {
 			await writeFile(design("words.html"), words("Hello"));
 			await open("words.html");
-			await mouse("mousePressed", 60, 50);
-			await mouse("mouseReleased", 60, 50);
-			await mouse("mousePressed", 60, 50, 2);
-			await mouse("mouseReleased", 60, 50, 2);
-			const editing = `${BOARD}.querySelector('[contenteditable]')`;
-			await page.browser.wait(`${editing} !== null`);
-			await page.browser.call("Input.insertText", { text: " there" });
+			await editWords(" there");
 			await writeFile(design("words.html"), words("Agent"));
 			await sleep(1500);
-			assert.equal(await page.browser.evaluate(`${editing}?.textContent`), "Hello there");
+			assert.equal(await page.browser.evaluate(`${EDITING}?.textContent`), "Hello there");
 			await press("Enter", "Enter");
 			// Mine was made on the older file, so the agent's stands and mine is one Undo behind.
 			await page.browser.wait(`${BOARD}.querySelector('[title=Words]')?.textContent === "Agent"`);
@@ -331,27 +367,77 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await page.browser.size({ width: 1600, height: 960, phone: false });
 		});
 
-		it("goes on after the panel was moved, and after the connection to Pi dropped", async () => {
+		it("goes on after the panel was moved", async () => {
 			await writeFile(design("seven.html"), box("#245bdd"));
 			await open("seven.html");
-			const pick = async () => {
-				await mouse("mousePressed", 60, 60);
-				await mouse("mouseReleased", 60, 60);
-			};
 			// A panel moved to another place in the page loads its frame anew.
 			await page.browser.evaluate(`(() => { ${PLAIN}.old = true; ${PLAIN}.location.reload(); })()`);
 			await page.browser.wait(`${PLAIN}.old === undefined && ${boxColor} === "rgb(36, 91, 221)"`);
-			await pick();
-			(await page.server.host.registry(ServerRuntime, context)).value.closeLinks();
-			await press("d", "KeyD", process.platform === "darwin" ? 4 : 2);
-			await written("seven.html", (html) => html.split("Box").length === 3);
-			// Not taken for the agent's change: one Undo takes back mine alone.
+			await duplicate();
+			await written("seven.html", (html) => boxes(html) === 2);
+		});
+
+		it("says so while Pi is away, and saves once it is back", async () => {
+			await writeFile(design("eight.html"), box("#245bdd"));
+			await open("eight.html");
+			await away(true);
+			try {
+				await duplicate();
+				await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=unsaved]') !== null`);
+				assert.equal(boxes(await onDisk("eight.html")), 1);
+				await shot("unsaved");
+				await duplicate();
+			} finally {
+				await away(false);
+			}
+			await written("eight.html", (html) => boxes(html) === 3, 30_000);
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state]') === null`);
+			// Not taken for the agent's change: one Undo takes back my last one alone.
 			await undo();
-			await written("seven.html", (html) => html === box("#245bdd"));
-			assert.equal(
-				await page.browser.evaluate(`${PLAIN}.document.querySelector('[data-action=undo]').disabled`),
-				true,
-			);
+			await written("eight.html", (html) => boxes(html) === 2);
+		});
+
+		it("brings back a change that wasn't saved when the panel was closed", async () => {
+			await writeFile(design("nine.html"), box("#245bdd"));
+			await open("nine.html");
+			await away(true);
+			try {
+				await duplicate();
+				await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=unsaved]') !== null`);
+				await page.browser.click('[data-pane-close="side:local.plain.pane"]');
+				await page.browser.wait(`document.querySelector('${PANE}') === null`);
+			} finally {
+				await away(false);
+			}
+			assert.equal(boxes(await onDisk("nine.html")), 1);
+			await open("nine.html");
+			await written("nine.html", (html) => boxes(html) === 2, 30_000);
+		});
+
+		it("doesn't leave with my change behind the agent's before it said so", async () => {
+			await writeFile(design("ten.html"), words("Hello"));
+			await open("ten.html");
+			await editWords(" there");
+			await writeFile(design("ten.html"), words("Agent"));
+			await sleep(800);
+			const done = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
+				const frame = document.querySelector('${FRAME}').getBoundingClientRect();
+				const done = ${PLAIN}.document.querySelector('[data-action=done]').getBoundingClientRect();
+				return { x: frame.x + done.x + done.width / 2, y: frame.y + done.y + done.height / 2 };
+			})()`);
+			const pressDone = async () => {
+				for (const type of ["mousePressed", "mouseReleased"])
+					await page.browser.call("Input.dispatchMouseEvent", { type, ...done, button: "left", clickCount: 1 });
+			};
+			await pressDone();
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=both]') !== null`);
+			assert.equal(await page.browser.evaluate(`${BOARD}.querySelector('[title=Words]').textContent`), "Agent");
+			await shot("both");
+			await undo();
+			await written("ten.html", (html) => html.includes("Hello there"));
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state]') === null`);
+			await pressDone();
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-design="ten.html"]') !== null`);
 		});
 
 		it("hit no error", async () => {

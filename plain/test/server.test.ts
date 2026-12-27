@@ -1,17 +1,17 @@
 // The designs' files on Pi Roam's test server: listed, made, read, followed and saved, for a person who may use the machine.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { editOf } from "../edit.ts";
+import { editOf, piecesOf } from "../edit.ts";
 import { kit, SKIP, world } from "./world.ts";
 
 const own = kit === null ? undefined : await import("../own.ts");
 
 describe("designs as files", { skip: SKIP }, () => {
 	const [v1, testing, , server, sessions] = kit!;
-	const { Design, Designs, DESIGN_BYTES_MAX, EDITOR_PATH } = own!;
+	const { Design, Designs, DESIGN_BYTES_MAX, EDITOR_PATH, PIECE_MAX } = own!;
 	type Ctx = Parameters<Parameters<Awaited<ReturnType<typeof world>>["t"]["host"]["root"]>[0]>[0];
 	type Person = Awaited<ReturnType<typeof testing.owner>>;
 	let w: Awaited<ReturnType<typeof world>>;
@@ -26,8 +26,10 @@ describe("designs as files", { skip: SKIP }, () => {
 	const design = (ctx: Ctx, name: string) => ctx.get(Design, { session, ...w.at, file: name, pane: `p${panes++}` });
 	const listed = (ctx: Ctx, held: Awaited<ReturnType<typeof list>>, names: readonly string[]) =>
 		v1.until(
-			held.designs,
-			(all) => JSON.stringify(all?.map((each) => each.file)) === JSON.stringify(names),
+			held.found,
+			(found) =>
+				found?.kind === "designs" &&
+				JSON.stringify(found.designs.map(({ file }) => file)) === JSON.stringify(names),
 			testing.within(names.join(", ") || "no designs", ctx),
 		);
 
@@ -64,6 +66,7 @@ describe("designs as files", { skip: SKIP }, () => {
 			// No designs: another type, a hidden file, a folder, a link.
 			await writeFile(file("notes.md"), "");
 			await writeFile(file(".hidden.html"), "");
+			if (process.platform !== "win32") await writeFile(file("back\\slash.html"), "");
 			await mkdir(file("folder.html"));
 			await writeFile(join(w.folder, "outside.html"), "secret");
 			await symlink(join(w.folder, "outside.html"), file("link.html"));
@@ -139,14 +142,20 @@ describe("designs as files", { skip: SKIP }, () => {
 			const held = await design(ctx, "c.html");
 			const { at } = await held.load({}, ctx);
 			const piece = "😀".repeat(50_000);
-			await held.piece({ first: true, text: "left over from a save that never came" }, ctx);
-			for (let n = 0; n < 30; n++) await held.piece({ first: n === 0, text: piece }, ctx);
-			const saved = await held.save({ at, start: 1, end: 1, text: "end" }, ctx);
+			await held.piece({ upload: "left over", text: "of a save that never came" }, ctx);
+			for (let n = 0; n < 30; n++) await held.piece({ upload: "one", text: piece }, ctx);
+			const saved = await held.save(
+				{ at, start: 1, end: 1, text: "end", pieces: { upload: "one", count: 30 } },
+				ctx,
+			);
 			assert.ok(saved.kind === "saved");
 			assert.equal(await readFile(file("c.html"), "utf8"), `<${piece.repeat(30)}end>`);
 
-			for (let n = 0; n < 60; n++) await held.piece({ first: n === 0, text: piece }, ctx);
-			assert.deepEqual(await held.save({ at: saved.at, start: 0, end: 0, text: "" }, ctx), { kind: "too-large" });
+			for (let n = 0; n < 60; n++) await held.piece({ upload: "two", text: piece }, ctx);
+			assert.deepEqual(
+				await held.save({ at: saved.at, start: 0, end: 0, text: "", pieces: { upload: "two", count: 60 } }, ctx),
+				{ kind: "too-large" },
+			);
 			assert.equal((await stat(file("c.html"))).size, 30 * 200_000 + 5);
 			await writeFile(file("c.html"), "a".repeat(DESIGN_BYTES_MAX + 1));
 			await v1.until(held.at, (now) => now !== undefined && now > saved.at, testing.within("a large file", ctx));
@@ -156,6 +165,111 @@ describe("designs as files", { skip: SKIP }, () => {
 			const wrong = async (): Promise<unknown> => held.save({ at: large.at, start: 5, end: 2, text: "" }, ctx);
 			await testing.refused(wrong(), "invalid");
 		});
+	});
+
+	it("never mixes the pieces of one save into another", async () => {
+		await mkdir(join(w.folder, "designs"), { recursive: true });
+		await writeFile(file("e.html"), "e");
+		await as(who, async (ctx) => {
+			const held = await design(ctx, "e.html");
+			const { at } = await held.load({}, ctx);
+			await held.piece({ upload: "one", text: "half" }, ctx);
+			// The panel's frame was loaded anew before the rest came: a small change next.
+			const small = await held.save({ at, start: 0, end: 1, text: "small" }, ctx);
+			assert.ok(small.kind === "saved");
+			assert.equal(await readFile(file("e.html"), "utf8"), "small");
+			const rest = async (): Promise<unknown> =>
+				held.save({ at: small.at, start: 0, end: 0, text: "", pieces: { upload: "one", count: 2 } }, ctx);
+			await testing.refused(rest(), "invalid");
+			assert.equal(await readFile(file("e.html"), "utf8"), "small");
+		});
+	});
+
+	it("writes one whole version when two panels save at once, and tells the other", async () => {
+		await mkdir(join(w.folder, "designs"), { recursive: true });
+		const mine = "<!--a-->".repeat(400_000);
+		const other = "<!--b-->".repeat(380_000);
+		await as(who, async (ctx) => {
+			for (let round = 0; round < 6; round++) {
+				await writeFile(file("f.html"), "f");
+				const panels = [await design(ctx, "f.html"), await design(ctx, "f.html")] as const;
+				const texts = [mine, other] as const;
+				const saves = await Promise.all(
+					panels.map(async (held, index) => {
+						const { at } = await held.load({}, ctx);
+						const pieces = piecesOf(texts[index]!, PIECE_MAX);
+						for (const text of pieces) await held.piece({ upload: "x", text }, ctx);
+						return held.save(
+							{ at, start: 0, end: 1, text: "", pieces: { upload: "x", count: pieces.length } },
+							ctx,
+						);
+					}),
+				);
+				assert.deepEqual(saves.map(({ kind }) => kind).sort(), ["changed", "saved"]);
+				const written = await readFile(file("f.html"), "utf8");
+				assert.ok(written === texts[saves.findIndex(({ kind }) => kind === "saved")], "a mixture");
+			}
+			// Nothing of the writing is left in the folder.
+			assert.deepEqual(
+				(await readdir(join(w.folder, "designs"))).filter((name) => name.startsWith(".")),
+				[],
+			);
+		});
+	});
+
+	it("never makes a design over one that is there, however its name is written", async () => {
+		await mkdir(join(w.folder, "designs"), { recursive: true });
+		await writeFile(file("caf\u00e9.html"), "mine");
+		await as(who, async (ctx) => {
+			const held = await list(ctx);
+			await assert.rejects(held.make({ name: "cafe\u0301" }, ctx), /already/);
+			assert.equal(await readFile(file("caf\u00e9.html"), "utf8"), "mine");
+			const both = await Promise.allSettled([held.make({ name: "New" }, ctx), held.make({ name: "new" }, ctx)]);
+			assert.deepEqual(both.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+		});
+	});
+
+	it("reads a file only once it is written, and tells two large ones apart", async () => {
+		await mkdir(join(w.folder, "designs"), { recursive: true });
+		await writeFile(file("g.html"), "whole");
+		await as(who, async (ctx) => {
+			const held = await design(ctx, "g.html");
+			await held.load({}, ctx);
+			// An agent's write as it happens: the file emptied, then filled.
+			await writeFile(file("g.html"), "");
+			const reading = held.load({}, ctx);
+			setTimeout(() => void writeFile(file("g.html"), "whole again"), 10);
+			const read = await reading;
+			assert.ok(read.kind === "text" && read.text === "whole again");
+
+			await writeFile(file("g.html"), "a".repeat(DESIGN_BYTES_MAX + 1));
+			const first = await held.load({}, ctx);
+			await writeFile(file("g.html"), "b".repeat(DESIGN_BYTES_MAX + 2));
+			const second = await held.load({}, ctx);
+			assert.deepEqual([first.kind, second.kind], ["too-large", "too-large"]);
+			assert.ok(second.at > first.at);
+		});
+	});
+
+	it("goes through no link in the place of the folder", async () => {
+		await rm(join(w.folder, "designs"), { recursive: true, force: true });
+		await mkdir(join(w.folder, "elsewhere"), { recursive: true });
+		await writeFile(join(w.folder, "elsewhere/h.html"), "secret");
+		await symlink(join(w.folder, "elsewhere"), join(w.folder, "designs"));
+		try {
+			await as(who, async (ctx) => {
+				const held = await list(ctx);
+				await v1.until(held.found, (found) => found?.kind === "linked", testing.within("the link seen", ctx));
+				await testing.refused(held.make({ name: "x" }, ctx), "invalid");
+				const linked = await design(ctx, "h.html");
+				const { kind, at } = await linked.load({}, ctx);
+				assert.equal(kind, "gone");
+				await testing.refused(linked.save({ at, start: 0, end: 0, text: "x" }, ctx), "invalid");
+			});
+			assert.deepEqual(await readdir(join(w.folder, "elsewhere")), ["h.html"]);
+		} finally {
+			await rm(join(w.folder, "designs"));
+		}
 	});
 
 	it("opens no link, folder or path", async () => {

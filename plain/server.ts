@@ -22,7 +22,7 @@ import { callerOfPrincipal, type ExecutionEnv, Http, Things } from "@earendil-wo
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeAccess } from "@earendil-works/pi-roam/v1/server/files";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
-import { DesignFile, designsIn, makeDesign, pathOf } from "./design-files.ts";
+import { DesignFile, designsIn, makeDesign, pathOf, Turns } from "./design-files.ts";
 import { messages } from "./messages.ts";
 import { DESIGNS_FOLDER, Design, Designs, EDITOR_PATH, PLAIN_SWITCHES, PlainToolsKind } from "./own.ts";
 import { editorPage } from "./page.ts";
@@ -58,10 +58,21 @@ async function followed<T>(
 	ctx: Context,
 ) {
 	const failed = (error: unknown) => observer.end({ kind: "failed", error });
+	// One after the other, or an older answer could come last; changes during a read are one more read.
+	let waiting = false;
+	let last: Promise<void> = Promise.resolve();
 	const again = () => {
-		read(ctx).then((value) => {
-			observer.advance({ kind: "value", value, ops: [["r", value as never]], retired: false }, ctx);
-		}, failed);
+		if (waiting) return;
+		waiting = true;
+		last = last
+			.then(() => {
+				waiting = false;
+				return read(ctx);
+			})
+			.then((value) => {
+				observer.advance({ kind: "value", value, ops: [["r", value as never]], retired: false }, ctx);
+			})
+			.catch(failed);
 	};
 	// The watch before the read: a change between the two is not missed.
 	const watching = await env.watch(
@@ -74,6 +85,7 @@ async function followed<T>(
 }
 
 export default defineFacet((host) => {
+	const turns = new Turns();
 	serveToolSwitches(host, PlainToolsKind, PLAIN_SWITCHES, PlainSwitches);
 
 	contribute(host, plainPlugin.id("page"), (self) => {
@@ -91,7 +103,7 @@ export default defineFacet((host) => {
 			const keep = self.registry(MachineConnections);
 			const env = (ctx: Context) => envOf(reachMachine(things, keep.value, session, machine, ctx));
 			return {
-				designs: self.follow(async (observer, ctx) => {
+				found: self.follow(async (observer, ctx) => {
 					const at = await env(ctx);
 					return followed(
 						at,
@@ -101,7 +113,7 @@ export default defineFacet((host) => {
 						ctx,
 					);
 				}),
-				make: async ({ name }, ctx) => ({ file: await makeDesign(await env(ctx), folder, name, ctx) }),
+				make: async ({ name }, ctx) => ({ file: await makeDesign(await env(ctx), folder, name, turns, ctx) }),
 			};
 		},
 		{ admit },
@@ -113,7 +125,7 @@ export default defineFacet((host) => {
 			const things = self.get(Things, {});
 			const keep = self.registry(MachineConnections);
 			const env = (ctx: Context) => envOf(reachMachine(things, keep.value, session, machine, ctx));
-			const design = new DesignFile(env, folder, file);
+			const design = new DesignFile(env, { machine, folder, file }, turns);
 			return {
 				at: self.follow(async (observer, ctx) => {
 					const at = await env(ctx);
@@ -126,11 +138,11 @@ export default defineFacet((host) => {
 					);
 				}),
 				load: (_args, ctx) => design.load(ctx),
-				piece: async ({ first, text }) => {
-					design.piece(first, text);
+				piece: async ({ upload, text }) => {
+					design.piece(upload, text);
 					return null;
 				},
-				save: ({ at, ...edit }, ctx) => design.save(at, edit, ctx),
+				save: ({ at, pieces, ...edit }, ctx) => design.save(at, edit, pieces, ctx),
 			};
 		},
 		{ admit },

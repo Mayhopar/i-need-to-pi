@@ -3,7 +3,6 @@
 
 import {
 	arr,
-	bool,
 	FolderPath,
 	int,
 	lit,
@@ -11,6 +10,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	SessionId,
 	type Static,
@@ -47,6 +47,7 @@ const WHERE = { session: SessionId, machine: MachineId, folder: FolderPath };
 /** A design in the list: its file, and when it changed (epoch milliseconds). */
 const Listed = obj({ file: DesignFile, modified: num() });
 export type Listed = Static<typeof Listed>;
+export type Found = { readonly kind: "designs"; readonly designs: Listed[] } | { readonly kind: "linked" };
 
 /**
  * The designs in `folder` of `machine`, for a person who may use that machine in the session: the files, the last changed
@@ -57,7 +58,8 @@ export const Designs = plainPlugin.remote("designs", {
 	params: WHERE,
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { designs: arr(Listed) },
+	/** `linked`: the designs' folder is a link to another one, which the panel doesn't go through. */
+	state: { found: union([obj({ kind: lit("designs"), designs: arr(Listed) }), obj({ kind: lit("linked") })]) },
 	methods: {
 		/** Makes an empty design named `name`; refused for a name a file can't have and for one that is there. */
 		make: method(obj({ name: str({ max: 255 }) }), obj({ file: DesignFile })),
@@ -69,6 +71,9 @@ const Loaded = union([
 	obj({ kind: lit("text"), at: num(), text: str() }),
 	obj({ kind: oneOf("gone", "too-large"), at: num() }),
 ]);
+
+/** One save's pieces, by a name of its own. */
+const Upload = str({ min: 1, max: 64 });
 
 /** What became of a save (`sync.ts`'s `Saved`). */
 const Answer = union([obj({ kind: lit("saved"), at: num() }), obj({ kind: oneOf("changed", "too-large") })]);
@@ -85,14 +90,21 @@ export const Design = plainPlugin.remote("design", {
 	state: { at: num() },
 	methods: {
 		load: method(obj({}), Loaded),
-		/** A piece of the next save's text, in order; `first` lets go of pieces no save came for. */
-		piece: method(obj({ first: bool(), text: str({ max: PIECE_MAX }) })),
+		/** A piece of a coming save's text, in order; another `upload` lets go of the pieces of the one before. */
+		piece: method(obj({ upload: Upload, text: str({ max: PIECE_MAX }) })),
 		/**
-		 * Replaces `start` to `end` (UTF-16 units) of the text at version `at` by the pieces sent and then `text`, and
-		 * writes the file. Writes nothing where the file is at another version by now.
+		 * Replaces `start` to `end` (UTF-16 units) of the text at version `at` by `text`, after the `pieces` sent for it
+		 * where it has some, and writes the file whole. Writes nothing where the file is at another version by now;
+		 * refused where a piece is missing.
 		 */
 		save: method(
-			obj({ at: num(), start: int({ min: 0 }), end: int({ min: 0 }), text: str({ max: PIECE_MAX }) }),
+			obj({
+				at: num(),
+				start: int({ min: 0 }),
+				end: int({ min: 0 }),
+				text: str({ max: PIECE_MAX }),
+				pieces: opt(obj({ upload: Upload, count: int({ min: 1 }) })),
+			}),
 			Answer,
 		),
 	},

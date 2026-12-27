@@ -23,7 +23,7 @@ import {
 	switchedTools,
 	switchesTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { PLAIN_SWITCHES, PlainToolsKind } from "./own.ts";
+import { DESIGN_BYTES_MAX, PLAIN_SWITCHES, PlainToolsKind } from "./own.ts";
 import { plainPlugin } from "./plugin.ts";
 import { readerOf } from "./reader.ts";
 
@@ -73,6 +73,9 @@ export default defineFacet((host, self) => {
 					const at = await harness.value?.location(conversationKey(api.conversationId), context);
 					const env = at === undefined ? undefined : await harness.value?.env(at, context);
 					if (at === undefined || env === undefined) throw invalid("args", "plain: this chat works in no folder");
+					const info = await env.fileInfo(file, context);
+					if (info.ok && info.value.size > DESIGN_BYTES_MAX)
+						return answered(checked("A design can’t be larger than 8 MB."));
 					const html = await env.readTextFile(file, context);
 					if (html.ok) return answered(checked((await read())(html.value)));
 					return answered(

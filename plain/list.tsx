@@ -9,10 +9,10 @@ import { messages } from "./messages.ts";
 import { nameOf } from "./names.ts";
 import { Designs } from "./own.ts";
 import styles from "./plain.module.css";
-import { Refused, type Where } from "./said.tsx";
+import { Refused, Said, type Where } from "./said.tsx";
 import { whenOf } from "./when.ts";
 
-const READ = ["designs"] as const;
+const READ = ["found"] as const;
 
 export function DesignList({ where, onOpen }: { readonly where: Where; readonly onOpen: (file: string) => void }) {
 	const { t } = useMessages(messages);
@@ -21,7 +21,9 @@ export function DesignList({ where, onOpen }: { readonly where: Where; readonly 
 	const now = useNow();
 	if (hold.kind === "loading") return null;
 	if (hold.kind !== "ready") return <Refused hold={hold} />;
-	const { designs } = hold.held.data;
+	const { found } = hold.held.data;
+	if (found.kind === "linked") return <Said hint={t("linked")} title={t("noAccess")} />;
+	const { designs } = found;
 	const create = (
 		<Button
 			data-plain-new=""

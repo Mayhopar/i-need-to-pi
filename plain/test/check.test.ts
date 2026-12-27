@@ -16,6 +16,10 @@ describe("check", { skip: SKIP }, () => {
 		await mkdir(join(w.folder, "designs"));
 		await writeFile(join(w.folder, "designs/good.html"), '<div title="A" style="width:10px;height:10px"></div>');
 		await writeFile(join(w.folder, "designs/bad.html"), "<div>\n<button>Buy</button></div>");
+		await writeFile(
+			join(w.folder, "designs/large.html"),
+			`<div style="width:10px"></div><!--${"a".repeat(8 * 1024 * 1024)}-->`,
+		);
 		h = await testing.testHarness(
 			w.t,
 			{ plugins: [ROOT, testing.builtInPlugin("environments"), testing.builtInPlugin("docs")], location: w.at },
@@ -48,13 +52,14 @@ describe("check", { skip: SKIP }, () => {
 
 	it("says whether a design opens in Plain, and what is wrong where", async () => {
 		const call = (file: string) => `await tools.local__plain__tools__check({ file: ${JSON.stringify(file)} })`;
-		const code = `return [${["designs/good.html", join(w.folder, "designs/good.html"), "designs/bad.html", "designs/none.html"].map(call).join(", ")}]`;
+		const code = `return [${["designs/good.html", join(w.folder, "designs/good.html"), "designs/bad.html", "designs/none.html", "designs/large.html"].map(call).join(", ")}]`;
 		const text = await ran(code);
 		assert.deepEqual(JSON.parse(text.slice(text.indexOf("["))), [
 			{ opens: true },
 			{ opens: true },
 			{ opens: false, why: "Unsupported element · line 2, column 1" },
 			{ opens: false, why: "There is no such file." },
+			{ opens: false, why: "A design can’t be larger than 8 MB." },
 		]);
 		assert.deepEqual(w.t.errors, []);
 	});
