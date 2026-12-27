@@ -150,8 +150,11 @@ describe("designs as files", { skip: SKIP }, () => {
 			assert.equal((await stat(file("c.html"))).size, 30 * 200_000 + 5);
 			await writeFile(file("c.html"), "a".repeat(DESIGN_BYTES_MAX + 1));
 			await v1.until(held.at, (now) => now !== undefined && now > saved.at, testing.within("a large file", ctx));
-			assert.equal((await held.load({}, ctx)).kind, "too-large");
-			await testing.refused(held.save({ at: held.at.value!, start: 5, end: 2, text: "" }, ctx), "invalid");
+			// Such a file may be read half written first: only the number of the load itself is sure to be the file's.
+			let large = await held.load({}, ctx);
+			while (large.kind !== "too-large") large = await held.load({}, ctx);
+			const wrong = async (): Promise<unknown> => held.save({ at: large.at, start: 5, end: 2, text: "" }, ctx);
+			await testing.refused(wrong(), "invalid");
 		});
 	});
 
