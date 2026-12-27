@@ -1,0 +1,324 @@
+// What the panel does when the person, the agent or both change a design, against a made-up file and canvas.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { applied } from "../edit.ts";
+import { type Content, type Shown, syncOf } from "../sync.ts";
+
+/** Lets everything under way go on until nothing moves. */
+const settle = async () => {
+	for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+};
+
+/** A file, a canvas with an undo history (as plain's: what is taken is a step) and the sync between them. */
+function world(start: string | undefined) {
+	let file = start;
+	let at = 1;
+	const steps: string[] = [];
+	let busy = false;
+	let down = false;
+	const saves: string[] = [];
+	const shown: Shown[] = [];
+	const waiting: (() => void)[] = [];
+	const gate: { hold?: Promise<void> } = {};
+	const content = (): Content =>
+		file === undefined
+			? { kind: "gone", at }
+			: file.length > 100
+				? { kind: "too-large", at }
+				: { kind: "text", at, text: file };
+	const sync = syncOf({
+		editor: {
+			read: () => steps.at(-1),
+			take: (text) => {
+				if (text.includes("BROKEN")) return "Unsupported element · line 1, column 1";
+				steps.push(text);
+				sync.changed();
+				return undefined;
+			},
+			busy: () => busy,
+		},
+		load: async () => {
+			if (down) throw new Error("no connection");
+			return content();
+		},
+		save: async (from, edit) => {
+			await gate.hold;
+			if (down) throw new Error("no connection");
+			if (from !== at) return { kind: "changed" };
+			const text = applied(file ?? "", edit);
+			if (text.length > 100) return { kind: "too-large" };
+			file = text;
+			at += 1;
+			saves.push(text);
+			// The server announces the file's change to every panel, this one too.
+			queueMicrotask(() => sync.announced(at));
+			return { kind: "saved", at };
+		},
+		show: (state) => shown.push(state),
+		later: (run) => {
+			waiting.push(run);
+			return () => waiting.splice(waiting.indexOf(run), 1);
+		},
+	});
+	return {
+		sync,
+		saves,
+		gate,
+		file: () => file,
+		canvas: () => steps.at(-1),
+		steps: () => steps,
+		state: () => shown.at(-1),
+		/** The person changes the canvas. */
+		draw: (text: string) => {
+			steps.push(text);
+			sync.changed();
+		},
+		undo: () => {
+			steps.pop();
+			sync.changed();
+		},
+		/** Someone else writes the file, or takes it away; `quiet`: the panel has not heard yet. */
+		write: (text: string | undefined, quiet = false) => {
+			file = text;
+			at += 1;
+			if (!quiet) sync.announced(at);
+		},
+		setBusy: (now: boolean) => {
+			busy = now;
+			if (!now) sync.settled();
+		},
+		setDown: (now: boolean) => {
+			down = now;
+		},
+		wait: () => {
+			for (const run of waiting.splice(0)) run();
+		},
+		waiting,
+		open: async () => {
+			sync.announced(at);
+			await settle();
+		},
+	};
+}
+
+describe("a design between the canvas and its file", () => {
+	it("shows the file, and saves nothing by itself", async () => {
+		const w = world("a");
+		await w.open();
+		assert.equal(w.canvas(), "a");
+		assert.deepEqual(w.state(), { kind: "fine" });
+		assert.deepEqual(w.saves, []);
+	});
+
+	it("saves the person's change once", async () => {
+		const w = world("a");
+		await w.open();
+		w.draw("ab");
+		await settle();
+		assert.deepEqual(w.saves, ["ab"]);
+		assert.equal(w.file(), "ab");
+	});
+
+	it("saves what was drawn while a save was out in the next one", async () => {
+		const w = world("a");
+		await w.open();
+		let release = () => {};
+		w.gate.hold = new Promise((done) => {
+			release = done;
+		});
+		w.draw("ab");
+		w.draw("abc");
+		w.draw("abcd");
+		await settle();
+		release();
+		w.gate.hold = undefined;
+		await settle();
+		assert.deepEqual(w.saves, ["ab", "abcd"]);
+		assert.equal(w.file(), "abcd");
+		assert.equal(w.canvas(), "abcd");
+	});
+
+	it("shows the agent's change as a step, and Undo puts the file back", async () => {
+		const w = world("a");
+		await w.open();
+		w.write("agent");
+		await settle();
+		assert.equal(w.canvas(), "agent");
+		assert.deepEqual(w.saves, []);
+		w.undo();
+		await settle();
+		assert.equal(w.file(), "a");
+	});
+
+	it("puts the agent's version on top of mine when both change at once, mine one Undo away", async () => {
+		const w = world("a");
+		await w.open();
+		w.write("agent", true);
+		w.draw("mine");
+		await settle();
+		assert.equal(w.file(), "agent");
+		assert.equal(w.canvas(), "agent");
+		w.undo();
+		await settle();
+		assert.equal(w.file(), "mine");
+	});
+
+	it("takes nothing while the person is at it, and then does", async () => {
+		const w = world("a");
+		await w.open();
+		w.setBusy(true);
+		w.write("agent");
+		await settle();
+		assert.equal(w.canvas(), "a");
+		w.draw("typed");
+		w.setBusy(false);
+		await settle();
+		assert.equal(w.canvas(), "agent");
+		w.undo();
+		await settle();
+		assert.equal(w.file(), "typed");
+	});
+
+	it("keeps the last good version over a broken file, and writes nothing until told", async () => {
+		const w = world("a");
+		await w.open();
+		w.write("BROKEN");
+		await settle();
+		assert.equal(w.canvas(), "a");
+		assert.deepEqual(w.state(), { kind: "broken", why: "Unsupported element · line 1, column 1" });
+		assert.equal(w.file(), "BROKEN");
+		w.sync.restore();
+		await settle();
+		assert.equal(w.file(), "a");
+		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("clears a broken file's line once it is mended", async () => {
+		const w = world("a");
+		await w.open();
+		w.write("BROKEN");
+		await settle();
+		w.write("mended");
+		await settle();
+		assert.equal(w.canvas(), "mended");
+		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("says a file is broken that never opened, and has nothing to put in its place", async () => {
+		const w = world("BROKEN");
+		await w.open();
+		assert.equal(w.canvas(), undefined);
+		assert.equal(w.state()?.kind, "broken");
+		w.sync.restore();
+		await settle();
+		assert.equal(w.file(), "BROKEN");
+	});
+
+	it("keeps the canvas when the file is gone, and puts it back", async () => {
+		const w = world("a");
+		await w.open();
+		w.write(undefined);
+		await settle();
+		assert.equal(w.canvas(), "a");
+		assert.deepEqual(w.state(), { kind: "gone" });
+		w.sync.restore();
+		await settle();
+		assert.equal(w.file(), "a");
+		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("says a design is too large to save, and saves it once it isn't", async () => {
+		const w = world("a");
+		await w.open();
+		w.draw("a".repeat(200));
+		await settle();
+		assert.deepEqual(w.state(), { kind: "full" });
+		assert.equal(w.file(), "a");
+		w.undo();
+		w.draw("small");
+		await settle();
+		assert.equal(w.file(), "small");
+		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("opens no file that is too large, and an empty design that went comes back empty", async () => {
+		const large = world("a".repeat(200));
+		await large.open();
+		assert.deepEqual(large.state(), { kind: "too-large" });
+		const empty = world("");
+		await empty.open();
+		empty.write(undefined);
+		await settle();
+		empty.sync.restore();
+		await settle();
+		assert.equal(empty.file(), "");
+	});
+
+	it("says a change isn't saved while Pi is away, and saves it later", async () => {
+		const w = world("a");
+		await w.open();
+		w.setDown(true);
+		w.draw("ab");
+		await settle();
+		assert.deepEqual(w.state(), { kind: "unsaved" });
+		w.wait();
+		await settle();
+		assert.deepEqual(w.state(), { kind: "unsaved" });
+		assert.equal(w.waiting.length, 1);
+		w.setDown(false);
+		w.wait();
+		await settle();
+		assert.equal(w.file(), "ab");
+		assert.deepEqual(w.state(), { kind: "fine" });
+	});
+
+	it("ends with the canvas and the file the same, whatever happened in whatever order", async () => {
+		let seed = 7;
+		const random = (below: number) => {
+			seed = (seed * 48271) % 2147483647;
+			return seed % below;
+		};
+		for (let round = 0; round < 3000; round++) {
+			const w = world("start");
+			await w.open();
+			const drawn: string[] = [];
+			const did: string[] = [];
+			for (let step = 0; step < 12; step++) {
+				const what = random(8);
+				did.push(String(what));
+				if (what < 2) {
+					drawn.push(`mine ${step}`);
+					w.draw(`mine ${step}`);
+				} else if (what === 2) w.write(`agent ${step}`);
+				else if (what === 3) w.write(`agent ${step}`, true);
+				else if (what === 4) w.setBusy(true);
+				else if (what === 5) w.setBusy(false);
+				else if (what === 6) w.setDown(random(2) === 0);
+				else await settle();
+				for (let turn = random(6); turn > 0; turn--) await Promise.resolve();
+			}
+			w.setBusy(false);
+			w.setDown(false);
+			await settle();
+			w.wait();
+			// What was written quietly is heard of in the end.
+			await w.open();
+			assert.equal(w.canvas(), w.file(), `round ${round}: ${did.join(" ")}`);
+			assert.deepEqual(w.state(), { kind: "fine" }, `round ${round}: ${did.join(" ")}`);
+			// Everything the person drew was on the canvas and is there still, some Undos away.
+			for (const each of drawn) assert.ok(w.steps().includes(each), `round ${round}: ${each} is lost`);
+		}
+	});
+
+	it("does nothing once stopped", async () => {
+		const w = world("a");
+		await w.open();
+		w.sync.stop();
+		w.write("agent");
+		w.draw("mine");
+		await settle();
+		assert.equal(w.canvas(), "mine");
+		assert.equal(w.file(), "agent");
+	});
+});
