@@ -10,8 +10,8 @@ Open it from the **Apps** list (the button at the top right of the window), wher
 - **New design** asks for a name and opens an empty board.
 - **Press a design** to open it, with all of [plain](https://github.com/forktheseguys/plain)'s tools: boards, boxes, text, auto layout, components, variables, effects and guides. **Done** goes back to the list.
 - **There is no Save.** Every change is in the file as you make it.
-- **Your agent's changes** appear on your canvas while you have the design open. Each is one step of Undo, and undoing it puts the file back too. While you type, drag or have a dialog open, they wait.
-- **You both changed it at the same moment?** The agent's version shows, and yours is one Undo away.
+- **Your agent's changes** appear on your canvas while you have the design open. Each is one step of Undo, and undoing it puts the file back too. While you type, drag or have a dialog open they wait, and then come as one step.
+- **You both changed it at the same moment?** The agent's version shows, a line says so, and yours is one Undo away.
 
 Ask for a design in the chat: "draw a pricing page in Plain". When it is right, ask the agent to build it: it can read the file.
 
@@ -21,7 +21,7 @@ A line above the canvas says so.
 
 - **This file has a mistake:** someone wrote something plain can't read. The canvas keeps the last good version, and nothing is saved until the file is mended or you press **Use this version**.
 - **This design's file is gone:** press **Put it back** to write what is on the canvas.
-- **Your last changes aren't saved yet:** Pi can't be reached. They are saved once it can.
+- **Your last changes aren't saved yet:** Pi can't be reached. They are saved once it can. If you close the panel before that, your changes are there when you open the design again in the same browser.
 - **Larger than 8 MB:** pictures you paste are kept in the design itself. Use fewer or smaller ones.
 
 ## Agents
@@ -35,7 +35,7 @@ Agents write designs with the file tools they have. What a design may hold is on
 - Rename and delete designs in Finder, or ask the agent.
 - Undo goes back to when you opened the design. After a reload the file is there, and the steps are not.
 - The canvas is dark in Pi's light look too.
-- You need **Use** of the machine the chat works on: the panel writes files there. It touches the designs in `designs/` and nothing else.
+- You need **Use** of the machine the chat works on: the panel writes files there. It touches the designs in `designs/` and nothing else, and goes through no links: a `designs` folder that is a link to another one isn't opened.
 - A design runs nothing: plain refuses scripts and links. The editor itself loads nothing from elsewhere.
 - Turn the plugin off and your designs stay where they are.
 

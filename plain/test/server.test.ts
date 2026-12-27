@@ -181,6 +181,9 @@ describe("designs as files", { skip: SKIP }, () => {
 			const rest = async (): Promise<unknown> =>
 				held.save({ at: small.at, start: 0, end: 0, text: "", pieces: { upload: "one", count: 2 } }, ctx);
 			await testing.refused(rest(), "invalid");
+			// The same upload, one piece short.
+			await held.piece({ upload: "one", text: "half" }, ctx);
+			await testing.refused(rest(), "invalid");
 			assert.equal(await readFile(file("e.html"), "utf8"), "small");
 		});
 	});

@@ -45,6 +45,11 @@ Before the panel writes, it checks that the file still holds what it last read. 
 version goes on the canvas and the person's change is one Undo behind it. No question is asked and neither is lost. The
 agent's own edit tool replaces exact words in the file as it is now, so it works on the person's latest version.
 
+A line over the canvas says when that happened, and Done doesn't leave before it did: leaving takes the Undo steps with it.
+
+A change that is not in the file yet is kept as a draft beyond the panel, in the page and after a second in the browser's
+storage. The design has it when it is opened again.
+
 Undo history lives while the design is open. After a reload the file is there and the history is not.
 
 ## The agent
@@ -83,7 +88,10 @@ Tried in Chrome on 2026-12-27 with a throwaway copy, under headers like Pi's:
 - **`check` runs plain's own reader on the server.** It needs no page, so the tool and the canvas can't disagree.
 - **Reading, writing and following files** go through Pi's machine connection, admitted as Starquix does it: the
   person's right to use the machine is asked at each use, and only `.html` files directly in the chat's `designs/` are
-  touched, links followed first.
+  touched. No link is gone through, neither a file's nor the folder's.
+- **A file is written whole,** into a hidden one beside it that takes its place, by one panel at a time. The agent keeps no
+  such order: the file is looked at once more right before. An agent that writes in the instant between loses that write.
+- **A message above 1 MiB cuts a page's connection to Pi,** so a save sends only what changed, a large picture in pieces.
 
 ## Not in it
 
