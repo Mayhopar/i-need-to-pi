@@ -1,0 +1,164 @@
+/* The panel: the list of designs in Pi's own look, and plain's canvas, which is dark whatever Pi's look is. Pi's tokens
+ * only, but for the canvas's own ground. */
+
+/* A pane of a session's side area insets nothing and lays its view out as a column's item. */
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.list {
+	box-sizing: border-box;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.head h2 {
+	margin: 0;
+	font: inherit;
+	color: var(--semantic-color-text-secondary);
+}
+
+.new {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.fields {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.fields > :first-child {
+	flex: 1 1 10rem;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	box-sizing: border-box;
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.when {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.said {
+	margin: auto;
+	min-inline-size: 0;
+	max-inline-size: 24rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.icon {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon svg {
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+}
+
+.said .actions {
+	justify-content: center;
+}
+
+.design {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* Hidden until a design is on it, so the panel never flashes an empty editor. */
+.canvas {
+	display: block;
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	border: 0;
+	background: #1e1e1e;
+}
+
+.canvas:not([data-plain-open]) {
+	visibility: hidden;
+}
+
+.canvas[inert] {
+	opacity: 0.5;
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	overflow-wrap: anywhere;
+}
+
+.line > :first-child {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+}

@@ -7,8 +7,12 @@ import { readFile } from "node:fs/promises";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
 
-/** Every change is saved as it is made: plain's Save would do nothing. */
-const OWN_STYLES = ".artboard [data-action=save]{display:none}";
+/**
+ * Every change is saved as it is made, so plain's Save would do nothing. And beside a chat the window can be narrower than
+ * plain's bars, which then go smaller instead of out of sight.
+ */
+const OWN_STYLES =
+	".artboard [data-action=save]{display:none}" + "@media (max-width:399px){.artboard>:is(header,.tools){zoom:.72}}";
 
 /** Answers a request for the page, read from the plugin's folder at the first one. */
 export function editorPage(): (request: HttpRequest) => Promise<HttpResponse> {

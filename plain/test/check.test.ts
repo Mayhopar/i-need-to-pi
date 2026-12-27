@@ -18,7 +18,7 @@ describe("check", { skip: SKIP }, () => {
 		await writeFile(join(w.folder, "designs/bad.html"), "<div>\n<button>Buy</button></div>");
 		h = await testing.testHarness(
 			w.t,
-			{ plugins: [ROOT, testing.builtInPlugin("environments")], location: w.at },
+			{ plugins: [ROOT, testing.builtInPlugin("environments"), testing.builtInPlugin("docs")], location: w.at },
 			w.context,
 		);
 	});
@@ -27,15 +27,29 @@ describe("check", { skip: SKIP }, () => {
 		await w?.close();
 	});
 
-	it("says whether a design opens in Plain, and what is wrong where", async () => {
-		const call = (file: string) => `await tools.local__plain__tools__check({ file: ${JSON.stringify(file)} })`;
-		const code = `return [${["designs/good.html", join(w.folder, "designs/good.html"), "designs/bad.html", "designs/none.html"].map(call).join(", ")}]`;
+	/** What a script of the agent's returns. */
+	const ran = async (code: string) => {
 		h.respond([
 			worker.fauxAssistantMessage([worker.fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
 			worker.fauxAssistantMessage([worker.fauxText("Done.")]),
 		]);
-		assert.equal((await h.ask("Check them.", w.context)).status, "done");
-		const { text } = h.results()[0]!;
+		assert.equal((await h.ask("Go.", w.context)).status, "done");
+		return h.results().at(-1)!.text;
+	};
+
+	it("sends agents to the rules by a name that is there", async () => {
+		const about = await ran('return await api("local__plain__tools");');
+		const [doc] = /local\.plain:\w+/.exec(about) ?? [];
+		assert.match(
+			await ran(`return (await tools.pi__docs__tools__read({ doc: ${JSON.stringify(doc)} })).title;`),
+			/Writing a design for Plain/,
+		);
+	});
+
+	it("says whether a design opens in Plain, and what is wrong where", async () => {
+		const call = (file: string) => `await tools.local__plain__tools__check({ file: ${JSON.stringify(file)} })`;
+		const code = `return [${["designs/good.html", join(w.folder, "designs/good.html"), "designs/bad.html", "designs/none.html"].map(call).join(", ")}]`;
+		const text = await ran(code);
 		assert.deepEqual(JSON.parse(text.slice(text.indexOf("["))), [
 			{ opens: true },
 			{ opens: true },

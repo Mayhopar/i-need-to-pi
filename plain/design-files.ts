@@ -2,7 +2,7 @@
 // written. Everything goes through the machine's environment, so it is the same on this device and on another machine.
 
 import { Buffer } from "node:buffer";
-import { type Context, type FolderPath, invalid } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, type FolderPath, invalid } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv, FileError, Result } from "@earendil-works/pi-roam/v1/server";
 import { applied, type Edit } from "./edit.ts";
 import { messages } from "./messages.ts";
@@ -102,7 +102,8 @@ export class DesignFile {
 				if (there.ok && there.value.kind !== "file") throw invalid("args", `plain: ${this.#file} is no file`);
 				must(await env.createDir(await pathOf(env, this.#folder, [DESIGNS_FOLDER], ctx), { recursive: true }, ctx));
 			}
-			must(await env.writeFile(path, next, ctx));
+			// Not cut short by a page that closes meanwhile: the file is written whole.
+			must(await env.writeFile(path, next, BACKGROUND_CONTEXT));
 			const saved = this.#next();
 			this.#now = { content: { kind: "text", at: saved, text: next }, base: next };
 			return { kind: "saved", at: saved };

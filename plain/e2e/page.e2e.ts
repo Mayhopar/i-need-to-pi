@@ -1,0 +1,413 @@
+// The panel in a real page: Pi Roam's own test server and headless Chromium, a chat that works in a folder of its own, a
+// person with a mouse and a keyboard, and an "agent" who writes the same files.
+//
+// Not part of `node --test plain/test/`: it needs Pi Roam installed beside the bundle (`node_modules`) and a Chromium
+// (`CHROMIUM_BIN`). The screenshots go to `PI_ROAM_SHOTS` (else `/tmp/pi-roam-shots/`).
+//   CHROMIUM_BIN=… PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning \
+//     --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 plain/e2e/page.e2e.ts
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	ids,
+	type OpenedPage,
+	openPage,
+	owner,
+	person,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+
+/** The bundle's plugins: its list of apps is Framelift's, and the panel stands in its look. */
+const BUNDLE = ["facelift", "framelift", "tasks", "graph", "plain"].map((name) =>
+	join(import.meta.dirname, "../..", name),
+);
+const PANE = "[data-plain-pane]";
+const FRAME = `${PANE} iframe`;
+/** The window plain runs in, and the board's document in it. */
+const PLAIN = `document.querySelector('${FRAME}').contentWindow`;
+const BOARD = `${PLAIN}.document.querySelector('.surface iframe').contentDocument`;
+
+const board = (inside: string) =>
+	`<div title="Board" style="position:relative;width:320px;height:240px;background-color:white">${inside}</div>`;
+const box = (color: string) =>
+	board(
+		`<div title="Box" style="position:absolute;left:40px;top:40px;width:120px;height:80px;background-color:${color}"></div>`,
+	);
+const words = (text: string) =>
+	board(`<span title="Words" style="position:absolute;left:40px;top:40px;font-size:20px">${text}</span>`);
+
+for (const colorScheme of ["light", "dark"] as const) {
+	describe(`Plain beside a chat (${colorScheme})`, { skip: BROWSER_SKIP }, () => {
+		let page: OpenedPage;
+		let folder: string;
+		let chat: string;
+		const design = (name: string) => join(folder, "designs", name);
+		const onDisk = (name: string) => readFile(design(name), "utf8");
+		const shot = (name: string) => page.browser.screenshot(join(SHOTS, `plain-${colorScheme}-${name}.png`));
+
+		/** Waits until the file `name` holds what `has` says. */
+		const written = async (name: string, has: (html: string) => boolean) => {
+			for (let turn = 0; turn < 100; turn++) {
+				const html = await onDisk(name).catch(() => "");
+				if (has(html)) return html;
+				await sleep(50);
+			}
+			assert.fail(`${name}: ${(await onDisk(name).catch(() => "no file")).slice(0, 400)}`);
+		};
+		/** Opens the design `name` by its address, as its tab would be after a reload. */
+		const open = async (name: string) => {
+			await page.open(`${chat}/-/~side/local.plain.pane/${encodeURIComponent(name)}?app=pi.coding.app`);
+			await page.browser.wait(`${PLAIN}?.document.querySelector('.surface iframe') !== null`);
+		};
+		const boxColor = `${BOARD}.querySelector('[title=Box]')?.style.backgroundColor`;
+		/** A point of the board, in the page. */
+		const at = (x: number, y: number) =>
+			page.browser.evaluate<{ x: number; y: number }>(`(() => {
+				const frame = document.querySelector('${FRAME}').getBoundingClientRect();
+				const board = ${PLAIN}.document.querySelector('.surface iframe').getBoundingClientRect();
+				const scale = board.width / ${PLAIN}.document.querySelector('.surface iframe').offsetWidth;
+				return { x: frame.x + board.x + ${x} * scale, y: frame.y + board.y + ${y} * scale };
+			})()`);
+		const mouse = async (
+			type: "mousePressed" | "mouseReleased" | "mouseMoved",
+			x: number,
+			y: number,
+			clickCount = 1,
+		) => {
+			const point = await at(x, y);
+			await page.browser.call("Input.dispatchMouseEvent", {
+				type,
+				...point,
+				button: "left",
+				buttons: type === "mouseReleased" ? 0 : 1,
+				clickCount: type === "mouseMoved" ? 0 : clickCount,
+			});
+		};
+		const press = async (key: string, code: string, modifiers = 0, text?: string) => {
+			const common = { key, code, modifiers, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) };
+			await page.browser.call("Input.dispatchKeyEvent", {
+				type: text === undefined ? "rawKeyDown" : "keyDown",
+				text,
+				...common,
+			});
+			await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...common });
+		};
+		/** Whether the part of plain's page is within its window from side to side. */
+		const inSight = (part: string) =>
+			page.browser.evaluate<boolean>(`(() => {
+				const { left, right } = ${PLAIN}.document.querySelector('${part}').getBoundingClientRect();
+				return left >= 0 && right <= ${PLAIN}.innerWidth;
+			})()`);
+		const undo = () => page.browser.evaluate(`${PLAIN}.document.querySelector('[data-action=undo]').click()`);
+
+		before(async () => {
+			await mkdir(SHOTS, { recursive: true });
+			folder = await realpath(await mkdtemp(join(tmpdir(), "plain-pane-")));
+			page = await openPage(
+				{
+					plugins: [...BUNDLE, TEST_MODEL_PROVIDER],
+					as: owner,
+					viewport: { width: 1600, height: 960, phone: false },
+					colorScheme,
+				},
+				context,
+			);
+			chat = await page.server.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const by = { kind: "person", person: page.as.person } as const;
+				const pi = await things.pi({}, ctx);
+				const project = await makeWorkspace(
+					things,
+					Project,
+					{ workspace: pi, name: "Shop", input: { folder: ids.folder(folder) }, by },
+					ctx,
+				);
+				const provider = await testModelProvider(
+					page.server,
+					{ workspace: project.workspace, by: page.as, script: ["Here."] },
+					context,
+				);
+				const made = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: project.workspace,
+						name: "Pricing page",
+						input: { model: { provider, model: ids.model("faux-1"), thinking: "off" } },
+						by,
+					},
+					ctx,
+				);
+				return `/w/${pi}/${project.workspace}/${made.workspace}`;
+			}, context);
+		});
+		after(async () => {
+			try {
+				await page?.close(context);
+			} finally {
+				await rm(folder, { recursive: true, force: true });
+			}
+		});
+
+		it("stands among the bundle's apps, and makes the first design", async () => {
+			const { browser } = page;
+			await page.open(`${chat}?app=pi.coding.app`);
+			await browser.click("[data-frame-panel-toggle]");
+			const item = `[...document.querySelectorAll('[data-frame-apps] *')].filter((e) => e.textContent.trim() === "Plain").at(-1)`;
+			await browser.wait(`${item} !== undefined`);
+			const order = await browser.evaluate<string>(`document.querySelector('[data-frame-apps]').textContent`);
+			assert.match(order, /Tasks.*Agent Graph.*Plain/s);
+			await browser.evaluate(`${item}.setAttribute("data-test-plain", "")`);
+			await browser.click("[data-test-plain]");
+			await browser.wait(`document.querySelector('${PANE} [data-plain-empty]') !== null`);
+			await shot("empty");
+
+			await browser.click(`${PANE} [data-plain-new]`);
+			await browser.type(`${PANE} [data-plain-name]`, "a/b");
+			await browser.enter();
+			await browser.wait(`document.querySelector('${PANE} [role=alert]')?.textContent.includes("can’t") === true`);
+			await browser.escape();
+			await browser.click(`${PANE} [data-plain-new]`);
+			await browser.type(`${PANE} [data-plain-name]`, "Pricing");
+			await browser.enter();
+			await browser.wait(`${PLAIN}?.document.querySelector('.surface iframe') != null`);
+			assert.match(await onDisk("Pricing.html"), /^<div title="Board"/);
+			// The whole board is in sight, though it is wider than the panel.
+			assert.ok(await inSight(".surface iframe"));
+		});
+
+		it("writes what is drawn into the file at once, and has no Save", async () => {
+			const { browser } = page;
+			await browser.evaluate(`${PLAIN}.document.querySelector('.canvas').focus()`);
+			assert.equal(
+				await browser.evaluate(`getComputedStyle(${PLAIN}.document.querySelector('[data-action=save]')).display`),
+				"none",
+			);
+			await press("r", "KeyR", 0, "r");
+			await mouse("mousePressed", 100, 100);
+			await mouse("mouseMoved", 160, 160);
+			await mouse("mouseMoved", 220, 200);
+			await mouse("mouseReleased", 220, 200);
+			const html = await written("Pricing.html", (now) => now.includes("Rectangle"));
+			assert.match(html, /left:100px/);
+			await shot("drawn");
+		});
+
+		it("goes back to the list, where a design the agent made appears by itself", async () => {
+			const { browser } = page;
+			await browser.evaluate(`${PLAIN}.document.querySelector('[data-action=done]').click()`);
+			await browser.wait(`document.querySelector('${PANE} [data-plain-design="Pricing.html"]') !== null`);
+			await writeFile(design("Checkout.html"), box("#245bdd"));
+			await browser.wait(`document.querySelector('${PANE} [data-plain-design="Checkout.html"]') !== null`);
+			const names = await browser.evaluate<string[]>(
+				`[...document.querySelectorAll('${PANE} [data-plain-design]')].map((row) => row.dataset.plainDesign)`,
+			);
+			assert.deepEqual(names, ["Checkout.html", "Pricing.html"]);
+			await shot("list");
+			await browser.click(`${PANE} [data-plain-design="Checkout.html"]`);
+			await browser.wait(`${PLAIN}?.document.querySelector('.surface iframe') != null`);
+			await browser.wait(`${boxColor} === "rgb(36, 91, 221)"`);
+		});
+
+		it("shows the agent's change, and Undo puts the file back", async () => {
+			await writeFile(design("two.html"), box("#245bdd"));
+			await open("two.html");
+			await writeFile(design("two.html"), box("#b00020"));
+			await page.browser.wait(`${boxColor} === "rgb(176, 0, 32)"`);
+			await undo();
+			await page.browser.wait(`${boxColor} === "rgb(36, 91, 221)"`);
+			await written("two.html", (html) => html === box("#245bdd"));
+		});
+
+		it("keeps what is being typed while the file changes under it", async () => {
+			await writeFile(design("words.html"), words("Hello"));
+			await open("words.html");
+			await mouse("mousePressed", 60, 50);
+			await mouse("mouseReleased", 60, 50);
+			await mouse("mousePressed", 60, 50, 2);
+			await mouse("mouseReleased", 60, 50, 2);
+			const editing = `${BOARD}.querySelector('[contenteditable]')`;
+			await page.browser.wait(`${editing} !== null`);
+			await page.browser.call("Input.insertText", { text: " there" });
+			await writeFile(design("words.html"), words("Agent"));
+			await sleep(1500);
+			assert.equal(await page.browser.evaluate(`${editing}?.textContent`), "Hello there");
+			await press("Enter", "Enter");
+			// Mine was made on the older file, so the agent's stands and mine is one Undo behind.
+			await page.browser.wait(`${BOARD}.querySelector('[title=Words]')?.textContent === "Agent"`);
+			await undo();
+			await written("words.html", (html) => html.includes("Hello there"));
+		});
+
+		it("keeps the last good version over a broken file, and puts it back when told", async () => {
+			await writeFile(design("three.html"), box("#245bdd"));
+			await open("three.html");
+			await page.browser.wait(`${boxColor} === "rgb(36, 91, 221)"`);
+			await writeFile(design("three.html"), "<button>Buy</button>");
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=broken]') !== null`);
+			assert.match(await page.browser.text(`${PANE} [data-plain-state]`), /Unsupported element · line 1, column 1/);
+			assert.equal(await page.browser.evaluate(boxColor), "rgb(36, 91, 221)");
+			assert.equal(await onDisk("three.html"), "<button>Buy</button>");
+			await shot("broken");
+			await writeFile(design("three.html"), box("#b00020"));
+			await page.browser.wait(
+				`document.querySelector('${PANE} [data-plain-state]') === null && ${boxColor} === "rgb(176, 0, 32)"`,
+			);
+			await writeFile(design("three.html"), "<p>");
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-restore]') !== null`);
+			await page.browser.click(`${PANE} [data-plain-restore]`);
+			await written("three.html", (html) => html === box("#b00020"));
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state]') === null`);
+		});
+
+		it("keeps a design whose file went, and puts it back", async () => {
+			await writeFile(design("four.html"), box("#245bdd"));
+			await open("four.html");
+			await rm(design("four.html"));
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=gone]') !== null`);
+			await page.browser.click(`${PANE} [data-plain-restore]`);
+			await written("four.html", (html) => html === box("#245bdd"));
+		});
+
+		it("says what is wrong with a file that never opened", async () => {
+			await writeFile(design("bad.html"), "<table></table>");
+			await page.open(`${chat}/-/~side/local.plain.pane/bad.html?app=pi.coding.app`);
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-state=broken]') !== null`);
+			assert.equal(await page.browser.evaluate(`document.querySelector('${PANE} [data-plain-restore]')`), null);
+			await shot("never-opened");
+			await page.browser.click(`${PANE} [data-plain-back]`);
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-design="bad.html"]') !== null`);
+		});
+
+		it("saves a picture above a megabyte, and Pi stays connected", async () => {
+			const pixels = "A".repeat(2_000_000);
+			const picture = `<div title="Photo" style="position:absolute;left:0px;top:0px;width:80px;height:80px;background-image:url(data:image/png;base64,${pixels})"></div>`;
+			await writeFile(design("five.html"), board(picture));
+			await open("five.html");
+			// Twice as large by one step of the person's: the layer duplicated.
+			await mouse("mousePressed", 40, 40);
+			await mouse("mouseReleased", 40, 40);
+			await press("d", "KeyD", process.platform === "darwin" ? 4 : 2);
+			const html = await written("five.html", (now) => now.length > 4_000_000);
+			assert.equal(html.split(pixels).length, 3);
+			await writeFile(design("five.html"), box("#b00020"));
+			await page.browser.wait(`${boxColor} === "rgb(176, 0, 32)"`);
+		});
+
+		it("saves a change made right before Done, and keeps the design open beside a narrow chat", async () => {
+			await writeFile(design("six.html"), box("#245bdd"));
+			await open("six.html");
+			await mouse("mousePressed", 60, 60);
+			await mouse("mouseReleased", 60, 60);
+			await page.browser.evaluate(`(() => {
+				const w = ${PLAIN};
+				w.document.querySelector('.canvas').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+				w.document.querySelector('[data-action=done]').click();
+			})()`);
+			await page.browser.wait(`document.querySelector('${PANE} [data-plain-design="six.html"]') !== null`);
+			assert.ok(!(await onDisk("six.html")).includes("Box"));
+			await open("Checkout.html");
+			await page.browser.size({ width: 1100, height: 800, phone: false });
+			// As narrow as a panel gets beside a chat: the way back and every tool are in sight.
+			assert.ok(
+				(await page.browser.evaluate<number>(`document.querySelector('${FRAME}').getBoundingClientRect().width`)) <
+					330,
+			);
+			for (const part of ["[data-action=done]", ".tools"]) assert.ok(await inSight(part), part);
+			await shot("narrow");
+			await page.browser.size({ width: 1600, height: 960, phone: false });
+		});
+
+		it("goes on after the panel was moved, and after the connection to Pi dropped", async () => {
+			await writeFile(design("seven.html"), box("#245bdd"));
+			await open("seven.html");
+			const pick = async () => {
+				await mouse("mousePressed", 60, 60);
+				await mouse("mouseReleased", 60, 60);
+			};
+			// A panel moved to another place in the page loads its frame anew.
+			await page.browser.evaluate(`(() => { ${PLAIN}.old = true; ${PLAIN}.location.reload(); })()`);
+			await page.browser.wait(`${PLAIN}.old === undefined && ${boxColor} === "rgb(36, 91, 221)"`);
+			await pick();
+			(await page.server.host.registry(ServerRuntime, context)).value.closeLinks();
+			await press("d", "KeyD", process.platform === "darwin" ? 4 : 2);
+			await written("seven.html", (html) => html.split("Box").length === 3);
+			// Not taken for the agent's change: one Undo takes back mine alone.
+			await undo();
+			await written("seven.html", (html) => html === box("#245bdd"));
+			assert.equal(
+				await page.browser.evaluate(`${PLAIN}.document.querySelector('[data-action=undo]').disabled`),
+				true,
+			);
+		});
+
+		it("hit no error", async () => {
+			assert.deepEqual(page.server.errors, []);
+			assert.deepEqual(page.server.pageErrors, []);
+		});
+	});
+}
+
+describe("Plain for someone who may only read", { skip: BROWSER_SKIP }, () => {
+	it("says what to ask for instead of the list", async () => {
+		const folder = await realpath(await mkdtemp(join(tmpdir(), "plain-read-")));
+		await mkdir(join(folder, "designs"));
+		await writeFile(join(folder, "designs/secret.html"), box("#245bdd"));
+		let chat = "";
+		const page = await openPage(
+			{
+				plugins: [...BUNDLE, TEST_MODEL_PROVIDER],
+				as: async (server) => {
+					const by = await owner(server, context);
+					const session = await server.host.root(async (ctx) => {
+						const things = await ctx.get(Things, {});
+						const device = await ctx.get(OneThing, { kind: ThisDevice.name });
+						const machine = (await until(device.thing, (id) => !!id, within("this device", ctx))) as MachineId;
+						const pi = await things.pi({}, ctx);
+						const made = await makeWorkspace(
+							things,
+							SessionWorkspace,
+							{
+								workspace: pi,
+								name: "Theirs",
+								input: {
+									model: null,
+									location: { kind: "folder", location: { machine, folder: ids.folder(folder) } },
+								},
+								by: { kind: "person", person: by.person },
+							},
+							ctx,
+						);
+						chat = `/w/${pi}/${made.workspace}`;
+						return sessionOf(made.workspace);
+					}, context);
+					return person(server, { name: "Reader", in: [session], role: "viewer" }, context);
+				},
+				viewport: { width: 1600, height: 960, phone: false },
+			},
+			context,
+		);
+		try {
+			await page.open(`${chat}/-/~side/local.plain.pane?app=pi.coding.app`);
+			await page.browser.wait(`document.querySelector('${PANE}')?.textContent.includes("Use access") === true`);
+			assert.ok(!(await page.browser.text(PANE)).includes("secret"));
+			await page.browser.screenshot(join(SHOTS, "plain-reader.png"));
+		} finally {
+			await page.close(context);
+			await rm(folder, { recursive: true, force: true });
+		}
+	});
+});
