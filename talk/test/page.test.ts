@@ -232,6 +232,12 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await browser.wait(
 				`document.querySelector("[data-talk-ask]")?.textContent.includes("Safari on iPhone") === true`,
 			);
+			// The number it shows is the one to compare here.
+			await until("its number", () => line.state.number !== undefined);
+			await browser.wait(
+				`document.querySelector("[data-talk-ask] [data-talk-number]")?.textContent === ${JSON.stringify(line.state.number)}`,
+			);
+			await new Promise((resolve) => setTimeout(resolve, 400));
 			await shot("11-new-device");
 			await browser.click("[data-talk-ask] [data-talk-allow]");
 			await until("the phone let in", () => line.state.kind === "ready" && line.state.messages.length > 3);
@@ -411,8 +417,8 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			const mac = await people.device(await testing.owner(page.server, context), "Chrome on Mac");
 			await begin(mac.self);
 			const leo = await testing.person(page.server, { name: "Leo" }, context);
-			await mac.contacts.add({ person: leo.person }, mac.ctx);
-			const { thing } = await mac.contacts.add({ person: page.as.person }, mac.ctx);
+			await mac.add({ person: leo.person });
+			const { thing } = await mac.add({ person: page.as.person });
 			const his = await mac.line(thing);
 			await page.open("/?app=pi.coding.app");
 			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
@@ -437,8 +443,16 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await browser.wait(`document.querySelector('[data-talk-state="changed"]') !== null`);
 			await shot("21-started-over");
 			await browser.click("[data-talk-go-on]");
-			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
-			await until("him ready again", () => again.state.kind === "ready");
+			await until("her ask", () => again.state.asking.length === 1);
+			await browser.wait(
+				`document.querySelector("[data-talk-number]")?.textContent === ${JSON.stringify("@@")}`.replace(
+					"@@",
+					again.state.asking[0]!.number,
+				),
+			);
+			await shot("21b-asks");
+			await again.allow(again.state.asking[0]!);
+			await until("him ready once more", () => again.state.kind === "ready");
 			await again.send("back again");
 			await browser.wait(`document.querySelectorAll("[data-talk-message]").length === 3`);
 		});
@@ -449,7 +463,7 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			const mac = await people.device(page.as, "Chrome on Mac");
 			const code = await begin(mac.self);
 			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
-			const { thing } = await mac.contacts.add({ person: kim.who.person }, mac.ctx);
+			const { thing } = await mac.add({ person: kim.who.person });
 			const hers = await kim.line(thing);
 			const his = await mac.line(thing);
 			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");

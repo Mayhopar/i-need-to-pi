@@ -287,6 +287,10 @@ describe("a conversation, with the server in someone else's hands", () => {
 		guests(stand).unshift(eve.row(0));
 		const second = work.line();
 		await until("two asks", () => second.state.asking.length === 2);
+		// Hers says its number, for a browser of his that doesn't know it.
+		hers.see(stand.seen());
+		await until("her number", () => hers.state.number !== undefined);
+		assert.equal(second.state.asking.find(({ id }) => id === kims!.id)!.number, hers.state.number);
 		await calm(second, his);
 		assert.equal(guests(stand)[0]!.letIn, undefined);
 		// The Mac, which knows hers, goes on with hers.

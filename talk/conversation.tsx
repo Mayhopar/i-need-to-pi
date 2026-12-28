@@ -349,6 +349,11 @@ function Messages({
 				</div>
 			</div>
 			<div className={styles.foot}>
+				{state.number === undefined ? null : (
+					<Text className={styles.quiet}>
+						If {contact.name} is asked whether this is you, your number is <Digits>{state.number}</Digits>.
+					</Text>
+				)}
 				{asking.map((device) => (
 					<Ask device={device} key={device.id} line={line} name={contact.name} />
 				))}

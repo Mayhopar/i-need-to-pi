@@ -170,7 +170,7 @@ export type LineState = {
 	/** The other's devices that are in, and the reader's own. */
 	readonly theirs: readonly Device[];
 	readonly yours: readonly Device[];
-	/** While this device asks: the number to compare, and the guest's devices that were there before it. */
+	/** While no device of the host's let this one in: the number to compare, and the guest's devices there before it. */
 	readonly number: string | undefined;
 	readonly before: readonly Device[];
 	/** The short code, once both sides have a device. */
@@ -500,7 +500,7 @@ export class Line {
 			theirs: others.in.filter(({ kind }) => kind === "browser"),
 			yours: own.in.filter(({ kind }) => kind === "browser"),
 			digits: host.first && guest.first ? await codeOf(host.first, guest.first) : undefined,
-			number: undefined,
+			number: undefined as string | undefined,
 			before: [],
 		};
 		if (!own.in.some(({ id }) => id === self.id)) {
@@ -517,6 +517,10 @@ export class Line {
 			const number = await numberOf(isHost ? hosts : guests, self.id, first);
 			return this.#set({ ...facts, kind, number, before: rows.filter(({ id }) => id !== self.id) });
 		}
+		// The guest's first device counts for itself: a browser of the host's that doesn't know it asks for its number.
+		const row = seen.devices.guest.find(({ id }) => id === self.id);
+		const vouched = [...host.in, ...host.out].some(({ id }) => id === row?.letIn?.by);
+		if (!isHost && !vouched) facts.number = await numberOf(guests, self.id, first);
 		if (facts.theirs.length === 0) return this.#set({ ...facts, kind: "alone" });
 		const boxes = await this.#checkedBoxes(seen);
 		await this.#openKeys(boxes, self);
