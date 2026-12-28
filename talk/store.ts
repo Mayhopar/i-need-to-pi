@@ -27,6 +27,7 @@ import {
 	ThingId,
 	type Tx,
 	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { Box, DeviceRow, PAGE, PICTURE_MAX, PIECE, Said } from "./own.ts";
@@ -41,6 +42,8 @@ const UNSENT_MS = 24 * 60 * 60 * 1000;
 /** A conversation; `guest` is "" and `name` the invited one's until someone joined. `…Last`: their newest message. */
 export const Pair = obj({
 	thing: ThingId,
+	/** Global, where its thing lives: part of its address. */
+	place: WorkspaceId,
 	host: PersonId,
 	guest: str(),
 	name: str(),
@@ -71,7 +74,7 @@ export const TalkStore = talkPlugin.local("store", {
 		/** The conversations of `persons`. */
 		of: method(obj({ persons: arr(str()) }), arr(ThingId)),
 		listed: method(obj({ list: str() }), arr(DeviceRow)),
-		make: method(obj({ thing: ThingId, host: PersonId, guest: str(), name: str() })),
+		make: method(obj({ thing: ThingId, place: WorkspaceId, host: PersonId, guest: str(), name: str() })),
 		invited: method(obj({ thing: ThingId, invite: str() })),
 		/** The conversation's second person, once and for good; nothing where there is one. */
 		join: method(obj({ thing: ThingId, person: PersonId })),
@@ -119,6 +122,7 @@ const Pairs = talkPlugin.table("conversations", {
 	version: 1,
 	columns: {
 		thing: ThingId,
+		place: WorkspaceId,
 		host: PersonId,
 		guest: str(),
 		name: str(),
@@ -196,6 +200,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					map: ({
 						thing,
 						host,
+						place,
 						guest,
 						name,
 						invite,
@@ -209,6 +214,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}) => ({
 						thing,
 						host,
+						place,
 						guest,
 						name,
 						invite,
@@ -223,6 +229,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					reads: [
 						"thing",
 						"host",
+						"place",
 						"guest",
 						"name",
 						"invite",
@@ -284,13 +291,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						).map(({ row }) => row),
 					ctx,
 				),
-			make: ({ thing, host, guest, name }, ctx) =>
+			make: ({ thing, place, host, guest, name }, ctx) =>
 				self.tx(async (tx) => {
 					if ((await all(tx.rows(pairs, query(Pairs)))).length >= CONVERSATIONS_MAX)
 						throw invalid("args", "talk: too many conversations", { message: messages.message("full") });
 					const now = Date.now();
 					tx.put(pairs, {
-						...{ thing, host, guest, name, invite: "", madeAt: now, last: 0, lastAt: now },
+						...{ thing, place, host, guest, name, invite: "", madeAt: now, last: 0, lastAt: now },
 						...{ hostLast: 0, guestLast: 0, hostSeen: 0, guestSeen: 0 },
 					});
 					return null;

@@ -3,5 +3,5 @@
 	"version": "0.1.0",
 	"title": "Talk",
 	"description": "Contacts in the sidebar, a private conversation with each, and a chat shared by dragging a contact onto it.",
-	"requires": ["pi.coding", "pi.sessions", "pi.transcript"]
+	"requires": ["pi.coding", "pi.environments", "pi.mentions", "pi.sessions"]
 }

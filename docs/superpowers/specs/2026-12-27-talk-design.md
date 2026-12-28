@@ -84,7 +84,7 @@ chat mode goes to the agent and its model with the next message; Talk is what th
 ### A conversation
 
 - **Text, code blocks, pasted or dropped screenshots, and links to agent chats.** Enter sends, Shift+Enter makes a line.
-  Markdown's code (inline and fenced) is drawn as code; everything else is plain text.
+  Markdown's code (inline and fenced) is drawn as code, a web address as a link; everything else is plain text.
 - **A link to an agent chat** is drawn with the chat's name for a reader who may open it, and opens it in Pi. For one who may
   not, it says "A chat not shared with you"; for a sender who may share it, it offers **Share with Kim…** (the popup above).
 - **Send to Pi…** on a message: pick a chat you may write in, change the text, send it as your own message. Only that text
@@ -186,8 +186,8 @@ is part of their section, so Contacts stands below it there.
 | Rooms | One object per conversation or session with who is on it and one event for connection messages. A conversation's admits its two people. A session's admits whom `SessionAccess` lets in, people only, and ends with their access. |
 | The call | The connection and the sound live in an object outside the page's components; a `pageHold` draws the bar and the card on every page, for guests too. Pi mounts the page's components anew when any plugin's page code changes. |
 | The mark on a chat with a call | A stylesheet rule on the chat's row (`[data-coding-row]`): the row's look belongs to Coding, and Framelift replaces its view. |
-| Send to Pi | The person's own message into the chat, checked by their Send on it. |
-| Screenshots | Encrypted before they leave the page, at most 10 MB each, through the plugin's routes at one-time addresses (`SignIns.urlToken`, as Files does), the body's limit raised from 1 MiB. Never through a method: a message over 1 MiB closes the page's link. Radius's own limit is not known. |
+| Send to Pi | The person's own message, put into the chat by the server (`SessionControl`), once `SessionAccess` says they may send there. |
+| Screenshots | Encrypted before they leave the page, at most 10 MB each, in pieces of 384 KiB through the conversation's own object. Built so instead of by routes at one-time addresses: the same admission as a message, no address to hand out, and no limit of a relay's to find out. A message from a page above 1 MiB would close its link. |
 | The page's rules | Talk adds `blob:` to the images Pi's page may show. The ring is made with Web Audio, since a sound from a `blob:` address is blocked. |
 | The relay's secret | Pi's `Secrets`, on a seeded settings thing. The server asks Cloudflare for credentials that last as long as a call may (12 hours) and gives them to people who join one. |
 

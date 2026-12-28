@@ -198,6 +198,7 @@ export default defineFacet((host) => {
 							const keys = sealed.filter(({ thing }) => thing === pair.thing).map(({ box }) => box);
 							return {
 								thing: pair.thing,
+								place: pair.place,
 								host: byMe,
 								name: (other === "" ? undefined : nameOf(other)) ?? pair.name,
 								...(other === "" ? {} : { person: other as PersonId }),
@@ -232,7 +233,7 @@ export default defineFacet((host) => {
 					);
 					try {
 						const name = "invite" in args ? args.invite : "";
-						await store.make({ thing, host: me, guest: person ?? "", name }, ctx);
+						await store.make({ thing, place: pi, host: me, guest: person ?? "", name }, ctx);
 						if (person === undefined) return { thing, url: await invited(thing, name, ctx) };
 						await held.setRole({ party: { kind: "person", person }, role: "admin", thing }, ctx);
 						return { thing };

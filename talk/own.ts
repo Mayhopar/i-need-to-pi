@@ -83,6 +83,8 @@ export const BOXES_MAX = 500;
 
 export const Contact = obj({
 	thing: ThingId,
+	/** Where the thing lives: part of its address. */
+	place: WorkspaceId,
 	/** Whether the reader added the other: lets in their devices, may remove the conversation. */
 	host: bool(),
 	/** The other's name, or the one they were invited by. */

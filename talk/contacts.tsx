@@ -88,15 +88,15 @@ function Section({ model, talk }: { readonly model: RailModel; readonly talk: He
 }
 
 /** The contact as the rail knows a thing's row: its address, and whether it is what the main area shows. */
-const railRow = ({ thing }: Contact, model: RailModel): RailRow => ({
-	...{ kind: "thing", workspace: model.rootPath[0] ?? model.root, thing, thingKind: ConversationKind.name },
+const railRow = ({ thing, place }: Contact): RailRow => ({
+	...{ kind: "thing", workspace: place, thing, thingKind: ConversationKind.name },
 	...{ name: THING_NAME, from: null, letIn: true, shares: false, places: false, fixed: false, kept: false },
-	...{ hidden: false, path: model.rootPath.slice(0, 1) },
+	...{ hidden: false, path: [place] },
 });
 
 function ContactRow({ contact, model, talk }: { contact: Contact; model: RailModel; talk: Held }) {
 	const { thing, name, host, person, unread, waiting } = contact;
-	const [row] = useState(() => railRow(contact, model));
+	const [row] = useState(() => railRow(contact));
 	const selected = model.state.useSelected(row);
 	const sheet = useSheet();
 	const menu = usePopup();

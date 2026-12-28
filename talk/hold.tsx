@@ -2,8 +2,8 @@
 // two things a page does with nothing on screen: this device asks to be let in where the person has others, and keys a
 // device lacks are sealed for it.
 
-import type { ThingId } from "@earendil-works/pi-roam/v1";
-import { type Action, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
+import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Device, Standing } from "./devices.ts";
 import {
@@ -210,10 +210,31 @@ export function Keeper() {
 			asked.current = false;
 		});
 	}, [asks, wire, person]);
-	if (talk === undefined || own.kind !== "in") return null;
+	if (talk === undefined) return null;
+	if (!talk.me.owner && talk.rows.length > 0) return <Landing rows={talk.rows} />;
+	if (own.kind !== "in") return null;
 	return talk.rows
 		.filter(({ lacks }) => lacks)
 		.map(({ thing }) => <Mender key={thing} me={talk.me.person} thing={thing} />);
+}
+
+/**
+ * A guest with no chat shared who opens this Pi at its start: their conversation, not a start screen they can't use.
+ * Once, as the page opens: from there they go where they like.
+ */
+function Landing({ rows }: { readonly rows: readonly Contact[] }) {
+	const places = useRolePlaces(PI_WORKSPACE, {});
+	const links = useLinks();
+	const [start] = useState(() => /^\/(w\/[^/]+\/?)?$/.test(location.pathname));
+	const landed = useRef(false);
+	const none = places.kind === "ready" && places.rows.length === 0;
+	const [first] = rows;
+	useEffect(() => {
+		if (!start || !none || landed.current || first === undefined) return;
+		landed.current = true;
+		links.replace({ kind: "thing", workspace: first.place, thing: first.thing });
+	}, [start, none, first, links]);
+	return null;
 }
 
 function Mender({ thing, me }: { readonly thing: ThingId; readonly me: string }) {

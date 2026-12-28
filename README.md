@@ -37,7 +37,7 @@ Installed it before 0.0.3 (the numbers were 1.0.0 to 1.8.0 then)? There is no ca
 
 ## What's inside
 
-Nine plugins, each with its own switch:
+Ten plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -47,6 +47,7 @@ Nine plugins, each with its own switch:
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pig](pig/README.md)** | Mini Figma in Pi, for you and your agent. Short for Pigma |
+| **[Talk](talk/README.md)** | The people you build with: contacts under your chats, and a private conversation with each |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
 | **[Version](version/README.md)** | A card in the sidebar when a newer version is out |
@@ -117,6 +118,14 @@ Mini Figma in Pi. Short for Pigma. You and your agent, one canvas. For ideas, be
 Designs are files in your project's `designs/` folder. [Use cases, keys, limits](pig/README.md). Pig also has [a repository of its own](https://github.com/forktheseguys/pig); with this bundle you have it already.
 
 ![Asked for a pricing page, the agent draws it in Pig. It is opened, and its price changed by hand](pig/assets/readme/draw.gif)
+
+## Talk
+
+The people you build with, in the sidebar under your chats, and a private conversation with each.
+
+- **Bring someone into a chat:** drag them onto it, and say whether they watch, take part or work on it.
+- **Text, code, links and screenshots.** Send to Pi passes a message on to an agent.
+- **Your agents can't read it.** Messages are encrypted on your device and opened on theirs. [What that protects, and what not](talk/README.md#what-it-protects-and-what-not).
 
 ## Pipeline
 

@@ -20,6 +20,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useChats } from "./chats.ts";
 import { LinkAgain } from "./contacts.tsx";
 import { NotLetIn, TheirDevices } from "./devices.tsx";
 import { type Held, useLine, useOwnStanding, useTalk } from "./hold.tsx";
@@ -249,6 +250,8 @@ function Messages({
 		return () => watch.disconnect();
 	}, [line, older]);
 	const bases = useBases();
+	// A guest with no chat has nowhere to send a message on to.
+	const passes = (useChats("send")?.length ?? 0) > 0;
 	return (
 		<>
 			<div className={styles.scroller} data-talk-messages="">
@@ -268,6 +271,7 @@ function Messages({
 								line={line}
 								contact={contact}
 								message={message}
+								passes={passes}
 								talk={talk}
 							/>
 						))}
@@ -355,6 +359,7 @@ function Message({
 	contact,
 	talk,
 	bases,
+	passes,
 }: {
 	readonly message: Shown;
 	readonly before: Shown | undefined;
@@ -363,6 +368,7 @@ function Message({
 	readonly contact: Contact;
 	readonly talk: Held;
 	readonly bases: readonly string[];
+	readonly passes: boolean;
 }) {
 	const { name } = contact;
 	const sheet = useSheet();
@@ -395,17 +401,19 @@ function Message({
 							<div className={styles.bubble}>
 								<Words bases={bases} contact={contact} text={text} />
 							</div>
-							<IconButton
-								aria-label="Send to Pi…"
-								className={styles.pass}
-								data-talk-to-pi=""
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => sheet.open("pass")}
-								title="Send to Pi…"
-							>
-								<PassIcon />
-							</IconButton>
+							{passes ? (
+								<IconButton
+									aria-label="Send to Pi…"
+									className={styles.pass}
+									data-talk-to-pi=""
+									density="compact"
+									hierarchy="tertiary"
+									onClick={() => sheet.open("pass")}
+									title="Send to Pi…"
+								>
+									<PassIcon />
+								</IconButton>
+							) : null}
 							{sheet.isOpen("pass") ? (
 								<SheetFrame onClose={sheet.close} title="Send to Pi">
 									<SendToPi
