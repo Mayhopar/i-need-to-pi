@@ -3675,6 +3675,12 @@
         grip.style.cursor = cursor(h)
         grip.style.left = x - r.x + 'px'
         grip.style.top = y - r.y + 'px'
+        // Into the box it reaches 8 px, or a quarter of a small one.
+        const cut = (side, size) => (h.includes(side) ? Math.max(0, 8 - size / 4) : 0) + 'px '
+        grip.style.setProperty(
+          '--cut',
+          cut('s', r.height) + cut('w', r.width) + cut('n', r.height) + cut('e', r.width),
+        )
       }
       const size = dimensions(r, w.zoom)
       place(size.kind, size.x, size.y).textContent = size.text
@@ -4120,7 +4126,7 @@
         e.type === 'pointerdown' &&
         e.button === 0 &&
         w.tool === 'Frame' &&
-        e.target.ownerDocument === document
+        !w.boardAt(x, y)
       if (e.type === 'pointerdown' && (e.button !== 0 || !path) && !out) return false
       e.preventDefault()
       if (out) {
@@ -5307,17 +5313,16 @@
       }
     }
     hit(x, y) {
-      for (const b of this.boards) {
-        const r = b.frame.getBoundingClientRect()
-        if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) continue
-        const el = b.doc.elementFromPoint((x - r.x) / this.zoom, (y - r.y) / this.zoom)
-        if (el?.closest('[inert]') || b.doc.body.firstElementChild?.hasAttribute('inert')) return
-        // A live clone has no path: the layer around it answers.
-        let node = el
-        while (node && !b.paths.has(node)) node = node.parentElement
-        const item = node && b.paths.get(node)
-        return item?.instancePath ?? item?.path ?? b.item.path
-      }
+      const b = this.boardAt(x, y)
+      if (!b) return
+      const r = b.frame.getBoundingClientRect()
+      const el = b.doc.elementFromPoint((x - r.x) / this.zoom, (y - r.y) / this.zoom)
+      if (el?.closest('[inert]') || b.doc.body.firstElementChild?.hasAttribute('inert')) return
+      // A live clone has no path: the layer around it answers.
+      let node = el
+      while (node && !b.paths.has(node)) node = node.parentElement
+      const item = node && b.paths.get(node)
+      return item?.instancePath ?? item?.path ?? b.item.path
     }
   }
 
@@ -5888,7 +5893,9 @@
   function createFrame(root) {
     const frame = document.createElement('iframe')
     frame.title = 'Artboard'
-    frame.sandbox.add('allow-same-origin')
+    // WebKit runs no listener of ours in a frame without allow-scripts. The policy
+    // below still keeps every script of a design from running.
+    frame.sandbox.add('allow-same-origin', 'allow-scripts')
     frame.style.border = '0'
     root.append(frame)
     const doc = frame.contentDocument
@@ -8333,6 +8340,7 @@
         const placeholder = content.length === 1 && content[0].nodeName === 'BR'
         const value = placeholder ? '' : (el.textContent ?? '')
         el.removeAttribute('contenteditable')
+        host.classList.remove('typing')
         el.style.cssText = css
         el.replaceChildren(...nodes)
         if (focus) host.focus({ preventScroll: true })
@@ -8364,6 +8372,7 @@
       active = el
       w.select(path)
       el.contentEditable = 'plaintext-only'
+      host.classList.add('typing')
       el.style.whiteSpace = 'pre-wrap'
       el.style.userSelect = 'text'
       el.style.outline = '1px solid #245bdd'
@@ -8964,7 +8973,9 @@
 
   /* ── canvas/viewport ── */
 
-  // Safari reports trackpad pinches as gesture events, which TypeScript omits.
+  // Safari reports trackpad pinches as gesture events, which TypeScript omits. It
+  // loses one that goes from a board to the canvas around it, as handles do under a
+  // zoom. So there the canvas takes the pointer for its boards, as it does for Hand.
 
   const mountViewport = (shell, session) => {
     const w = workspace(shell)
@@ -8973,6 +8984,7 @@
     const svg = w.regions.svg
     const outlines = document.createElementNS(svg.namespaceURI, 'g')
     svg.append(outlines)
+    host.classList.toggle('whole', 'GestureEvent' in window)
     const abort = new AbortController()
     const { signal } = abort
     const button = id => shell.querySelector('[data-action="' + id + '"]')
@@ -9199,17 +9211,17 @@
       // native drag-and-drop. Normal pointer presses take precedence.
       let pointerPressed = false
       let pressed
-      if (b)
-        b.doc.addEventListener(
+      if (!b)
+        host.addEventListener(
           'mousedown',
           e => {
             if (w.drag.active || pointerPressed || e.button !== 0 || space || w.tool !== 'Select')
               return
-            const item = e.target && b.paths.get(e.target)
-            if (!item) return
+            const path = e.target === host && w.hit(e.clientX, e.clientY)
+            if (!path) return
             e.preventDefault()
             host.focus({ preventScroll: true })
-            w.select(scoped(w, item.instancePath ?? item.path, e.metaKey || e.ctrlKey), e.shiftKey)
+            w.select(scoped(w, path, e.metaKey || e.ctrlKey), e.shiftKey)
           },
           opts,
         )
@@ -9252,8 +9264,9 @@
             const e = event
             e.preventDefault()
             if (w.drag.active) return
-            if (type === 'gesturestart') pinch = w.zoom
-            else if (type === 'gesturechange') zoomAt(e, pinch * e.scale)
+            // After a pinch in a board the next one starts from an old scale, or from 0.
+            if (type === 'gesturestart') pinch = w.zoom / e.scale
+            else if (type === 'gesturechange' && e.scale) zoomAt(e, pinch * e.scale)
           },
           opts,
         )
@@ -9277,20 +9290,18 @@
               return
             }
             if (!b && e.target.closest('button')) return
-            if (type === 'pointerdown') pressed = e
-            // A layer press captures on the board root. What is left of a
-            // cancelled press still belongs to the pressed layer.
-            const root = b?.doc.documentElement
-            const hit =
+            // A layer press captures on the board root, or on the canvas. What is left
+            // of a cancelled press still belongs to the pressed layer.
+            const root = b?.doc.documentElement ?? host
+            const rest =
               e.target === root &&
-              pressed?.pointerId === e.pointerId &&
+              pressed?.id === e.pointerId &&
               root.hasPointerCapture(e.pointerId)
-                ? pressed.target
-                : e.target
             // The frame already hit-tested this event. Repeating the hit test
             // with rounded client coordinates can select an adjacent layer.
-            const item = b && hit && b.paths.get(hit)
-            const raw = item?.instancePath ?? item?.path ?? w.hit(cx, cy)
+            const item = b?.paths.get(e.target)
+            const raw = rest ? pressed.raw : (item?.instancePath ?? item?.path ?? w.hit(cx, cy))
+            if (type === 'pointerdown') pressed = { id: e.pointerId, raw }
             const deep = e.metaKey || e.ctrlKey
             let path = raw && scoped(w, raw, deep)
             if (type === 'pointerdown' && e.button === 0) {

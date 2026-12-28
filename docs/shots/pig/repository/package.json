@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-pig",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Short for Pigma: a mini Figma in Pi. You and your agent sketch screens on one canvas, as files in your project. For ideas, before code. Only the beginning.",
 	"type": "module",
 	"license": "MIT",

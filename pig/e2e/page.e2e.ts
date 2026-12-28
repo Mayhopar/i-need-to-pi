@@ -215,7 +215,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 			const order = await browser.evaluate<string>(`document.querySelector('[data-frame-apps]').textContent`);
 			assert.match(order, /Tasks.*Agent Graph.*Pig/s);
 			await browser.evaluate(`${item}.setAttribute("data-test-pig", "")`);
-			assert.equal(await browser.evaluate(`${item}.closest("button").querySelector("svg image") !== null`), true);
+			assert.equal(await browser.evaluate(`${item}.closest("button").querySelector("svg path") !== null`), true);
 			await browser.click("[data-test-pig]");
 			await browser.wait(`document.querySelector('${PANE} [data-pig-empty]') !== null`);
 			// The pig's two pictures are there, and awake for good where less motion is asked for.

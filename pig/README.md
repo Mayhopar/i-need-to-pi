@@ -1,6 +1,6 @@
 # Pig
 
-**Mini Figma in Pi. Short for Pigma.** You and your agent, one canvas. For ideas, before code. Only the beginning.
+**Mini Figma in Pi. Short for Pigma.** You and your agent, one canvas. For ideas, before code.
 
 <p align="center"><img src="assets/readme/pig.webp" width="128" alt="A pig's face in the dark, its eyes light up"></p>
 
@@ -76,6 +76,7 @@ Boards, boxes, text, auto layout, components, variables, shadows, blurs, guides.
 | --- | --- |
 | V, H | Select, move around |
 | F, R, T | Frame, box, text |
+| Pinch, two fingers | Zoom, move around |
 | Cmd+click | Pick the layer under the pointer |
 | Enter | Edit the picked text |
 | Shift+A | Auto layout |

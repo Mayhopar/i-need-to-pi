@@ -13,9 +13,14 @@
   width: 16px;
   height: 16px;
   transform: translate(-50%, -50%);
-  pointer-events: auto;
   display: grid;
   place-items: center;
+}
+.grip::before {
+  content: '';
+  position: absolute;
+  inset: var(--cut);
+  pointer-events: auto;
 }
 .grip span {
   width: 8px;
@@ -1576,7 +1581,8 @@ header strong {
 .hand {
   cursor: grab;
 }
-.hand iframe {
+.hand iframe,
+.whole:not(.typing) iframe {
   pointer-events: none;
 }
 .artboard .board-name {

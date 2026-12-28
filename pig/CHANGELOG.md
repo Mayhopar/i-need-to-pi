@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+- Works in Pi's Mac app and in Safari: a press, a drag and a pinch on a board did nothing there.
+- Double-click edits small text too. Its own handles were in the way.
+- A new icon: the nose.
+
 ## [0.1.0]
 
 First one.

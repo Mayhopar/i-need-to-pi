@@ -353,8 +353,11 @@ describe("Pig, filmed", { skip: BROWSER_SKIP }, () => {
 	it("the use cases", async () => {
 		await mkdir(join(folder, "designs"), { recursive: true });
 		for (const name of ["Settings.html", "Dashboard.html"]) await copyFile(join(SCREENS, name), design(name));
-		const small = async (name: string) => (await readFile(join(BUNDLE, "pig/assets", name))).toString("base64");
-		await writeFile(design("Icon.html"), icons(await small("pig.webp"), await small("icon.webp")));
+		const read = async (path: string) => (await readFile(join(BUNDLE, path))).toString("base64");
+		await writeFile(
+			design("Icon.html"),
+			icons(await read("pig/assets/pig.webp"), await read("docs/shots/pig/icon.webp")),
+		);
 		await writeFile(design("Words.html"), WORDS);
 		const shots = [
 			[

@@ -135,3 +135,6 @@ forktheseguys." So Plain is Pig: the same editor with a name, a face and motion.
   once; a light goes round the canvas as the agent's version lands. Nothing moves for whoever asked for less motion.
 - **The README is short:** product pictures and use cases from real work, no scenes ("caveman like explanation short and extremely
   to the point"). They are filmed with the real plugin (`docs/shots/pig/`), the screens drawn by an agent from the rules.
+
+The icon in menus and tabs is an outline, the pig's nose, as every icon beside it is one; the painting is where there is room for it. Pi's Mac app is
+WebKit, which treats a sandboxed board and a pinch in ways Chrome doesn't: `pig/e2e/webkit.e2e.ts` works the canvas there.
