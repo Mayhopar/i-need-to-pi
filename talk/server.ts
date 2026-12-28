@@ -18,6 +18,7 @@ import {
 	type PiRoamPrincipal,
 	reportError,
 	type Static,
+	sessionOf,
 	type ThingId,
 	Workspace,
 	withTicks,
@@ -29,9 +30,12 @@ import {
 	OwnerAccess,
 	People,
 	PersonsRemoved,
+	ServerRuntime,
+	SessionAccess,
 	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type Device, guestDevices, guestList, hostDevices, hostList, type Standing } from "./devices.ts";
 import { messages } from "./messages.ts";
 import {
@@ -143,6 +147,7 @@ export default defineFacet((host) => {
 			const boxes = self.liveQuery(store.boxes.of, hosted, { first: 20_000 });
 			const own = self.derive([devices], ([{ rows }]) => listOf(rows, hostList(me)));
 			const present = self.get(Here, {}).people;
+			const runtime = self.registry(ServerRuntime);
 			const mustOwn = async (thing: ThingId, ctx: Call): Promise<Pair> => {
 				const pair = await store.pair({ thing }, ctx);
 				if (pair === null || pair.host !== personOf(ctx))
@@ -278,6 +283,21 @@ export default defineFacet((host) => {
 					// Only one that asks: a device that is in is taken out by a signature.
 					if (!(await standing(ctx)).waiting.some(({ id }) => id === device)) throw notIn();
 					return store.mark({ list: hostList(me), device, refused: true }, ctx);
+				},
+				pass: async ({ chat, text, requestId }, ctx) => {
+					const author = ctx.principal;
+					if (author?.kind !== "person") throw forbidden("talk: for people only");
+					const session = sessionOf(chat);
+					// Delivered as the server, which alone the session's control admits: whether they may send is asked first.
+					await runtime.value.host.root(async (root) => {
+						const access = await root.get(SessionAccess, { session, callerKey: callerKey(author) });
+						if (access.answer.value?.ticks.includes("send") !== true)
+							throw forbidden("talk: no Send in that chat", { message: messages.message("noSend") });
+						const control = await root.get(SessionControl, { session });
+						const by = { kind: "person", person: author.person, name: author.name } as const;
+						await control.send({ text, author: by, requestId: `talk:${requestId}` }, root);
+					}, ctx);
+					return null;
 				},
 				startOver: async ({ device }, ctx) => {
 					await store.enter({ list: hostList(me), row: { ...rowOf(device), kind: "browser" }, only: true }, ctx);

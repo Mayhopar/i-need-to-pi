@@ -101,6 +101,9 @@ export const Contact = obj({
 });
 export type Contact = Static<typeof Contact>;
 
+/** The longest text sent on to an agent chat. */
+export const PASS_MAX = 40_000;
+
 const LetIn = obj({ device: Id, by: Id, signature: Sealed });
 
 /**
@@ -137,6 +140,8 @@ export const Contacts = talkPlugin.remote("contacts", {
 		let: method(LetIn),
 		takeOut: method(LetIn),
 		refuse: method(obj({ device: Id })),
+		/** Puts `text`, chosen and maybe changed by the person, into agent chat `chat` as their own message. */
+		pass: method(obj({ chat: WorkspaceId, text: str({ min: 1, max: PASS_MAX }), requestId: Id })),
 		/** Forgets the person's own devices and begins with `device`. */
 		startOver: method(obj({ device: NewDevice })),
 	},

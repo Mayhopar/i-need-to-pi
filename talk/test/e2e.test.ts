@@ -6,132 +6,41 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { PersonId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { cardOf, deviceId, type Keys, newKeys, signed, toText } from "../crypto.ts";
+import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { cardOf, deviceId, newKeys, signed, toText } from "../crypto.ts";
 import { type Device, guestList, lettingIn } from "../devices.ts";
-import { addCode, begin, type Helper, Line, markOwn, thisDevice, useCode, type Vault } from "../line.ts";
+import { addCode, begin, type Line, markOwn, thisDevice, useCode } from "../line.ts";
+import { devicesOn, kit, type Owned, type Person, type Server } from "./kit.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-
-const kit = await Promise.all([
-	import("@earendil-works/pi-roam/v1"),
-	import("@earendil-works/pi-roam/v1/testing"),
-	import("@earendil-works/pi-roam/v1/server"),
-	import("@earendil-works/pi-roam/v1/sessions"),
-	import("../own.ts"),
-	import("../store.ts"),
-]).catch(() => null);
-
-/** A browser's keeping, in memory. */
-function vault(): Vault & { readonly kept: Map<string, string> } {
-	const kept = new Map<string, string>();
-	let keys: Promise<Keys> | undefined;
-	return {
-		kept,
-		keys: () => {
-			keys ??= newKeys();
-			return keys;
-		},
-		recall: async (name) => kept.get(name),
-		remember: async (name, value) => {
-			if (value === undefined) kept.delete(name);
-			else kept.set(name, value);
-		},
-	};
-}
 
 describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are needed" : false }, () => {
 	const [v1, testing, server, sessions, own, stores] = kit!;
 	const context = v1.BACKGROUND_CONTEXT;
-	type Person = Awaited<ReturnType<typeof testing.owner>>;
-	type Server = Awaited<ReturnType<typeof testing.testServer>>;
-	type Call = Parameters<Parameters<Server["host"]["root"]>[0]>[0];
 	let t: Server;
-	const ends: (() => Promise<void>)[] = [];
 	let oleg: Person;
-	let errors: unknown[] = [];
+	let people: ReturnType<typeof devicesOn>;
+	const device = (...args: Parameters<typeof people.device>) => people.device(...args);
+	const linked = (who: Person) => people.linked(who);
+	const joins = (url: string, name: string) => people.joins(url, name);
+	const enters = (who: Owned, thing: ThingId) => people.enters(who, thing);
+	const pi = () => people.pi();
 
 	beforeEach(async () => {
-		errors = [];
 		t = await testing.testServer({ plugins: [ROOT, testing.TEST_MODEL_PROVIDER] }, context);
+		people = devicesOn(t);
 		oleg = await testing.owner(t, context);
 	});
 	afterEach(async () => {
-		for (const end of ends.splice(0).reverse()) await end();
+		await people?.close();
 		await t?.close(context);
 	});
-
-	/** A link signed in as `who`, open until the test ends. */
-	async function linked(who: Person): Promise<Call> {
-		const client = await t.client(who, context);
-		const opened = Promise.withResolvers<Call>();
-		const end = Promise.withResolvers<void>();
-		const done = client.root(async (ctx) => {
-			opened.resolve(ctx);
-			await end.promise;
-		}, context);
-		ends.push(async () => {
-			end.resolve();
-			await done.catch(() => {});
-		});
-		return opened.promise;
-	}
-
-	/** A device of `who`'s: its store and its link. */
-	async function device(who: Person, name: string) {
-		const ctx = await linked(who);
-		const kept = vault();
-		const contacts = await ctx.get(own.Contacts, {});
-		const wire = {
-			enter: (args: Parameters<typeof contacts.enter>[0]) => contacts.enter(args, ctx),
-			let: (args: Parameters<typeof contacts.let>[0]) => contacts.let(args, ctx),
-			takeOut: (args: Parameters<typeof contacts.takeOut>[0]) => contacts.takeOut(args, ctx),
-			startOver: (args: Parameters<typeof contacts.startOver>[0]) => contacts.startOver(args, ctx),
-		};
-		const self = { vault: kept, wire, person: who.person as string, name };
-		/** The conversation `thing` as this device has it. */
-		const line = async (thing: ThingId, helper?: Helper) => {
-			const talk = await ctx.get(own.Conversation, { thing });
-			const states = [talk.about, talk.devices, talk.boxes, talk.last] as const;
-			const made = new Line({
-				...{ thing, me: who.person, name, vault: kept, helper },
-				wire: {
-					enter: (args) => talk.enter(args, ctx),
-					let: (args) => talk.let(args, ctx),
-					takeOut: (args) => talk.takeOut(args, ctx),
-					refuse: (args) => talk.refuse(args, ctx),
-					putKey: (args) => talk.putKey(args, ctx),
-					putBoxes: (args) => talk.putBoxes(args, ctx),
-					say: (args) => talk.say(args, ctx),
-					page: (args) => talk.page(args, ctx),
-					putPiece: (args) => talk.putPiece(args, ctx),
-					getPiece: (args) => talk.getPiece(args, ctx),
-				},
-				onError: (error) => errors.push(error),
-			});
-			const see = () => {
-				const [about, devices, boxes, last] = states.map((state) => state.value) as [
-					typeof talk.about.value,
-					typeof talk.devices.value,
-					typeof talk.boxes.value,
-					typeof talk.last.value,
-				];
-				if (about && devices && boxes && last !== undefined) made.see({ about, devices, boxes, last });
-			};
-			for (const state of states) (await state.watch(ctx)).start(async () => see());
-			see();
-			ends.push(async () => made.close());
-			return made;
-		};
-		return { ctx, contacts, vault: kept, wire, self, line, who };
-	}
-	type Owned = Awaited<ReturnType<typeof device>>;
 
 	/** Waits until `check` holds, saying what it waited for. */
 	async function until(what: string, check: () => boolean): Promise<void> {
 		const end = Date.now() + 15_000;
 		while (!check()) {
-			if (Date.now() > end) assert.fail(`waited for ${what}; errors: ${errors.map(String).join("; ")}`);
+			if (Date.now() > end) assert.fail(`waited for ${what}; errors: ${people.errors.map(String).join("; ")}`);
 			await new Promise((resolve) => setTimeout(resolve, 20));
 		}
 	}
@@ -143,23 +52,6 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		);
 	const stands = (line: Line, kind: Line["state"]["kind"]) =>
 		until(`${kind}, not ${line.state.kind}`, () => line.state.kind === kind);
-
-	/** Opens the link `url` as a newcomer named `name`, as the invite's page does. */
-	async function joins(url: string, name: string): Promise<Person> {
-		const secret = url.slice(url.search(/[#/][^#/]*$/) + 1);
-		return t.host.root(async (ctx) => {
-			const people = await ctx.get(server.People, {});
-			const done = await people.redeemInvite({ link: secret, name }, ctx);
-			assert.equal(done.kind, "made", JSON.stringify(done));
-			return { kind: "person", person: (done as { person: PersonId }).person, name } as Person;
-		}, context);
-	}
-	const pi = () => t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
-	const enters = async (who: Owned, thing: ThingId) => {
-		const door = await who.ctx.get(own.ConversationKind.contract, { workspace: await pi(), thing });
-		await v1.until(door.state, () => door.join !== undefined, testing.within("the door", who.ctx));
-		await door.join!(who.ctx);
-	};
 
 	/** Oleg on his Mac and Kim on her laptop, invited by a link, both in the conversation. */
 	async function together() {
@@ -208,7 +100,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		const talk = await laptop.ctx.get(own.Conversation, { thing });
 		await talk.seen({ seq: 2 }, laptop.ctx);
 		await until("read", () => !row(laptop)!.unread);
-		assert.deepEqual(errors, []);
+		assert.deepEqual(people.errors, []);
 	});
 
 	it("a contact added by name joins without a link, once", async () => {

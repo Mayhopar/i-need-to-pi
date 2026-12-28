@@ -13,6 +13,7 @@ export const messages = talkPlugin.messages({
 		yourself: "You can't add yourself.",
 		joined: "They have joined already.",
 		notIn: "This device is not let in.",
+		noSend: "You can't write in that chat.",
 		full: "This Pi keeps no more contacts.",
 		tooLong: "The message is too long.",
 		tooLarge: "The picture is larger than 10 MB.",
