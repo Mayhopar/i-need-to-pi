@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { cardOf, deviceId, type Keys, newKeys, signed } from "../crypto.ts";
-import { type Device, guestDevices, guestList, hostDevices, hostList, lettingIn, takingOut } from "../devices.ts";
+import {
+	type Device,
+	guestDevices,
+	guestList,
+	hostDevices,
+	hostList,
+	lettingIn,
+	rooting,
+	rootOf,
+	takingOut,
+} from "../devices.ts";
 
 type Owned = { readonly keys: Keys; readonly row: Device };
 let clock = 0;
@@ -68,6 +78,15 @@ describe("the host's devices", () => {
 		assert.ok(names(claimed.in).includes("mac"));
 	});
 
+	it("give a recovery code's own word for the first one", async () => {
+		const [mac, code, intruder] = [await device("mac"), await device("code", "code"), await device("intruder")];
+		const root = await signed(code.keys, rooting(HOST, mac.row.id));
+		const all = [{ ...intruder.row, at: 0 }, mac.row, { ...code.row, root }];
+		assert.equal((await rootOf(HOST, all, all[2]!))?.name, "mac");
+		assert.equal(await rootOf(HOST, all, { ...code.row, root: await signed(intruder.keys, "x") }), undefined);
+		assert.equal(await rootOf(HOST, all, code.row), undefined);
+	});
+
 	it("are broken when the first one known is not there", async () => {
 		const [mac, other] = [await device("mac"), await device("other")];
 		const stands = await hostDevices("oleg", rows(other), { first: mac.row.id });
@@ -82,8 +101,15 @@ describe("a guest's devices", () => {
 		const host = await hostDevices("oleg", rows(mac), {});
 		const laptop = await device("laptop");
 		const phone = await device("phone");
-		const joined = await guestDevices("t1", rows(laptop, phone), host, {});
-		assert.deepEqual([names(joined.in), names(joined.waiting)], [["laptop"], ["phone"]]);
+		// For the browser that added them, and for itself; to any other one it asks.
+		for (const joins of ["any", laptop.row.id]) {
+			const joined = await guestDevices("t1", rows(laptop, phone), host, {}, joins);
+			assert.deepEqual([names(joined.in), names(joined.waiting)], [["laptop"], ["phone"]]);
+		}
+		for (const joins of [undefined, phone.row.id]) {
+			const joined = await guestDevices("t1", rows(laptop, phone), host, {}, joins);
+			assert.deepEqual([names(joined.in), names(joined.waiting)], [[], ["laptop", "phone"]]);
+		}
 		const signedLaptop = await letIn(THING, laptop, mac);
 		const both = await guestDevices("t1", rows(signedLaptop, await letIn(THING, phone, mac)), host, {});
 		assert.deepEqual(names(both.in), ["laptop", "phone"]);
@@ -100,7 +126,7 @@ describe("a guest's devices", () => {
 		assert.deepEqual([gone.in, gone.broken], [[], true]);
 		const older = { ...intruder.row, at: 0 };
 		const both = await guestDevices("t1", [older, laptop.row], host, known);
-		assert.deepEqual([names(both.in), names(both.waiting)], [[], ["intruder", "laptop"]]);
+		assert.deepEqual([names(both.in), names(both.waiting)], [["laptop"], ["intruder"]]);
 	});
 
 	it("is not let in by itself, by a stranger or by one refused", async () => {

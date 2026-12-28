@@ -5,7 +5,7 @@
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Device, Standing } from "./devices.ts";
+import { type Device, hostList, numberOf, type Standing } from "./devices.ts";
 import {
 	begin,
 	type Helper,
@@ -64,10 +64,14 @@ export type OwnStanding = {
 	readonly kind: "loading" | "unsupported" | "none" | "in" | "asks" | "refused" | "changed";
 	readonly id: string | undefined;
 	readonly standing: Standing | undefined;
+	/** The number each device that asks shows, by its id; this browser's own while it asks. */
+	readonly numbers: Readonly<Record<string, string>>;
 };
 
+const NOT_YET: OwnStanding = { kind: "loading", id: undefined, standing: undefined, numbers: {} };
+
 export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnStanding {
-	const [own, setOwn] = useState<OwnStanding>({ kind: "loading", id: undefined, standing: undefined });
+	const [own, setOwn] = useState(NOT_YET);
 	const person = talk?.me.person;
 	const rows = talk?.own;
 	useEffect(() => {
@@ -92,9 +96,15 @@ export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnS
 										standing.out.some((each) => each.id === id)
 									? "refused"
 									: "asks";
-			setOwn({ kind, id, standing });
+			const list = hostList(person);
+			const asking = [...standing.waiting.map((each) => each.id), ...(kind === "asks" && id ? [id] : [])];
+			const first = standing.first?.id ?? "";
+			const numbers = Object.fromEntries(
+				await Promise.all(asking.map(async (each) => [each, await numberOf(list, each, first)] as const)),
+			);
+			if (!gone) setOwn({ kind, id, standing, numbers });
 		})().catch(() => {
-			if (!gone) setOwn({ kind: "unsupported", id: undefined, standing: undefined });
+			if (!gone) setOwn({ ...NOT_YET, kind: "unsupported" });
 		});
 		return () => {
 			gone = true;

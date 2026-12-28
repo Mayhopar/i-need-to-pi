@@ -16,6 +16,7 @@ import {
 	invalid,
 	PersonId,
 	type PiRoamPrincipal,
+	type Reference,
 	reportError,
 	type Static,
 	sessionOf,
@@ -36,7 +37,18 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { type Device, guestDevices, guestList, hostDevices, hostList, type Standing } from "./devices.ts";
+import { checked } from "./crypto.ts";
+import {
+	boxStatement,
+	type Device,
+	guestDevices,
+	guestList,
+	hostDevices,
+	hostList,
+	lettingIn,
+	type Standing,
+	takingOut,
+} from "./devices.ts";
 import { messages } from "./messages.ts";
 import {
 	type Box,
@@ -52,6 +64,7 @@ import { CONVERSATIONS_MAX, type Pair, serveStore, TalkStore } from "./store.ts"
 
 type Call = Ctx<PiRoamPrincipal>;
 type Row = Static<typeof DeviceRow>;
+type Marking = { readonly device: string; readonly by: string; readonly signature: string };
 
 const NOT_YOURS = deny("talk: not your conversation");
 const NO_PERSON = deny("talk: for people only");
@@ -63,16 +76,39 @@ function personOf(ctx: Call): PersonId {
 	return principal.person;
 }
 
-const rowOf = ({ id, sign, seal, name, kind }: Static<typeof NewDevice>): Row => ({
-	...{ id, sign, seal, name, kind },
+const rowOf = ({ id, sign, seal, name, kind, root }: Static<typeof NewDevice>): Row => ({
+	...{ id, sign, seal, name, kind, ...(root === undefined ? {} : { root }) },
 	at: Date.now(),
 });
 
 const notIn = () => forbidden("talk: this device is not let in", { message: messages.message("notIn") });
 
-/** Refuses a device that is not one of `standing`'s. */
-function mustBeIn(standing: Standing, device: string): void {
-	if (!standing.in.some(({ id }) => id === device)) throw notIn();
+/** The device of that name that is one of `standing`'s; refused for another. */
+function mustBeIn(standing: Standing, device: string): Device {
+	const found = standing.in.find(({ id }) => id === device);
+	if (found === undefined) throw notIn();
+	return found;
+}
+
+/** Refuses what `by` did not sign: the devices check it too, and would go by nothing it says. */
+async function mustSign(by: Device, statement: string, signature: string): Promise<void> {
+	if (!(await checked(by, statement, signature))) throw invalid("args", "talk: the signature does not hold");
+}
+
+/** Marks device `device` of `list` as let in or taken out by `by`, which has to be in and to have signed it. */
+async function markDevice(
+	store: Pick<Reference<typeof TalkStore>, "listed" | "mark">,
+	list: string,
+	inside: Standing,
+	{ device, by, signature }: { device: string; by: string; signature: string },
+	as: "letIn" | "takenOut",
+	ctx: Call,
+): Promise<null> {
+	const signer = mustBeIn(inside, by);
+	const row = (await store.listed({ list }, ctx)).find(({ id }) => id === device);
+	if (row === undefined) throw invalid("args", "talk: no such device in this list");
+	await mustSign(signer, (as === "letIn" ? lettingIn : takingOut)(list, row), signature);
+	return store.mark({ list, device, [as]: { by, signature } }, ctx);
 }
 
 /** Whether a device of `standing`s lacks one of the keys in `boxes`. */
@@ -107,9 +143,15 @@ export default defineFacet((host) => {
 			return {
 				join: async (ctx) => {
 					if (caller.kind !== "person") return null;
-					// An owner opens any thing of their Pi: only someone the invite let in becomes the contact.
-					const access = await ctx.get(OwnerAccess, { callerKey: callerKey(ctx.principal!) });
-					if (access.owner.value === true) return null;
+					// Only someone the invite let in becomes the contact.
+					// So does whoever holds Share at Global: Admin there is Admin of every thing of it.
+					const things = await ctx.get(Things, {});
+					const pi = await things.pi({}, ctx);
+					const above = await things.answerOf(
+						{ workspace: pi, thing: pi, callerKey: callerKey(ctx.principal!) },
+						ctx,
+					);
+					if (above?.ticks.includes("share") === true) return null;
 					await store.join({ thing, person: caller.person }, ctx);
 					return null;
 				},
@@ -156,16 +198,8 @@ export default defineFacet((host) => {
 			};
 			/** The person's own devices as they stand by their signatures. */
 			const standing = async (ctx: Call) => hostDevices(me, await store.listed({ list: hostList(me) }, ctx), {});
-			/** Marks `device` in the person's own list, asked by their device `by`, which has to be in it. */
-			const marked = async (
-				{ device, by, signature }: { device: string; by: string; signature: string },
-				as: "letIn" | "takenOut",
-				ctx: Call,
-			) => {
-				mustBeIn(await standing(ctx), by);
-				await store.mark({ list: hostList(me), device, [as]: { by, signature } }, ctx);
-				return null;
-			};
+			const marked = async (args: Marking, as: "letIn" | "takenOut", ctx: Call) =>
+				markDevice(store, hostList(me), await standing(ctx), args, as, ctx);
 			/** Global, as the person calling holds Share there. */
 			const share = async (ctx: Call) => {
 				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
@@ -273,7 +307,12 @@ export default defineFacet((host) => {
 				enter: async ({ device, letIn }, ctx) => {
 					const row = { ...rowOf(device), ...(letIn === undefined ? {} : { letIn }) };
 					// The recovery code's pair is let in as it is made, by a device that is in; a browser asks.
-					if (letIn !== undefined) mustBeIn(await standing(ctx), letIn.by);
+					if (letIn !== undefined)
+						await mustSign(
+							mustBeIn(await standing(ctx), letIn.by),
+							lettingIn(hostList(me), row),
+							letIn.signature,
+						);
 					else if (row.kind === "code") throw notIn();
 					await store.enter({ list: hostList(me), row }, ctx);
 					return null;
@@ -341,24 +380,22 @@ export default defineFacet((host) => {
 			};
 			const standings = async ({ host: by }: Pair, ctx: Call) => {
 				const own = await hostDevices(by, await store.listed({ list: hostList(by) }, ctx), {});
-				return {
-					own,
-					guest: await guestDevices(thing, await store.listed({ list: guestList(thing) }, ctx), own, {}),
-				};
+				const rows = await store.listed({ list: guestList(thing) }, ctx);
+				return { own, guest: await guestDevices(thing, rows, own, {}, "any") };
 			};
-			/** Refuses a device that is not one of the caller's own that are in. */
-			const mustBeMine = async (pair: Pair, device: string, ctx: Call) => {
+			/** The caller's own device of that name, which has to be in. */
+			const mustBeMine = async (pair: Pair, device: string, ctx: Call): Promise<Device> => {
 				const { own, guest } = await standings(pair, ctx);
-				mustBeIn(pair.host === me ? own : guest, device);
+				return mustBeIn(pair.host === me ? own : guest, device);
 			};
-			const marked = async (
-				{ device, by, signature }: { device: string; by: string; signature: string },
-				as: "letIn" | "takenOut",
-				ctx: Call,
-			) => {
-				await mustBeMine(await mustHost(ctx), by, ctx);
-				await store.mark({ list: guestList(thing), device, [as]: { by, signature } }, ctx);
-				return null;
+			const marked = async (args: Marking, as: "letIn" | "takenOut", ctx: Call) =>
+				markDevice(store, guestList(thing), (await standings(await mustHost(ctx), ctx)).own, args, as, ctx);
+			/** Refuses boxes the caller's own device did not sign. */
+			const mustSeal = async (pair: Pair, sealed: readonly Box[], ctx: Call) => {
+				const by = sealed[0]!.by;
+				if (sealed.some((box) => box.by !== by)) throw invalid("args", "talk: one device seals the keys of a call");
+				const signer = await mustBeMine(pair, by, ctx);
+				for (const box of sealed) await mustSign(signer, boxStatement(thing, box), box.signature);
 			};
 			return {
 				about: self.derive([one, names], ([{ rows }, { rows: called }]) => {
@@ -392,15 +429,13 @@ export default defineFacet((host) => {
 				},
 				putKey: async ({ n, boxes: sealed }, ctx) => {
 					const pair = await mustHave(ctx);
-					const by = sealed[0]!.by;
-					if (sealed.some((box) => box.n !== n || box.by !== by))
-						throw invalid("args", "talk: a key's boxes are of one key, by one device");
-					await mustBeMine(pair, by, ctx);
+					if (sealed.some((box) => box.n !== n)) throw invalid("args", "talk: a key's boxes are of one key");
+					await mustSeal(pair, sealed, ctx);
 					return store.putKey({ thing, n, boxes: sealed }, ctx);
 				},
 				putBoxes: async ({ boxes: sealed }, ctx) => {
 					const pair = await mustHave(ctx);
-					for (const by of new Set(sealed.map((box) => box.by))) await mustBeMine(pair, by, ctx);
+					await mustSeal(pair, sealed, ctx);
 					return store.putBoxes({ thing, boxes: sealed }, ctx);
 				},
 				say: async (message, ctx) => {

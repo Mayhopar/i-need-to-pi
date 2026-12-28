@@ -25,6 +25,15 @@ function DeviceLine({ device, note, children }: { device: Device; note?: string;
 	);
 }
 
+/** The number both sides of an ask show: the same only if they see the same devices. */
+export function Digits({ children }: { readonly children: string | undefined }) {
+	return (
+		<strong className={styles.number} data-talk-number="">
+			{children ?? "…"}
+		</strong>
+	);
+}
+
 /** Takes a device out, after a question. */
 function TakeOut({ name, onConfirm }: { readonly name: string; readonly onConfirm: () => Promise<void> }) {
 	return (
@@ -122,8 +131,9 @@ export function NotLetIn({ talk, own }: { readonly talk: Held; readonly own: Own
 					? "Your devices were started over from another browser. If that wasn't you, someone else can sign in to this Pi as you."
 					: own.kind === "refused"
 						? "This browser was removed from your devices. Your recovery code lets it in again."
-						: "This browser is new. Open Pi on a device you already use and press Allow there, or type your recovery code."}
+						: "This browser is new. Open Pi on a device you already use, check that it shows this number, and press Allow there. Or type your recovery code."}
 			</Text>
+			{own.kind === "asks" && own.id !== undefined ? <Digits>{own.numbers[own.id]}</Digits> : null}
 			<form
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -180,7 +190,8 @@ export function OwnDevices({ talk, own }: { readonly talk: Held; readonly own: O
 	const renew = async () => {
 		const made = await action.run(async () => {
 			const { keys, id } = await acts.self();
-			const next = await addCode({ wire: talk.wire, person: talk.me.person, keys, by: id });
+			const first = standing.first!.id;
+			const next = await addCode({ wire: talk.wire, person: talk.me.person, keys, by: id, first });
 			for (const old of standing.in) if (old.kind === "code") await acts.mark(old, "takeOut");
 			return next;
 		});
@@ -190,7 +201,11 @@ export function OwnDevices({ talk, own }: { readonly talk: Held; readonly own: O
 		<Stack align="stretch" gap="medium">
 			<div>
 				{standing.waiting.map((device) => (
-					<DeviceLine device={device} key={device.id} note="Asks to be let in">
+					<DeviceLine
+						device={device}
+						key={device.id}
+						note={`Asks to be let in. Allow it only if it shows ${own.numbers[device.id] ?? "…"}`}
+					>
 						<OwnAsk device={device} talk={talk} />
 					</DeviceLine>
 				))}

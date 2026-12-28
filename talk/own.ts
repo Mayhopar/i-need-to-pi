@@ -10,6 +10,7 @@ import {
 	type IdOf,
 	int,
 	method,
+	nul,
 	num,
 	obj,
 	oneOf,
@@ -59,6 +60,8 @@ export const NewDevice = obj({
 	seal: Sealed,
 	name: str({ min: 1, max: 100 }),
 	kind: oneOf("browser", "code"),
+	/** A recovery code's signature of the list's first device. */
+	root: opt(Sealed),
 });
 
 /** A device's row (devices.ts's `Device`). */
@@ -72,6 +75,7 @@ export const DeviceRow = obj({
 	letIn: opt(Signed),
 	takenOut: opt(Signed),
 	refused: opt(bool()),
+	root: opt(str()),
 });
 
 /** Conversation key `n`, sealed for `device` and signed by `by`. */
@@ -203,7 +207,8 @@ export const Conversation = talkPlugin.remote("conversation-of", {
 				signature: Sealed,
 				pictures: arr(Id, { max: PICTURES_MAX }),
 			}),
-			obj({ seq: int(), at: num() }),
+			// `null`: not under the newest key, or a taken out device has that one.
+			union([obj({ seq: int(), at: num() }), nul()]),
 		),
 		/** The newest messages before `before`, or the ones from `after` on; the oldest first. */
 		page: method(obj({ before: opt(int()), after: opt(int()) }), obj({ rows: arr(Said), more: bool() })),

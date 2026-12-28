@@ -2,17 +2,17 @@
 // No Pi here and no page: the server is a `Wire`, the browser's keeping a `Vault`, so node's tests run the same code on
 // both sides of a real server. It believes no row it can't check (devices.ts) and says so instead of leaving it out.
 //
-// Keys. Every device that is in has each conversation key sealed for it and signed by the one who sealed it. The first
-// key is made by whichever side's device first sees both sides there; the server takes the first of two. The host's
-// devices seal keys that are missing (a device just let in). A new key is made once the newest is also a taken out
-// device's, or, after the host started over, isn't any device's of theirs.
+// Keys. Every device that is in has each conversation key sealed for it and signed by the one who sealed it; a box that
+// isn't counts for nothing. The first key is made by whichever side's device first sees both sides there; the server
+// takes the first of two. The host's devices seal keys that are missing (a device just let in). A new key is due once
+// the newest is held by anyone who is not in, can't be opened here, or, after the host started over, is no device's of
+// theirs; nothing is sent while one is due.
 
 import {
 	cardOf,
 	checked,
 	decrypt,
 	deviceId,
-	digits,
 	encrypt,
 	fromText,
 	type Keys,
@@ -26,6 +26,9 @@ import {
 	utf8,
 } from "./crypto.ts";
 import {
+	boxAbout,
+	boxStatement,
+	codeOf,
 	type Device,
 	guestDevices,
 	guestList,
@@ -33,13 +36,16 @@ import {
 	hostList,
 	type Known,
 	lettingIn,
+	numberOf,
+	rooting,
+	rootOf,
 	type Signature,
 	type Standing,
 	takingOut,
 } from "./devices.ts";
 import { TEXT_MAX } from "./words.ts";
 
-type NewDevice = Pick<Device, "id" | "sign" | "seal" | "name" | "kind">;
+type NewDevice = Pick<Device, "id" | "sign" | "seal" | "name" | "kind" | "root">;
 type Box = { readonly n: number; readonly device: string; readonly box: string } & Signature;
 type Marked = { readonly device: string } & Signature;
 /** A message as the server keeps it. */
@@ -75,7 +81,8 @@ export type Wire = {
 	readonly putBoxes: (args: { boxes: Box[] }) => Promise<unknown>;
 	readonly say: (
 		args: Omit<Said, "seq" | "at"> & { pictures: string[] },
-	) => Promise<{ readonly seq: number; readonly at: number }>;
+		// `null`: not under the newest key, or one a taken out device has.
+	) => Promise<{ readonly seq: number; readonly at: number } | null>;
 	readonly page: (range: {
 		before?: number;
 		after?: number;
@@ -91,6 +98,8 @@ export type Wire = {
 export type Vault = {
 	/** The device's own keys, made at the first asking; `undefined`: this browser can't make or keep them. */
 	readonly keys: () => Promise<Keys | undefined>;
+	/** New keys in place of those: another device, to everyone. */
+	readonly renew: () => Promise<Keys | undefined>;
 	readonly recall: (name: string) => Promise<string | undefined>;
 	readonly remember: (name: string, value: string | undefined) => Promise<void>;
 };
@@ -107,7 +116,10 @@ export type NewPicture = Omit<Picture, "id"> & { readonly bytes: Uint8Array };
 export type Shown = {
 	readonly seq: number;
 	readonly id: string;
+	/** When it was sent, by the sender's own clock and under their signature; for one not read, as the server says. */
 	readonly at: number;
+	/** The server shows it at another time than it was sent. */
+	readonly moved: boolean;
 	/** Said from one of the reader's own devices, as its signature says; `undefined`: not known. */
 	readonly mine: boolean | undefined;
 	/** `unchecked`: its signature is nobody's here, or it was changed. `locked`: from before this device could read. */
@@ -130,9 +142,22 @@ export type Sending = {
 /**
  * Where the device stands: `unsupported` (the browser lacks the cryptography or keeps nothing), `asks` (the host has to
  * let it in), `refused`, `out` (taken out), `alone` (the other has no device yet), `changed` (the devices known before
- * are not there any more: the host started over, or the server shows another list), `ready`.
+ * are not there any more: the host started over, or the server shows another list), `swapped` (it is another two people's
+ * now, which only a change on the server does), `ready`.
  */
-export type Standpoint = "loading" | "unsupported" | "asks" | "refused" | "out" | "alone" | "changed" | "ready";
+export type Standpoint =
+	| "loading"
+	| "unsupported"
+	| "asks"
+	| "refused"
+	| "out"
+	| "alone"
+	| "changed"
+	| "swapped"
+	| "ready";
+
+/** A device that asks, and the number it shows if both see the same. */
+export type Asking = Device & { readonly number: string };
 
 export type LineState = {
 	readonly kind: Standpoint;
@@ -141,9 +166,13 @@ export type LineState = {
 	/** Whether there are older messages than `messages`. */
 	readonly older: boolean;
 	/** The guest's devices that ask to be let in; for the host. */
-	readonly asking: readonly Device[];
-	/** The guest's devices that are in; for the host. */
+	readonly asking: readonly Asking[];
+	/** The other's devices that are in, and the reader's own. */
 	readonly theirs: readonly Device[];
+	readonly yours: readonly Device[];
+	/** While this device asks: the number to compare, and the guest's devices that were there before it. */
+	readonly number: string | undefined;
+	readonly before: readonly Device[];
 	/** The short code, once both sides have a device. */
 	readonly digits: string | undefined;
 };
@@ -155,12 +184,16 @@ const START: LineState = {
 	older: false,
 	asking: [],
 	theirs: [],
+	yours: [],
+	number: undefined,
+	before: [],
 	digits: undefined,
 };
 
-const boxAbout = (thing: string, n: number, device: string) => `talk/1|key|${thing}|${n}|${device}`;
 const messageAbout = (thing: string, { n, device, id }: Pick<Said, "n" | "device" | "id">) =>
 	`talk/1|message|${thing}|${n}|${device}|${id}`;
+/** More than this between the sender's clock and the server's, and the message says when it was sent. */
+const MOVED_MS = 10 * 60 * 1000;
 const pictureAbout = (thing: string, n: number, id: string) => `talk/1|picture|${thing}|${n}|${id}`;
 
 const known = async (vault: Vault, list: string): Promise<Known> => ({
@@ -189,12 +222,12 @@ export async function thisDevice(
 }
 
 const sentOf = ({ id, sign, seal: sealing, name, kind }: NewDevice): NewDevice => ({
-	id,
-	sign,
+	...{ id, sign, name, kind },
 	seal: sealing,
-	name,
-	kind,
 });
+
+/** Notes that this browser made `thing`'s contact: it, once, takes the first device that joins for theirs. */
+export const noteAdded = (vault: Vault, thing: string): Promise<void> => vault.remember(`added:${thing}`, "1");
 
 // --- the host's own devices ------------------------------------------------------------------------------------------
 
@@ -227,6 +260,8 @@ export async function begin(args: {
 	readonly over?: boolean;
 }): Promise<string> {
 	const { vault, wire, person, name, over = false } = args;
+	// Over: another device to everyone, so nobody takes the new list for the old one.
+	if (over) await vault.renew();
 	const device = await thisDevice(vault, name);
 	if (device === undefined) throw new Error("talk: this browser keeps no keys");
 	const list = hostList(person);
@@ -236,21 +271,24 @@ export async function begin(args: {
 		await wire.startOver({ device: sentOf(device) });
 	} else await wire.enter({ device: sentOf(device) });
 	await vault.remember(`first:${list}`, device.id);
-	return addCode({ ...args, keys: device.keys, by: device.id });
+	return addCode({ ...args, keys: device.keys, by: device.id, first: device.id });
 }
 
-/** A new recovery code, let in by this device. */
+/** A new recovery code, let in by this device; `first`: the first device of the list, which it signs. */
 export async function addCode(args: {
 	readonly wire: Pick<OwnWire, "enter">;
 	readonly person: string;
 	readonly keys: Keys;
 	readonly by: string;
+	readonly first: string;
 }): Promise<string> {
 	const code = newCode();
 	const pair = (await keysOfCode(code))!;
 	const card = await cardOf(pair);
-	const device: NewDevice = { ...card, id: await deviceId(card), name: "Recovery code", kind: "code" };
-	const signature = await signed(args.keys, lettingIn(hostList(args.person), device));
+	const list = hostList(args.person);
+	const root = await signed(pair, rooting(list, args.first));
+	const device: NewDevice = { ...card, id: await deviceId(card), name: "Recovery code", kind: "code", root };
+	const signature = await signed(args.keys, lettingIn(list, device));
 	await args.wire.enter({ device, letIn: { by: args.by, signature } });
 	return code;
 }
@@ -283,15 +321,30 @@ export async function useCode(args: {
 }): Promise<Helper | undefined> {
 	const { vault, wire, person, name, rows, code } = args;
 	const keys = await keysOfCode(code);
-	const device = await thisDevice(vault, name);
-	if (keys === undefined || device === undefined) return undefined;
+	if (keys === undefined) return undefined;
+	const list = hostList(person);
 	const id = await deviceId(await cardOf(keys));
-	const { in: inside } = await ownStanding(vault, person, rows);
-	if (!inside.some((each) => each.id === id && each.kind === "code")) return undefined;
-	const letIn = { by: id, signature: await signed(keys, lettingIn(hostList(person), device)) };
+	const row = rows.find((each) => each.id === id && each.kind === "code");
+	// What the code itself signed says which device was first: not what the server shows, nor what was seen here before.
+	const first = row && (await rootOf(list, rows, row));
+	if (first === undefined) return undefined;
+	const standing = await hostDevices(person, rows, { first: first.id });
+	if (!standing.in.some((each) => each.id === id)) return undefined;
+	await vault.remember(`first:${list}`, first.id);
+	await vault.remember(`out:${list}`, undefined);
+	let device = await thisDevice(vault, name);
+	const there = rows.find((each) => each.id === device?.id);
+	// Taken out or refused once: it comes in as another device.
+	if (there !== undefined && (there.takenOut !== undefined || there.refused === true)) {
+		await vault.renew();
+		device = await thisDevice(vault, name);
+	}
+	if (device === undefined) return undefined;
+	const self = device;
+	const letIn = { by: id, signature: await signed(keys, lettingIn(list, self)) };
 	// It may have asked already: then its row is marked, else it comes with its mark.
-	if (rows.some((row) => row.id === device.id)) await wire.let({ device: device.id, ...letIn });
-	else await wire.enter({ device: sentOf(device), letIn });
+	if (rows.some((each) => each.id === self.id)) await wire.let({ device: self.id, ...letIn });
+	else await wire.enter({ device: sentOf(self), letIn });
 	return { id, keys };
 }
 
@@ -313,15 +366,23 @@ export class Line {
 	#seen: Seen | undefined;
 	#turning: Promise<void> | undefined;
 	#again = false;
-	#entered = false;
+	#entered = "";
 	#closed = false;
 	#reads: boolean;
 	#rows: Said[] = [];
-	#shown = new Map<string, Shown>();
+	#shown = new Map<number, Shown>();
 	#more = false;
 	#loaded = false;
 	#sending: Sending[] = [];
 	readonly #keys = new Map<number, Uint8Array>();
+	/** Boxes whose signature held, by all that is in them. */
+	readonly #held = new Set<string>();
+	/** The key to write under: the newest one, while none is due. */
+	#newest: number | undefined;
+	#made = 0;
+	/** The lists that are not what this device knew. */
+	#broken: readonly string[] = [];
+	#turned: (() => void)[] = [];
 	#self: (NewDevice & { readonly keys: Keys }) | undefined;
 	#host: Standing | undefined;
 	#guest: Standing | undefined;
@@ -378,10 +439,12 @@ export class Line {
 					await this.#once(this.#seen!);
 				}
 			} catch (error) {
-				// The next change tries again; what is shown stays.
+				// The next change tries again; what is shown stays, and nothing is sent meanwhile.
+				this.#newest = undefined;
 				this.#report(error);
 			} finally {
 				this.#turning = undefined;
+				for (const turned of this.#turned.splice(0)) turned();
 			}
 		})();
 		return this.#turning;
@@ -397,53 +460,87 @@ export class Line {
 		return seen.about.host === this.#me;
 	}
 
+	/** Whether the conversation is still between the two people it was with: who they are is the server's word. */
+	async #sameTwo({ about: { host, guest = "" } }: Seen): Promise<boolean> {
+		const name = `two:${this.#thing}`;
+		const [was, now] = [await this.#vault.recall(name), `${host} ${guest}`];
+		if (was === now) return true;
+		// Nobody had joined when this device saw it first.
+		if (was !== undefined && was !== `${host} `) return false;
+		await this.#vault.remember(name, now);
+		return true;
+	}
+
 	async #once(seen: Seen): Promise<void> {
-		this.#self ??= await thisDevice(this.#vault, this.#name);
-		const self = this.#self;
+		// Nothing is sent before this turn found a key that may be used.
+		this.#newest = undefined;
+		const self = await thisDevice(this.#vault, this.#name);
+		this.#self = self;
 		if (self === undefined) return this.#set({ kind: "unsupported" });
+		if (!(await this.#sameTwo(seen))) return this.#set({ ...NOBODY, kind: "swapped" });
 		const isHost = this.#isHost(seen);
 		const [hosts, guests] = [hostList(seen.about.host), guestList(this.#thing)];
 		const [ofHost, ofGuest] = [await known(this.#vault, hosts), await known(this.#vault, guests)];
 		const host = await hostDevices(seen.about.host, seen.devices.host, ofHost);
-		const guest = await guestDevices(this.#thing, seen.devices.guest, host, ofGuest);
-		if (host.broken || guest.broken) return this.#set({ kind: "changed", asking: [], theirs: [] });
+		const added = `added:${this.#thing}`;
+		const joins = isHost ? ((await this.#vault.recall(added)) === undefined ? undefined : "any") : self.id;
+		const guest = await guestDevices(this.#thing, seen.devices.guest, host, ofGuest, joins);
+		this.#broken = [...(host.broken ? [hosts] : []), ...(guest.broken ? [guests] : [])];
+		if (this.#broken.length > 0) return this.#set({ ...NOBODY, kind: "changed" });
 		await learn(this.#vault, hosts, ofHost, host);
 		await learn(this.#vault, guests, ofGuest, guest);
+		if (isHost && joins !== undefined && guest.first !== undefined) await this.#vault.remember(added, undefined);
 		this.#host = host;
 		this.#guest = guest;
-		const own = isHost ? host : guest;
+		const [own, others] = isHost ? [host, guest] : [guest, host];
+		const first = host.first?.id ?? "";
+		const numbered = async (device: Device) => ({ ...device, number: await numberOf(guests, device.id, first) });
 		const facts = {
-			asking: isHost ? guest.waiting : [],
-			theirs: isHost ? guest.in : [],
-			digits: host.first && guest.first ? await digits(host.first, guest.first) : undefined,
+			asking: isHost ? await Promise.all(guest.waiting.map(numbered)) : [],
+			theirs: others.in.filter(({ kind }) => kind === "browser"),
+			yours: own.in.filter(({ kind }) => kind === "browser"),
+			digits: host.first && guest.first ? await codeOf(host.first, guest.first) : undefined,
+			number: undefined,
+			before: [],
 		};
 		if (!own.in.some(({ id }) => id === self.id)) {
-			const row = (isHost ? seen.devices.host : seen.devices.guest).find(({ id }) => id === self.id);
-			const out = own.out.some(({ id }) => id === self.id);
+			const rows = isHost ? seen.devices.host : seen.devices.guest;
+			const row = rows.find(({ id }) => id === self.id);
 			// The host's own ask is `Contacts.enter`'s, made by the page.
-			if (row === undefined && !isHost && !this.#entered) {
-				this.#entered = true;
+			if (row === undefined && !isHost && this.#entered !== self.id) {
+				this.#entered = self.id;
 				await this.#wire.enter({ device: sentOf(self) });
 				return;
 			}
-			return this.#set({ ...facts, kind: out ? "out" : row?.refused === true ? "refused" : "asks" });
+			const out = own.out.some(({ id }) => id === self.id);
+			const kind = out ? "out" : row?.refused === true ? "refused" : "asks";
+			const number = await numberOf(isHost ? hosts : guests, self.id, first);
+			return this.#set({ ...facts, kind, number, before: rows.filter(({ id }) => id !== self.id) });
 		}
-		const others = isHost ? guest : host;
-		if (others.in.length === 0) return this.#set({ ...facts, kind: "alone" });
-		await this.#openKeys(seen, self);
+		if (facts.theirs.length === 0) return this.#set({ ...facts, kind: "alone" });
+		const boxes = await this.#checkedBoxes(seen);
+		await this.#openKeys(boxes, self);
 		if (isHost) {
 			await this.#countIn(self, guest);
-			await this.#mend(seen, self);
+			await this.#mend(boxes, self);
 		}
-		if (await this.#makeKey(seen, self, isHost)) return;
-		if (this.#keys.size === 0) return this.#set({ ...facts, kind: "asks" });
+		const newest = await this.#dueKey(seen, boxes, self, isHost);
+		// Made now, or one that a device of the host's has to seal for this one: the server shows it next.
+		if (newest === undefined) {
+			if (this.#keys.size === 0) this.#set({ ...facts, kind: "asks" });
+			return;
+		}
+		this.#newest = newest;
 		if (this.#reads) await this.#read(seen);
 		this.#set({ ...facts, kind: "ready", messages: this.#list(), older: this.#more, sending: this.#sending });
 	}
 
-	/** Signs the guest's first device, which counted as it joined: from now on it counts by the host's signature. */
+	/** Signs the guest's first device, which this browser took for theirs: every other one goes by the signature. */
 	async #countIn(self: NewDevice & { readonly keys: Keys }, guest: Standing): Promise<void> {
-		for (const device of guest.in) if (device.letIn === undefined) await this.#let(self, device);
+		const known = new Set([...this.#host!.in, ...this.#host!.out].map(({ id }) => id));
+		// Also one that a device of the list before said so of: the host started over in this browser.
+		for (const device of guest.in)
+			if (device.letIn === undefined || !known.has(device.letIn.by)) await this.#let(self, device);
 	}
 
 	async #let(self: NewDevice & { readonly keys: Keys }, device: Device): Promise<void> {
@@ -456,17 +553,29 @@ export class Line {
 		return [this.#host, this.#guest].flatMap((each) => (each === undefined ? [] : [...each.in, ...each.out]));
 	}
 
-	async #checkedBox(box: Box): Promise<boolean> {
-		const signer = this.#signers().find(({ id }) => id === box.by);
-		const statement = `${boxAbout(this.#thing, box.n, box.device)}|${box.box}`;
-		return signer !== undefined && (await checked(signer, statement, box.signature));
+	/** The boxes signed by a device that is or was in; the others are nobody's. */
+	async #checkedBoxes(seen: Seen): Promise<Box[]> {
+		const signers = new Map(this.#signers().map((device) => [device.id, device]));
+		const good: Box[] = [];
+		for (const box of seen.boxes) {
+			const signer = signers.get(box.by);
+			if (signer === undefined) continue;
+			const statement = boxStatement(this.#thing, box);
+			const name = `${box.by}|${box.signature}|${statement}`;
+			if (!this.#held.has(name)) {
+				if (!(await checked(signer, statement, box.signature))) continue;
+				this.#held.add(name);
+			}
+			good.push(box);
+		}
+		return good;
 	}
 
 	/** Opens every key sealed for this device (or its helper) that it has not opened yet. */
-	async #openKeys(seen: Seen, self: NewDevice & { readonly keys: Keys }): Promise<void> {
+	async #openKeys(boxes: readonly Box[], self: NewDevice & { readonly keys: Keys }): Promise<void> {
 		for (const { id, keys } of [self, ...(this.#helper === undefined ? [] : [this.#helper])]) {
-			for (const box of seen.boxes) {
-				if (box.device !== id || this.#keys.has(box.n) || !(await this.#checkedBox(box))) continue;
+			for (const box of boxes) {
+				if (box.device !== id || this.#keys.has(box.n)) continue;
 				const about = utf8(boxAbout(this.#thing, box.n, box.device));
 				const key = await open(keys.seal, about, fromText(box.box)).catch(() => undefined);
 				if (key?.length === 32) this.#keys.set(box.n, key);
@@ -481,8 +590,8 @@ export class Line {
 	}
 
 	/** Seals the keys this device has for every device that is in and lacks one. */
-	async #mend(seen: Seen, self: NewDevice & { readonly keys: Keys }): Promise<void> {
-		const has = new Set(seen.boxes.map(({ n, device }) => `${n} ${device}`));
+	async #mend(there: readonly Box[], self: NewDevice & { readonly keys: Keys }): Promise<void> {
+		const has = new Set(there.map(({ n, device }) => `${n} ${device}`));
 		const boxes: Box[] = [];
 		for (const device of [...this.#host!.in, ...this.#guest!.in])
 			for (const [n, key] of this.#keys)
@@ -490,34 +599,56 @@ export class Line {
 		for (let at = 0; at < boxes.length; at += 200) await this.#wire.putBoxes({ boxes: boxes.slice(at, at + 200) });
 	}
 
-	/** Makes the next key where one is due (the file's head). Whether it did: the server shows it next. */
-	async #makeKey(seen: Seen, self: NewDevice & { readonly keys: Keys }, isHost: boolean): Promise<boolean> {
-		const newest = seen.boxes.reduce((most, { n }) => Math.max(most, n), 0);
+	/** The key to write under; none while one is due (the file's head), which it makes, or waits to be given. */
+	async #dueKey(
+		seen: Seen,
+		boxes: readonly Box[],
+		self: NewDevice & { readonly keys: Keys },
+		isHost: boolean,
+	): Promise<number | undefined> {
+		const newest = boxes.reduce((most, { n }) => Math.max(most, n), 0);
 		const seenBefore = Number((await this.#vault.recall(`key:${this.#thing}`)) ?? 0);
 		// A server that takes a key back would have this device write with one a taken out device has.
-		if (newest < seenBefore) throw new Error("talk: the newest key is not there any more");
-		const holders = new Set(seen.boxes.filter(({ n }) => n === newest).map(({ device }) => device));
+		if (newest < seenBefore) throw new Error("The newest key is not there any more, so nothing can be sent.");
+		const holders = new Set(boxes.filter(({ n }) => n === newest).map(({ device }) => device));
 		const [host, guest] = [this.#host!, this.#guest!];
-		const isOuts = [...host.out, ...guest.out].some(({ id }) => holders.has(id));
-		const isNoHosts = !host.in.some(({ id, kind }) => kind === "browser" && holders.has(id));
-		if (newest > 0 && !isOuts && !(isNoHosts && !isHost)) {
-			if (this.#keys.has(newest) && newest > seenBefore)
-				await this.#vault.remember(`key:${this.#thing}`, String(newest));
-			return false;
+		const inside = new Set([...host.in, ...guest.in].map(({ id }) => id));
+		const isStrangers = [...holders].some((id) => !inside.has(id));
+		const isNoHosts = !isHost && !host.in.some(({ id, kind }) => kind === "browser" && holders.has(id));
+		if (newest > 0 && !isStrangers && !isNoHosts) {
+			if (this.#keys.has(newest)) {
+				if (newest > seenBefore) await this.#vault.remember(`key:${this.#thing}`, String(newest));
+				return newest;
+			}
+			// Let in, and not given the keys yet; one it was given and can't open is no key.
+			if (!holders.has(self.id)) return undefined;
 		}
+		// Two pages that see different lists would go on for ever.
+		if (++this.#made > KEYS_MAX) throw new Error("There is no key both sides can use, so nothing can be sent.");
 		const key = random(32);
-		const n = newest + 1;
-		const boxes: Box[] = [];
-		for (const device of [...host.in, ...guest.in]) boxes.push(await this.#box(self, n, key, device));
+		const n = seen.boxes.reduce((most, box) => Math.max(most, box.n), 0) + 1;
+		const made: Box[] = [];
+		for (const device of [...host.in, ...guest.in]) made.push(await this.#box(self, n, key, device));
 		// Refused: the other side was first, and its key comes with the next change.
-		await this.#wire.putKey({ n, boxes });
-		return true;
+		await this.#wire.putKey({ n, boxes: made });
+		return undefined;
 	}
 
 	// --- messages ------------------------------------------------------------------------------------------------------
 
 	#list(): Shown[] {
-		return this.#rows.flatMap(({ id }) => this.#shown.get(id) ?? []);
+		const seen = new Set<string>();
+		let latest = 0;
+		return this.#rows.flatMap((row) => {
+			const shown = this.#shown.get(row.seq);
+			if (shown === undefined) return [];
+			// The same message twice is one put in again.
+			if (seen.has(row.id)) return [{ ...shown, ...UNREAD, kind: "unchecked" as const }];
+			seen.add(row.id);
+			const back = row.at < latest - 1000;
+			latest = Math.max(latest, row.at);
+			return [back && shown.kind === "read" ? { ...shown, moved: true } : shown];
+		});
 	}
 
 	/** Fetches what is new and opens what can be opened now. */
@@ -538,7 +669,7 @@ export class Line {
 
 	async #openRows(): Promise<void> {
 		for (const row of this.#rows)
-			if (this.#shown.get(row.id)?.kind !== "read") this.#shown.set(row.id, await this.#openRow(row));
+			if (this.#shown.get(row.seq)?.kind !== "read") this.#shown.set(row.seq, await this.#openRow(row));
 		const there = new Set(this.#rows.map(({ id }) => id));
 		this.#sending = this.#sending.filter(({ id }) => !there.has(id));
 	}
@@ -550,7 +681,7 @@ export class Line {
 		const signer = this.#signers().find((device) => device.id === row.device);
 		const genuine = signer !== undefined && (await checked(signer, `${about}|${row.body}`, row.signature));
 		const mine = genuine ? [...own.in, ...own.out].some((device) => device.id === row.device) : undefined;
-		const shown = { seq, id, at, n, mine, text: "", pictures: [] };
+		const shown = { seq, id, at, n, mine, moved: false, ...UNREAD };
 		const key = this.#keys.get(n);
 		// With no key it can't be told a forgery from an old one: it is not read either way.
 		if (key === undefined) return { ...shown, kind: "locked" };
@@ -559,8 +690,11 @@ export class Line {
 			const plain = JSON.parse(new TextDecoder().decode(await decrypt(key, about, fromText(row.body)))) as {
 				text?: unknown;
 				pictures?: unknown;
+				at?: unknown;
 			};
-			return { ...shown, kind: "read", text: String(plain.text ?? ""), pictures: picturesOf(plain.pictures) };
+			const sent = typeof plain.at === "number" && Number.isFinite(plain.at) ? plain.at : at;
+			const said = { text: String(plain.text ?? ""), pictures: picturesOf(plain.pictures) };
+			return { ...shown, kind: "read", ...said, at: sent, moved: Math.abs(sent - at) > MOVED_MS };
 		} catch {
 			return { ...shown, kind: "unchecked" };
 		}
@@ -605,26 +739,47 @@ export class Line {
 
 	async #post({ id, text, pictures }: Sending): Promise<void> {
 		try {
-			// What the server showed last, dealt with: no message goes under a key a taken out device has.
-			await this.settled();
-			const [self, n] = [this.#self, Math.max(0, ...this.#keys.keys())];
-			const key = this.#keys.get(n);
-			if (this.#state.kind !== "ready" || self === undefined || key === undefined)
-				throw new Error("talk: not ready to send");
-			const named: Picture[] = [];
-			for (const picture of pictures) named.push(await this.#putPicture(n, key, picture));
-			const about = messageAbout(this.#thing, { n, device: self.id, id });
-			const plain = utf8(JSON.stringify({ text, ...(named.length === 0 ? {} : { pictures: named }) }));
-			const body = toText(await encrypt(key, about, plain));
-			const signature = await signed(self.keys, `${about}|${body}`);
-			const sent = { id, n, device: self.id, body, signature };
-			await this.#wire.say({ ...sent, pictures: named.map((each) => each.id) });
-			// Shown as the row it is once the server tells it; until then it stays among those on their way.
-		} catch (error) {
-			this.#mark(id, true);
-			this.#set({ sending: this.#sending });
-			this.#report(error);
+			// Refused as not under the newest key (someone was taken out while a picture went up): sealed anew.
+			for (let tries = 0; tries < 4; tries++) if (await this.#say(id, text, pictures)) return;
+		} catch {
+			// The row says so.
 		}
+		this.#mark(id, true);
+		this.#set({ sending: this.#sending });
+	}
+
+	/** Sends the message under the newest key; `false`: that was not the newest any more. */
+	async #say(id: string, text: string, pictures: readonly NewPicture[]): Promise<boolean> {
+		// What the server showed last, dealt with: no message goes under a key a taken out device has.
+		await this.settled();
+		const [self, n] = [this.#self, this.#newest];
+		const key = n === undefined ? undefined : this.#keys.get(n);
+		if (this.#state.kind !== "ready" || self === undefined || n === undefined || key === undefined) {
+			await this.#next();
+			return false;
+		}
+		const named: Picture[] = [];
+		for (const picture of pictures) named.push(await this.#putPicture(n, key, picture));
+		const about = messageAbout(this.#thing, { n, device: self.id, id });
+		const more = named.length === 0 ? {} : { pictures: named };
+		const body = toText(await encrypt(key, about, utf8(JSON.stringify({ text, at: Date.now(), ...more }))));
+		const signature = await signed(self.keys, `${about}|${body}`);
+		const sent = { id, n, device: self.id, body, signature };
+		// Shown as the row it is once the server tells it; until then it stays among those on their way.
+		if ((await this.#wire.say({ ...sent, pictures: named.map((each) => each.id) })) !== null) return true;
+		await this.#next();
+		return false;
+	}
+
+	/** Once the server showed something new and it was dealt with, or after a while. */
+	#next(): Promise<void> {
+		return new Promise((resolve) => {
+			const late = setTimeout(resolve, 2000);
+			this.#turned.push(() => {
+				clearTimeout(late);
+				resolve();
+			});
+		});
 	}
 
 	async #putPicture(n: number, key: Uint8Array, { bytes, ...about }: NewPicture): Promise<Picture> {
@@ -678,14 +833,24 @@ export class Line {
 
 	/** Goes by the devices the server shows now, after they changed (`changed`): the person said so. */
 	async accept(): Promise<void> {
-		if (this.#seen === undefined) return;
-		for (const list of [hostList(this.#seen.about.host), guestList(this.#thing)]) {
+		// Only the list that changed: the other is as it was known.
+		for (const list of this.#broken) {
 			await this.#vault.remember(`first:${list}`, undefined);
 			await this.#vault.remember(`out:${list}`, undefined);
 		}
+		this.#entered = "";
+		this.#made = 0;
 		await this.#turn();
 	}
 }
+
+/** How many keys a page makes for one conversation before it says that something is wrong. */
+const KEYS_MAX = 8;
+
+const UNREAD = { text: "", pictures: [] as readonly Picture[] };
+
+/** What is told of nobody's devices: the lists are not what this device knew. */
+const NOBODY = { asking: [], theirs: [], yours: [], before: [], number: undefined, digits: undefined };
 
 /** The pictures a message names, those that can be shown. */
 function picturesOf(value: unknown): Picture[] {

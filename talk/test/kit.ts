@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import type { PersonId, ThingId } from "@earendil-works/pi-roam/v1";
 import { type Keys, newKeys } from "../crypto.ts";
-import { type Helper, Line, type Vault } from "../line.ts";
+import { type Helper, Line, noteAdded, type Vault } from "../line.ts";
 
 export const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),
@@ -28,6 +28,10 @@ export function vault(): Vault & { readonly kept: Map<string, string> } {
 		kept,
 		keys: () => {
 			keys ??= newKeys();
+			return keys;
+		},
+		renew: () => {
+			keys = newKeys();
 			return keys;
 		},
 		recall: async (name) => kept.get(name),
@@ -107,7 +111,13 @@ export function devicesOn(t: Pick<Server, "host" | "client">) {
 			ends.push(async () => made.close());
 			return made;
 		};
-		return { ctx, contacts, vault: kept, wire, self, line, who };
+		/** Adds a contact, as the page's sheet does. */
+		const add = async (args: Parameters<typeof contacts.add>[0]) => {
+			const added = await contacts.add(args, ctx);
+			await noteAdded(kept, added.thing);
+			return added;
+		};
+		return { ctx, contacts, vault: kept, wire, self, line, who, add };
 	}
 	type Owned = Awaited<ReturnType<typeof device>>;
 

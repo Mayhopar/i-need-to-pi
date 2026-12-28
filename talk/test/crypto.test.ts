@@ -5,7 +5,7 @@ import {
 	checked,
 	decrypt,
 	deviceId,
-	digits,
+	digitsOf,
 	encrypt,
 	fromText,
 	joined,
@@ -120,13 +120,11 @@ describe("the recovery code", () => {
 	});
 });
 
-describe("the short code", () => {
-	it("is the same from both sides and changes with either device", async () => {
-		const [a, b, c] = [await cardOf(await newKeys()), await cardOf(await newKeys()), await cardOf(await newKeys())];
-		const code = await digits(a, b);
-		assert.match(code, /^(\d{5} ){4}\d{5}$/);
-		assert.equal(await digits(b, a), code);
-		assert.notEqual(await digits(a, c), code);
-		assert.notEqual(await digits(c, b), code);
+describe("a number to compare", () => {
+	it("is three groups of four digits, the same for the same thing alone", async () => {
+		const number = await digitsOf("one");
+		assert.match(number, /^\d{4} \d{4} \d{4}$/);
+		assert.equal(await digitsOf("one"), number);
+		assert.notEqual(await digitsOf("two"), number);
 	});
 });

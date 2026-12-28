@@ -504,3 +504,9 @@
 		opacity: 1;
 	}
 }
+
+.number {
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-weight: 600;
+	white-space: nowrap;
+}

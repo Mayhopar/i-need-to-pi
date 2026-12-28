@@ -103,7 +103,7 @@ export const TalkStore = talkPlugin.local("store", {
 				signature: str(),
 				pictures: arr(str()),
 			}),
-			obj({ seq: int(), at: int() }),
+			union([obj({ seq: int(), at: int() }), nul()]),
 		),
 		page: method(
 			obj({ thing: ThingId, before: opt(int()), after: opt(int()) }),
@@ -375,6 +375,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const sent = query(Messages).where((row) => and(eq(row.thing, thing), eq(row.id, message.id)));
 					const again = (await all(tx.rows(said, sent)))[0];
 					if (again !== undefined) return { seq: again.seq, at: again.at };
+					const newest = (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
+					if (message.n !== newest) return null;
+					const holds = query(Boxes).where((row) => and(eq(row.thing, thing), eq(row.n, newest)));
+					const holders = new Set((await all(tx.rows(boxes, holds))).map(({ device }) => device));
+					const lists = query(Devices).where((row) => inArray(row.list, [`host:${pair.host}`, `in:${thing}`]));
+					for await (const { id, row } of tx.rows(devices, lists))
+						if (row.takenOut !== undefined && holders.has(id)) return null;
 					for (const picture of pictures) {
 						const parts = query(Pieces).where((row) => and(eq(row.thing, thing), eq(row.picture, picture)));
 						const found = await all(tx.rows(pieces, parts));

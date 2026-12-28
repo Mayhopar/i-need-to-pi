@@ -221,14 +221,28 @@ export async function pairOf(
 	};
 }
 
-/** The short code of two devices, the same on both sides: five groups of five digits. */
-export async function digits(a: Card, b: Card): Promise<string> {
-	const both = [`${a.sign}|${a.seal}`, `${b.sign}|${b.seal}`].sort();
-	const hash = await sha256(utf8(`talk/1|digits|${both.join("|")}`));
-	const groups: string[] = [];
-	for (let at = 0; at < 25; at += 5) {
-		const number = hash.subarray(at, at + 5).reduce((value, byte) => value * 256 + byte, 0);
-		groups.push(String(number % 100_000).padStart(5, "0"));
-	}
-	return groups.join(" ");
+/** How much work one guess at a number costs whoever looks for other keys that give the same one. */
+const ROUNDS = 1_000_000;
+const numbers = new Map<string, Promise<string>>();
+
+/**
+ * Three groups of four digits that stand for `about`, to be compared by people. Twelve digits alone could be matched by
+ * trying keys; each try here is a million hashes (half a second on a laptop, once: kept for the page's life).
+ */
+export function digitsOf(about: string): Promise<string> {
+	const there = numbers.get(about);
+	if (there !== undefined) return there;
+	const made = (async () => {
+		const secret = await subtle.importKey("raw", utf8(about), "PBKDF2", false, ["deriveBits"]);
+		const params = { name: "PBKDF2", hash: "SHA-512", salt: utf8("talk/1|digits"), iterations: ROUNDS };
+		const bytes = new Uint8Array(await subtle.deriveBits(params, secret, 120));
+		const groups: string[] = [];
+		for (let at = 0; at < 15; at += 5) {
+			const number = bytes.subarray(at, at + 5).reduce((value, byte) => value * 256 + byte, 0);
+			groups.push(String(number % 10_000).padStart(4, "0"));
+		}
+		return groups.join(" ");
+	})();
+	numbers.set(about, made);
+	return made;
 }

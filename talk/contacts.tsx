@@ -7,7 +7,7 @@ import { ErrorLine, Menu, SheetFrame, useAction, useHeld, usePopup, useSheet } f
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useState } from "react";
 import { AddContact, InviteLink } from "./add.tsx";
-import { OwnAsk, OwnDevices, TheirDevices } from "./devices.tsx";
+import { Digits, OwnAsk, OwnDevices, TheirDevices } from "./devices.tsx";
 import { ContactDrop, dragContact } from "./drag.tsx";
 import { type Held, useOwnStanding, useTalk } from "./hold.tsx";
 import { MoreIcon, PlusIcon } from "./icons.tsx";
@@ -60,7 +60,10 @@ function Section({ model, talk }: { readonly model: RailModel; readonly talk: He
 			{own.kind === "in"
 				? own.standing?.waiting.map((device) => (
 						<div className={styles.ask} data-talk-own-ask={device.id} key={device.id}>
-							<span>You are on a new device: {device.name}. Let it read your conversations?</span>
+							<span>
+								You are on a new device: {device.name}. Allow it only if it shows{" "}
+								<Digits>{own.numbers[device.id]}</Digits>.
+							</span>
 							<div className={styles.buttons}>
 								<OwnAsk device={device} talk={talk} />
 							</div>

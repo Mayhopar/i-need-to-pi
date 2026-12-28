@@ -22,7 +22,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useChats } from "./chats.ts";
 import { LinkAgain } from "./contacts.tsx";
-import { NotLetIn, TheirDevices } from "./devices.tsx";
+import { Digits, NotLetIn, TheirDevices } from "./devices.tsx";
 import { type Held, useLine, useOwnStanding, useTalk } from "./hold.tsx";
 import { MoreIcon, PassIcon } from "./icons.tsx";
 import {
@@ -41,6 +41,7 @@ import styles from "./talk.module.css";
 import { type Part, partsOf, TEXT_MAX } from "./words.ts";
 
 const TIME = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const LIST = new Intl.ListFormat("en");
 const DATE = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" });
 /** Messages of one sender within this stand together, with one time. */
 const TOGETHER_MS = 5 * 60 * 1000;
@@ -102,9 +103,12 @@ function Conversation({ thing, contact, talk }: { thing: ThingId; contact: Conta
 							{state.digits}
 						</div>
 						<Text>
-							{name} sees the same numbers under Check it's them. Read them to each other in a way you trust,
-							such as in person. If they differ, someone is in between: don't write anything private.
+							{name} sees the same numbers under Check it's them, and the same devices. Go through both with them
+							in a way you trust, such as in person. If anything differs, someone is in between: don't write
+							anything private.
 						</Text>
+						<Their devices={state.theirs} title={`${name}'s devices`} />
+						<Their devices={state.yours} title="Your devices" />
 					</Stack>
 				</SheetFrame>
 			) : null}
@@ -114,7 +118,20 @@ function Conversation({ thing, contact, talk }: { thing: ThingId; contact: Conta
 				</SheetFrame>
 			) : null}
 			{/* Something that keeps failing behind the page (a key that could not be passed on). */}
-			<ErrorLine text={state?.kind === "ready" || trouble === undefined ? undefined : trouble} />
+			<ErrorLine text={trouble} />
+		</div>
+	);
+}
+
+function Their({ title, devices }: { readonly title: string; readonly devices: LineState["theirs"] }) {
+	return (
+		<div data-talk-devices="">
+			<Text className={styles.quiet}>{title}</Text>
+			{devices.map(({ id, name, at }) => (
+				<Text key={id}>
+					{name}, since {dayOf(at).toLowerCase()} {WHEN.format(at)}
+				</Text>
+			))}
 		</div>
 	);
 }
@@ -189,12 +206,21 @@ function InTheWay({ contact, line, state, talk }: { contact: Contact; line: Line
 					: `${name} has to open this Pi once. You can write then.`,
 			);
 		case "asks":
-			return said(
-				host ? "Getting your messages from one of your other devices…" : `${name} has to let this device in.`,
-				host ? undefined : (
-					<Text className={styles.quiet}>They see it in your conversation. Nothing to do here.</Text>
-				),
-			);
+			return host
+				? said("Getting your messages from one of your other devices…")
+				: said(
+						`${name} has to let this device in. Tell them this number: they allow it if they see the same one.`,
+						<>
+							<Digits>{state.number}</Digits>
+							{state.before.length === 0 ? null : (
+								<Text className={styles.quiet} data-talk-before="">
+									Here as you already: {LIST.format(state.before.map((device) => device.name))}. If you don't
+									know {state.before.length === 1 ? "it" : "one of them"}, tell {name} before anything else:
+									someone may have opened your invite first.
+								</Text>
+							)}
+						</>,
+					);
 		case "refused":
 			return said(`${name} said this device is not yours, so it can't read the conversation.`);
 		case "out":
@@ -207,6 +233,10 @@ function InTheWay({ contact, line, state, talk }: { contact: Contact; line: Line
 				<Button data-talk-go-on="" onClick={() => void action.run(() => line.accept())} pending={action.pending}>
 					Continue
 				</Button>,
+			);
+		case "swapped":
+			return said(
+				`This conversation was between other people when this device saw it last. Only a change on the Pi's server does that. Don't write here, and tell ${name} another way.`,
 			);
 		default:
 			return null;
@@ -336,7 +366,8 @@ function Ask({ device, line, name }: { device: LineState["asking"][number]; line
 		<Notice.Root data-talk-ask={device.id}>
 			<Notice.Icon />
 			<Notice.Title>
-				{name} is on a new device: {device.name}, {dayOf(device.at).toLowerCase()} {WHEN.format(device.at)}.
+				{name} is on a new device: {device.name}, {dayOf(device.at).toLowerCase()} {WHEN.format(device.at)}. Allow
+				it only if they see <Digits>{device.number}</Digits> on it: ask them.
 				{action.error === undefined ? "" : ` ${action.error}`}
 			</Notice.Title>
 			<Notice.Actions>
@@ -435,7 +466,7 @@ function Message({
 				)}
 				{together(after) ? null : (
 					<time className={styles.time} dateTime={new Date(at).toISOString()}>
-						{TIME.format(at)}
+						{message.moved ? `Sent ${dayOf(at)} ${TIME.format(at)}, by their device's clock` : TIME.format(at)}
 					</time>
 				)}
 			</li>

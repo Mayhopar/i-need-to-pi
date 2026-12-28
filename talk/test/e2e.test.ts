@@ -57,7 +57,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 	async function together() {
 		const mac = await device(oleg, "Chrome on Mac");
 		const code = await begin(mac.self);
-		const { thing, url } = await mac.contacts.add({ invite: "Kim" }, mac.ctx);
+		const { thing, url } = await mac.add({ invite: "Kim" });
 		const kim = await joins(url!, "Kim");
 		const laptop = await device(kim, "Firefox on Linux");
 		await enters(laptop, thing);
@@ -88,7 +88,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 			his.state.messages.map(({ mine }) => mine),
 			[false, true],
 		);
-		assert.match(his.state.digits!, /^(\d{5} ){4}\d{5}$/);
+		assert.match(his.state.digits!, /^(\d{4} ){5}\d{4}$/);
 		assert.equal(his.state.digits, hers.state.digits);
 		assert.doesNotMatch(await stored(thing), /deploy|minutes/);
 		const row = (who: Owned) => who.contacts.rows.value?.find((each) => each.thing === thing);
@@ -107,7 +107,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		const mac = await device(oleg, "Mac");
 		await begin(mac.self);
 		const leo = await testing.person(t, { name: "Leo" }, context);
-		const { thing, url } = await mac.contacts.add({ person: leo.person }, mac.ctx);
+		const { thing, url } = await mac.add({ person: leo.person });
 		assert.equal(url, undefined);
 		const his = await mac.line(thing);
 		await stands(his, "alone");
@@ -116,7 +116,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		await stands(theirs, "ready");
 		await theirs.send("hi");
 		await says(his, "hi");
-		await assert.rejects(mac.contacts.add({ person: leo.person }, mac.ctx), /already/);
+		await assert.rejects(mac.add({ person: leo.person }), /already/);
 		await assert.rejects(mac.contacts.add({ person: oleg.person }, mac.ctx), /you/);
 		await assert.rejects(phone.contacts.add({ invite: "Eve" }, phone.ctx), /owner/);
 	});
@@ -262,7 +262,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		// A new code ends the old one.
 		const me = (await thisDevice(spare.vault, "Spare"))!;
 		const old = rows(spare).find(({ kind }) => kind === "code")!;
-		await addCode({ ...spare.self, keys: me.keys, by: me.id });
+		await addCode({ ...spare.self, keys: me.keys, by: me.id, first: rows(spare)[0]!.id });
 		await markOwn({ ...spare.self, keys: me.keys, by: me.id, device: old, as: "takeOut" });
 		await until("the old code out", () =>
 			rows(spare).some(({ id, takenOut }) => id === old.id && takenOut !== undefined),
@@ -285,6 +285,9 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		assert.equal(hers.state.sending[0]?.failed, true);
 		await hers.again(hers.state.sending[0]!.id, true);
 		await hers.accept();
+		// A browser that never knew her asks, with the number she sees.
+		await until("her ask", () => again.state.asking.length === 1);
+		await again.allow(again.state.asking[0]!);
 		await stands(hers, "ready");
 		await stands(again, "ready");
 		await hers.send("new");
@@ -319,12 +322,46 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		assert.ok(!his.state.theirs.some((each) => each.id === id));
 	});
 
+	it("the server refuses what is not signed, and a message under a key that is not the newest", async () => {
+		const { mac, laptop, his, thing } = await together();
+		await his.send("one");
+		const talk = await mac.ctx.get(own.Conversation, { thing });
+		const hers = await laptop.ctx.get(own.Conversation, { thing });
+		const by = (await thisDevice(mac.vault, "x"))!.id;
+		const [box] = talk.boxes.value ?? [];
+		const bad = [{ ...box!, n: 2, by, signature: "AAAA" }];
+		await assert.rejects(talk.putKey({ n: 2, boxes: bad }, mac.ctx), /signature/);
+		await assert.rejects(talk.putBoxes({ boxes: bad }, mac.ctx), /signature/);
+		const device = talk.devices.value!.guest[0]!.id;
+		await assert.rejects(talk.let({ device, by, signature: "AAAA" }, mac.ctx), /signature/);
+		await assert.rejects(talk.takeOut({ device, by, signature: "AAAA" }, mac.ctx), /signature/);
+		const ghost = { id: "g", sign: "a", seal: "b", name: "Ghost", kind: "browser" } as const;
+		const letIn = { by, signature: "AAAA" };
+		await assert.rejects(mac.contacts.enter({ device: ghost, letIn }, mac.ctx), /signature/);
+		const herId = (await thisDevice(laptop.vault, "x"))!.id;
+		const stale = { id: "s", n: 7, device: herId, body: "b", signature: "s", pictures: [] };
+		assert.equal(await hers.say(stale, laptop.ctx), null);
+	});
+
+	it("an Admin of Global who opens an invited contact's thing does not become the contact", async () => {
+		const mac = await device(oleg, "Mac");
+		await begin(mac.self);
+		const { thing, url } = await mac.add({ invite: "Kim" });
+		const root = await pi();
+		const leo = await testing.person(t, { name: "Leo", in: [root], role: "admin" }, context);
+		await enters(await device(leo, "Leo's"), thing);
+		assert.equal(mac.contacts.rows.value?.[0]?.person, undefined);
+		const kim = await device(await joins(url!, "Kim"), "Laptop");
+		await enters(kim, thing);
+		await until("her", () => mac.contacts.rows.value?.[0]?.person === kim.who.person);
+	});
+
 	it("two devices making the first key at once end up with one", async () => {
 		const mac = await device(oleg, "Mac");
 		await begin(mac.self);
 		for (let round = 0; round < 3; round++) {
 			const leo = await testing.person(t, { name: `Leo ${round}` }, context);
-			const { thing } = await mac.contacts.add({ person: leo.person }, mac.ctx);
+			const { thing } = await mac.add({ person: leo.person });
 			const phone = await device(leo, "Phone");
 			const [his, theirs] = await Promise.all([mac.line(thing), phone.line(thing)]);
 			await Promise.all([stands(his, "ready"), stands(theirs, "ready")]);
@@ -367,7 +404,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 	it("an invite is offered again, and anew once it was used up by its maker", async () => {
 		const mac = await device(oleg, "Mac");
 		await begin(mac.self);
-		const { thing, url } = await mac.contacts.add({ invite: "Kim" }, mac.ctx);
+		const { thing, url } = await mac.add({ invite: "Kim" });
 		await until("her name", () => mac.contacts.rows.value?.[0]?.name === "Kim");
 		assert.equal(mac.contacts.rows.value![0]!.person, undefined);
 		assert.equal((await mac.contacts.link({ thing }, mac.ctx)).url, url);

@@ -71,6 +71,19 @@ export function vaultOf(person: string): Vault {
 			keys ??= make();
 			return keys;
 		},
+		renew: () => {
+			keys = (async () => {
+				try {
+					const next = await newKeys();
+					const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);
+					await done(store.put(next, `keys ${person}`));
+					return next;
+				} catch {
+					return undefined;
+				}
+			})();
+			return keys;
+		},
 		recall: async (name) => (await read(`${name} ${person}`)) as string | undefined,
 		remember: async (name, value) => {
 			const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);

@@ -2,12 +2,15 @@
 // its recovery code (devices.tsx).
 
 import { Button, CopyButton, Field, Form, Input, Stack, Text } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useAllPeople } from "@earendil-works/pi-roam/v1/web/kit";
 import { useState } from "react";
 import { Begin, NotLetIn } from "./devices.tsx";
 import type { Held, OwnStanding } from "./hold.tsx";
+import { noteAdded } from "./line.ts";
 import styles from "./talk.module.css";
+import { vaultOf } from "./vault.ts";
 
 export function AddContact({ talk, own, onDone }: { talk: Held; own: OwnStanding; onDone: () => void }) {
 	// Its code is shown once: the step stays until it is saved, though the device counts by then.
@@ -26,10 +29,15 @@ function Who({ talk, onDone }: { readonly talk: Held; readonly onDone: () => voi
 	if (made !== undefined) return <InviteLink name={made.name} onDone={onDone} url={made.url} />;
 	const known = new Set([talk.me.person, ...talk.rows.flatMap(({ person }) => person ?? [])]);
 	const there = people.kind === "ready" ? people.rows.filter(({ person }) => !known.has(person)) : [];
+	const add = async (args: Parameters<Held["plain"]["add"]>[0], ctx: Context) => {
+		const added = await talk.plain.add(args, ctx);
+		await noteAdded(vaultOf(talk.me.person), added.thing);
+		return added;
+	};
 	const invite = async () => {
 		const given = name.trim();
 		if (given === "") return;
-		const added = await action.run((ctx) => talk.plain.add({ invite: given }, ctx));
+		const added = await action.run((ctx) => add({ invite: given }, ctx));
 		if (added.kind === "done") setMade({ name: given, url: added.value.url! });
 	};
 	return (
@@ -45,7 +53,7 @@ function Who({ talk, onDone }: { readonly talk: Held; readonly onDone: () => voi
 									density="compact"
 									hierarchy="secondary"
 									onClick={async () => {
-										const added = await action.run((ctx) => talk.plain.add({ person: each.person }, ctx));
+										const added = await action.run((ctx) => add({ person: each.person }, ctx));
 										if (added.kind === "done") onDone();
 									}}
 								>
