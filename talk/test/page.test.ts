@@ -193,7 +193,9 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 		it("sends a pasted picture, and shows hers", async () => {
 			const { browser } = page;
 			const permissions = ["clipboardReadWrite", "clipboardSanitizedWrite"];
-			await browser.callBrowser("Browser.grantPermissions", {
+			// Pi Roam 1.10's test browser has the page's calls alone, which do as well.
+			const call = (browser.callBrowser ?? browser.call).bind(browser);
+			await call("Browser.grantPermissions", {
 				...{ permissions, origin: page.origin, browserContextId: browser.context },
 			});
 			await browser.evaluate(`(async () => {
@@ -267,8 +269,16 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await browser.drag(kimRow, 700, 300, async () => {
 				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-drop]")`), null);
 			});
+			// Let go once the frame is around that chat: the browser follows the pointer a step behind.
+			const over = async () => {
+				const move = { type: "mouseMoved", x: landing.x + 62, y: landing.y + 12, button: "left", buttons: 1 };
+				await browser.call("Input.dispatchMouseEvent", move);
+				await browser.wait(
+					`Math.abs((document.querySelector("[data-talk-drop]")?.getBoundingClientRect().top ?? -99) - ${landing.y}) < 3`,
+				);
+			};
 			await browser.drag(kimRow, landing.x + 60, landing.y + 12, async () => {
-				await browser.wait(`document.querySelector("[data-talk-drop]") !== null`);
+				await over();
 				await shot("13-dragging");
 			});
 			await browser.wait(`document.querySelector("[data-talk-share]") !== null`);
@@ -287,7 +297,7 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			assert.equal(await roleIn("Landing page"), "in");
 
 			// Again: her role is chosen, and the button saves a change.
-			await browser.drag(kimRow, landing.x + 60, landing.y + 12);
+			await browser.drag(kimRow, landing.x + 60, landing.y + 12, over);
 			await browser.wait(`document.querySelector("[data-talk-share]")?.textContent === "Save"`);
 			await browser.click('[data-talk-role="editor"]');
 			await browser.click("[data-talk-share]");
