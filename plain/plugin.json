@@ -1,7 +1,0 @@
-{
-	"name": "local.plain",
-	"version": "0.2.0",
-	"title": "Plain",
-	"description": "A design tool beside a chat: draw screens on a canvas, in files you and your agent both edit.",
-	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.sessions", "pi.transcript"]
-}

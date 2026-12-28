@@ -54,7 +54,7 @@ import { Board } from "../../tasks/own.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/tmp/i-need-to-pi-shots/raw";
 const BUNDLE = join(import.meta.dirname, "../..");
-const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project", "plain", "version"];
+const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project", "pig", "version"];
 
 /** The window: the size most pictures are taken at, and one wide enough for the pipeline's panel at its full width. */
 const VIEW = { width: 1440, height: 900, phone: false } as const;
@@ -74,14 +74,14 @@ const PERSON = userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const GRAPH = "local.graph.pane";
 const TASKS = "local.tasks.pane";
-const PLAIN = "local.plain.pane";
+const PIG = "forktheseguys.pig.pane";
 const PANEL = "[data-pipeline-panel]";
 const TOGGLE = "[data-frame-panel-toggle]";
 
 const RUN = "resume-0ac3";
 const OLD = "20261224-012048-c54e";
 
-/** The design in Plain's picture. */
+/** The design in Pig's picture. */
 const DESIGN = `<style>:root{--brand:#245bdd;--ink:#17243b;--muted:#66748a;--line:#e3e8f0}</style>
 <template id="button"><div style="padding:12px;display:flex;justify-content:center;background-color:var(--brand);border-radius:8px;color:white"><span slot="label" style="font-size:14px;font-weight:600">Buy</span></div></template>
 <div title="Pricing" style="width:760px;height:520px;padding:48px;display:flex;flex-direction:column;gap:32px;background-color:#f5f7fb;color:var(--ink)">
@@ -502,17 +502,17 @@ ${before}`,
 		await page.browser.click(`[data-pane-close="side:${TASKS}"]`);
 		await waitGone("[data-coding-session] [data-tasks-pane]");
 		await page.browser.click("[data-frame-panel-toggle]");
-		await page.browser.click(`[data-frame-app="${PLAIN}"] > button`);
-		await page.browser.click('[data-plain-design="Pricing.html"]');
-		await waitFor("[data-plain-open]");
+		await page.browser.click(`[data-frame-app="${PIG}"] > button`);
+		await page.browser.click('[data-pig-design="Pricing.html"]');
+		await waitFor("[data-pig-open]");
 		await divider();
 		await page.browser.drag("[data-shots-divider]", SIDEBAR + 8 + 440, 480);
 		await pause(600);
-		const canvas = `document.querySelector("[data-plain-open]").contentWindow.document`;
+		const canvas = `document.querySelector("[data-pig-open]").contentWindow.document`;
 		await js(`${canvas}.querySelector("[data-action=fit]").click()`);
 		await pause(300);
 		const card = (await js<{ x: number; y: number }>(`(() => {
-			const frame = document.querySelector("[data-plain-open]").getBoundingClientRect();
+			const frame = document.querySelector("[data-pig-open]").getBoundingClientRect();
 			const board = ${canvas}.querySelector(".surface iframe");
 			const at = board.getBoundingClientRect();
 			const pro = board.contentDocument.querySelector("[title=Pro]").getBoundingClientRect();
@@ -521,10 +521,10 @@ ${before}`,
 		})()`))!;
 		for (let press = 0; press < 2; press++) await click(card.x, card.y, press + 1);
 		await pause(500);
-		await shot("plain-dark");
+		await shot("pig-dark");
 		// The chat alone again, for the pictures after this one.
-		await page.browser.click(`[data-pane-close="side:${PLAIN}"]`);
-		await waitGone("[data-plain-pane]");
+		await page.browser.click(`[data-pane-close="side:${PIG}"]`);
+		await waitGone("[data-pig-pane]");
 		await rm(join(folder, "designs"), { recursive: true });
 		await size(VIEW);
 		// The graph whole: every session, its turns, their calls and subagents.
