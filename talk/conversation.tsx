@@ -234,6 +234,20 @@ function InTheWay({ contact, line, state, talk }: { contact: Contact; line: Line
 							)}
 						</>,
 					);
+		case "confirm":
+			return said(
+				`This device was let in. Did ${name} tell you they allowed it, with this number? If not, don't go on: ask them.`,
+				<>
+					<Digits>{state.number}</Digits>
+					<Button
+						data-talk-confirm=""
+						onClick={() => void action.run(() => line.confirm())}
+						pending={action.pending}
+					>
+						Yes, they did
+					</Button>
+				</>,
+			);
 		case "refused":
 			return said(`${name} said this device is not yours, so it can't read the conversation.`);
 		case "out":

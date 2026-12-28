@@ -141,7 +141,7 @@ export type Sending = {
 
 /**
  * Where the device stands: `unsupported` (the browser lacks the cryptography or keeps nothing), `asks` (the host has to
- * let it in), `refused`, `out` (taken out), `alone` (the other has no device yet), `changed` (the devices known before
+ * let it in), `confirm` (let in, after it asked: only a person knows whether they pressed Allow), `refused`, `out` (taken out), `alone` (the other has no device yet), `changed` (the devices known before
  * are not there any more: the host started over, or the server shows another list), `swapped` (it is another two people's
  * now, which only a change on the server does), `ready`.
  */
@@ -149,6 +149,7 @@ export type Standpoint =
 	| "loading"
 	| "unsupported"
 	| "asks"
+	| "confirm"
 	| "refused"
 	| "out"
 	| "alone"
@@ -213,6 +214,17 @@ async function learn(vault: Vault, list: string, before: Known, standing: Standi
 	if (out.length > (before.out?.length ?? 0)) await vault.remember(`out:${list}`, JSON.stringify(out));
 }
 
+/**
+ * Notes that this device asked to be let into `list`. The list it is let in by is the server's word to a device that
+ * knows none of it yet: until the person says that it was allowed, with its number, it reads and writes nothing.
+ */
+export const noteAsked = (vault: Vault, list: string): Promise<void> => vault.remember(`asked:${list}`, "1");
+/** Whether this device still waits for the person's word. */
+export const isAsked = async (vault: Vault, list: string): Promise<boolean> =>
+	(await vault.recall(`asked:${list}`)) !== undefined;
+/** The person's word that this device was allowed. */
+export const noteAllowed = (vault: Vault, list: string): Promise<void> => vault.remember(`asked:${list}`, undefined);
+
 /** This browser's device, as it asks to be let in. */
 export async function thisDevice(
 	vault: Vault,
@@ -274,6 +286,7 @@ export async function begin(args: {
 		await wire.startOver({ device: sentOf(device) });
 	} else await wire.enter({ device: sentOf(device) });
 	await vault.remember(`first:${list}`, device.id);
+	await noteAllowed(vault, list);
 	return addCode({ ...args, keys: device.keys, by: device.id, first: device.id });
 }
 
@@ -335,6 +348,8 @@ export async function useCode(args: {
 	if (!standing.in.some((each) => each.id === id)) return undefined;
 	await vault.remember(`first:${list}`, first.id);
 	await vault.remember(`out:${list}`, undefined);
+	// The code says it: nobody has to have pressed anything.
+	await noteAllowed(vault, list);
 	let device = await thisDevice(vault, name);
 	const there = rows.find((each) => each.id === device?.id);
 	// Taken out or refused once: it comes in as another device.
@@ -429,6 +444,11 @@ export class Line {
 	see(seen: Seen): void {
 		this.#seen = seen;
 		void this.#turn();
+	}
+
+	/** Looks again at what the server showed: something this browser keeps changed. */
+	look(): void {
+		if (this.#seen !== undefined) void this.#turn();
 	}
 
 	/** Once everything seen so far is dealt with. */
@@ -537,8 +557,13 @@ export class Line {
 			}
 			const out = own.out.some(({ id }) => id === self.id);
 			const kind = out ? "out" : row?.refused === true ? "refused" : "asks";
+			if (kind === "asks") await noteAsked(this.#vault, isHost ? hosts : guests);
 			const number = await numberOf(isHost ? hosts : guests, self.id, first);
 			return this.#set({ ...facts, kind, number, before: rows.filter(({ id }) => id !== self.id) });
+		}
+		if (await isAsked(this.#vault, isHost ? hosts : guests)) {
+			const number = await numberOf(isHost ? hosts : guests, self.id, first);
+			return this.#set({ ...facts, asking: [], refused: [], kind: "confirm", number });
 		}
 		// Only now: what a device sees before it is let in, nobody compared.
 		await learn(this.#vault, guests, ofGuest, guest);
@@ -861,6 +886,13 @@ export class Line {
 	#ready(): NewDevice & { readonly keys: Keys } {
 		if (this.#self === undefined) throw new Error("talk: not ready");
 		return this.#self;
+	}
+
+	/** The person's word that this device was allowed, with the number it shows (`confirm`). */
+	async confirm(): Promise<void> {
+		if (this.#seen === undefined) return;
+		await noteAllowed(this.#vault, this.#isHost(this.#seen) ? hostList(this.#me) : guestList(this.#thing));
+		await this.#turn();
 	}
 
 	/** Goes by the devices the server shows now, after they changed (`changed`): the person said so. */

@@ -96,6 +96,10 @@ export function devicesOn(t: Pick<Server, "host" | "client">) {
 					getPiece: (args) => talk.getPiece(args, ctx),
 				},
 				onError: (error) => errors.push(error),
+				// Whoever was allowed says so, as they would after comparing the numbers.
+				onChange: () => {
+					if (made.state.kind === "confirm") void made.confirm();
+				},
 			});
 			const see = () => {
 				const [about, devices, boxes, last] = states.map((state) => state.value) as [

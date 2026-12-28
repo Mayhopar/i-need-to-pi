@@ -4,15 +4,18 @@
 
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { type Device, hostList, numberOf, type Standing } from "./devices.ts";
 import {
 	addCode,
 	begin,
 	type Helper,
+	isAsked,
 	Line,
 	type LineState,
 	markOwn,
+	noteAllowed,
+	noteAsked,
 	type OwnWire,
 	useCode as openWithCode,
 	ownStanding,
@@ -72,7 +75,7 @@ export type Held = NonNullable<ReturnType<typeof useTalk>>;
 
 /** How this browser stands among the person's own devices. */
 export type OwnStanding = {
-	readonly kind: "loading" | "unsupported" | "none" | "in" | "asks" | "refused" | "changed";
+	readonly kind: "loading" | "unsupported" | "none" | "in" | "asks" | "confirm" | "refused" | "changed";
 	readonly id: string | undefined;
 	readonly standing: Standing | undefined;
 	/** The number each device that asks shows, by its id; this browser's own while it asks. */
@@ -81,10 +84,22 @@ export type OwnStanding = {
 
 const NOT_YET: OwnStanding = { kind: "loading", id: undefined, standing: undefined, numbers: {} };
 
+/** Told when the person said something of their own devices that no row says (`confirm`). */
+const confirmed = new Set<() => void>();
+export const tellConfirmed = () => {
+	for (const each of confirmed) each();
+};
+
 export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnStanding {
+	const [round, again] = useReducer((before: number) => before + 1, 0);
+	useEffect(() => {
+		confirmed.add(again);
+		return () => void confirmed.delete(again);
+	}, []);
 	const [own, setOwn] = useState(NOT_YET);
 	const person = talk?.me.person;
 	const rows = talk?.own;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `round` looks again
 	useEffect(() => {
 		if (person === undefined || rows === undefined) return;
 		let gone = false;
@@ -102,13 +117,17 @@ export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnS
 						: rows.length === 0
 							? "none"
 							: standing.in.some((each) => each.id === id)
-								? "in"
+								? (await isAsked(vault, hostList(person)))
+									? "confirm"
+									: "in"
 								: rows.find((each) => each.id === id)?.refused === true ||
 										standing.out.some((each) => each.id === id)
 									? "refused"
 									: "asks";
 			const list = hostList(person);
-			const asking = [...standing.waiting.map((each) => each.id), ...(kind === "asks" && id ? [id] : [])];
+			if (kind === "asks") await noteAsked(vault, list);
+			const own = (kind === "asks" || kind === "confirm") && id !== undefined ? [id] : [];
+			const asking = [...standing.waiting.map((each) => each.id), ...own];
 			const first = standing.first?.id ?? "";
 			const numbers = Object.fromEntries(
 				await Promise.all(asking.map(async (each) => [each, await numberOf(list, each, first)] as const)),
@@ -120,7 +139,7 @@ export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnS
 		return () => {
 			gone = true;
 		};
-	}, [person, rows]);
+	}, [person, rows, round]);
 	return own;
 }
 
@@ -151,6 +170,11 @@ export function ownActs(talk: Held) {
 		mark: async (device: Device, as: "let" | "takeOut") => {
 			const { keys, id } = await self();
 			await markOwn({ wire: talk.wire, person, keys, by: id, device, as });
+		},
+		/** The person's word that they allowed this browser on another device. */
+		confirm: async () => {
+			await noteAllowed(vault, hostList(person));
+			tellConfirmed();
 		},
 		/** Lets this device in by a typed code; whether it was the code. */
 		code: async (code: string): Promise<boolean> => {
@@ -209,7 +233,10 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 			onError: (error) => setTrouble(error instanceof Error ? error.message : String(error)),
 		});
 		setLine(made);
+		const look = () => made.look();
+		confirmed.add(look);
 		return () => {
+			confirmed.delete(look);
 			made.close();
 			setLine(undefined);
 			setState(undefined);

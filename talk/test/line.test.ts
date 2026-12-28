@@ -120,10 +120,14 @@ class Stand {
 function device(stand: Stand, person: string, name: string) {
 	const kept = vault();
 	const errors: string[] = [];
-	const line = (helper?: Awaited<ReturnType<typeof useCode>>) => {
+	/** `says`: the person says at once that they were allowed, as they would after comparing the numbers. */
+	const line = (helper?: Awaited<ReturnType<typeof useCode>>, says = true) => {
 		const made = new Line({
 			...{ thing: THING, me: person, name, vault: kept, helper, wire: stand.wire() },
 			onError: (error) => errors.push(String(error)),
+			onChange: () => {
+				if (says && made.state.kind === "confirm") void made.confirm();
+			},
 		});
 		stand.lines.add(made);
 		made.see(stand.seen());
@@ -268,6 +272,31 @@ describe("a conversation, with the server in someone else's hands", () => {
 		stand.tell();
 		await until("both asks", () => his.state.asking.some(({ id }) => id === asked.id));
 		assert.notEqual(his.state.asking.find(({ id }) => id === asked.id)!.number, fooled.state.number);
+	});
+
+	it("a new device let in by a list of someone else's reads and writes nothing until its person says so", async () => {
+		const { stand, his, hers } = await together();
+		const eve = await intruder(stand, "Mac");
+		const phone = device(stand, "kim", "Phone");
+		// Her phone alone is shown another owner's list, which lets it in at once.
+		const [real, guestsReal] = [stand.lists[hostList("oleg")]!, guests(stand)];
+		for (const line of [his, hers]) stand.lines.delete(line);
+		stand.lists[hostList("oleg")] = [eve.row(0)];
+		const third = phone.line(undefined, false);
+		await stands(third, "asks");
+		const asked = guestsReal.find(({ name }) => name === "Phone")!;
+		asked.letIn = await eve.lets(guestList(THING), asked);
+		stand.tell();
+		await stands(third, "confirm");
+		await third.send("to Oleg");
+		assert.equal(third.state.sending[0]?.failed, true);
+		assert.deepEqual(await eve.reads(), []);
+		// The number is not the one his Mac shows for it: there is nothing to say yes to.
+		stand.lists[hostList("oleg")] = real;
+		asked.letIn = undefined;
+		his.see(stand.seen());
+		await until("the ask", () => his.state.asking.length === 1);
+		assert.notEqual(his.state.asking[0]!.number, third.state.number);
 	});
 
 	it("only the browser that added the contact takes the first device that comes, and once", async () => {

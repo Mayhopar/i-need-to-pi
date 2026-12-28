@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { begin, type Line } from "../line.ts";
+import { type Device, hostList, numberOf } from "../devices.ts";
+import { begin, type Line, markOwn, thisDevice } from "../line.ts";
 import { devicesOn, kit, type Owned } from "./kit.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -599,6 +600,37 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await browser.type('[data-talk] [role="textbox"]', "from here too");
 			await browser.enter();
 			await until("hers", () => hers.state.messages.at(-1)?.text === "from here too");
+		});
+
+		it("a new browser let in from his Mac asks him whether he did", async () => {
+			await opened(testing.owner);
+			const { browser } = page;
+			const mac = await people.device(page.as, "Chrome on Mac");
+			await begin(mac.self);
+			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
+			const { thing } = await mac.add({ person: kim.who.person });
+			const [hers, his] = [await kim.line(thing), await mac.line(thing)];
+			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
+			await hers.send("before this browser");
+			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
+			await browser.wait(
+				`document.querySelector('[data-talk-not-in="asks"] [data-talk-number]')?.textContent.length === 14`,
+			);
+			const number = await browser.text("[data-talk-not-in] [data-talk-number]");
+			const list = hostList(page.as.person);
+			await until("the ask", () => mac.contacts.own.value?.length === 3);
+			const rows = mac.contacts.own.value as readonly Device[];
+			const self = (await thisDevice(mac.vault, "x"))!;
+			const asks = rows.find(({ id, kind }) => kind === "browser" && id !== self.id)!;
+			assert.equal(await numberOf(list, asks.id, self.id), number);
+			await markOwn({ ...mac.self, keys: self.keys, by: self.id, device: asks, as: "let" });
+			await browser.wait(`document.querySelector('[data-talk-not-in="confirm"]') !== null`);
+			await shot("25-confirm");
+			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-message]")`), null);
+			await browser.click("[data-talk-confirm]");
+			await browser.wait(
+				`document.querySelector("[data-talk-message]")?.textContent.includes("before this browser") === true`,
+			);
 		});
 
 		it("starting over shows a new code; closed unsaved, the sidebar says so", async () => {

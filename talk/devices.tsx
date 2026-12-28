@@ -79,6 +79,20 @@ export function NotLetIn({ talk, own }: { readonly talk: Held; readonly own: Own
 	const acts = ownActs(talk);
 	if (own.kind === "unsupported")
 		return <Text>This browser can't keep the keys Talk needs. Update it, or leave its private window.</Text>;
+	if (own.kind === "confirm")
+		return (
+			<Stack align="center" data-talk-not-in="confirm" gap="medium">
+				<Text>
+					This browser was let in. Did you press Allow yourself, on a device that showed this number? If you
+					didn't, don't go on: someone else did.
+				</Text>
+				<Digits>{own.id === undefined ? undefined : own.numbers[own.id]}</Digits>
+				<Button data-talk-confirm="" onClick={() => void action.run(() => acts.confirm())} pending={action.pending}>
+					Yes, I allowed it
+				</Button>
+				<ErrorLine text={action.error} />
+			</Stack>
+		);
 	const enter = async () => {
 		const known = await action.run(() => acts.code(typed));
 		setWrong(known.kind === "done" && !known.value);
