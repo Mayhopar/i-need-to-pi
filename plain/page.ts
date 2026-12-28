@@ -1,4 +1,4 @@
-// The page plain runs on, whole: its styles and its script as they are in `vendor/`, and nothing else. Its own policy
+// The page plain runs on, whole: its styles and its script as they are in `vendor/`, and over them Pi's look (`look.css`). Its own policy
 // allows inline styles, which plain's boards are made of and Pi's page refuses, and one script, by its hash. A design
 // comes in through the panel (`frame.ts`), never with the page.
 
@@ -6,13 +6,6 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
-
-/**
- * Every change is saved as it is made, so plain's Save would do nothing. And beside a chat the window can be narrower than
- * plain's bars, which then go smaller instead of out of sight.
- */
-const OWN_STYLES =
-	".artboard [data-action=save]{display:none}" + "@media (max-width:399px){.artboard>:is(header,.tools){zoom:.72}}";
 
 /** Answers a request for the page, read from the plugin's folder at the first one. */
 export function editorPage(): (request: HttpRequest) => Promise<HttpResponse> {
@@ -31,15 +24,16 @@ export function editorPage(): (request: HttpRequest) => Promise<HttpResponse> {
 }
 
 async function make() {
-	const [script, styles] = await Promise.all([
+	const [script, styles, look] = await Promise.all([
 		readFile(pluginFile("vendor/main.js"), "utf8"),
 		readFile(pluginFile("vendor/style.css"), "utf8"),
+		readFile(pluginFile("look.css"), "utf8"),
 	]);
 	const hash = createHash("sha256").update(script).digest("base64");
 	return {
 		body:
 			'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Plain</title>' +
-			`<style>${styles}</style><style>${OWN_STYLES}</style></head><body><main></main><script>${script}</script></body></html>`,
+			`<style>${styles}</style><style>${look}</style></head><body><main></main><script>${script}</script></body></html>`,
 		policy: [
 			"default-src 'none'",
 			`script-src 'sha256-${hash}'`,

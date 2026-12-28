@@ -8,10 +8,14 @@ import { editOf, piecesOf } from "../edit.ts";
 import { kit, SKIP, world } from "./world.ts";
 
 const own = kit === null ? undefined : await import("../own.ts");
+const files = kit === null ? undefined : await import("../design-files.ts");
+const machines = kit === null ? undefined : await import("@earendil-works/pi-roam/v1/server/environments");
 
 describe("designs as files", { skip: SKIP }, () => {
 	const [v1, testing, , server, sessions] = kit!;
 	const { Design, Designs, DESIGN_BYTES_MAX, EDITOR_PATH, PIECE_MAX } = own!;
+	const { DesignFile, Turns } = files!;
+	const environmentsServer = machines!;
 	type Ctx = Parameters<Parameters<Awaited<ReturnType<typeof world>>["t"]["host"]["root"]>[0]>[0];
 	type Person = Awaited<ReturnType<typeof testing.owner>>;
 	let w: Awaited<ReturnType<typeof world>>;
@@ -251,6 +255,25 @@ describe("designs as files", { skip: SKIP }, () => {
 			const second = await held.load({}, ctx);
 			assert.deepEqual([first.kind, second.kind], ["too-large", "too-large"]);
 			assert.ok(second.at > first.at);
+		});
+	});
+
+	it("sees at a glance whether a file changed", async () => {
+		await mkdir(join(w.folder, "designs"), { recursive: true });
+		await writeFile(file("i.html"), "i");
+		await as(who, async (ctx) => {
+			const things = await ctx.get(server.Things, {});
+			const keep = await w.t.host.registry(environmentsServer.MachineConnections, ctx);
+			const env = async () =>
+				(await environmentsServer.reachMachine(things, keep.value, session, w.at.machine, ctx))!.env;
+			const one = new DesignFile(env, { ...w.at, file: "i.html" }, new Turns());
+			const first = await one.load(ctx);
+			assert.equal((await one.glance(ctx)).at, first.at);
+			await writeFile(file("i.html"), "other");
+			const next = await one.glance(ctx);
+			assert.ok(next.kind === "text" && next.text === "other" && next.at > first.at);
+			await rm(file("i.html"));
+			assert.equal((await one.glance(ctx)).kind, "gone");
 		});
 	});
 

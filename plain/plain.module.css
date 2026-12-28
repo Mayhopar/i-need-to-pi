@@ -1,5 +1,4 @@
-/* The panel: the list of designs in Pi's own look, and plain's canvas, which is dark whatever Pi's look is. Pi's tokens
- * only, but for the canvas's own ground. */
+/* The panel: the list of designs, and plain's page, whose colors are Pi's too (look.css). Pi's tokens only. */
 
 /* A pane of a session's side area insets nothing and lays its view out as a column's item. */
 .pane {
@@ -138,7 +137,7 @@
 	min-block-size: 0;
 	min-inline-size: 0;
 	border: 0;
-	background: #1e1e1e;
+	background: var(--semantic-color-background-canvas);
 }
 
 .canvas:not([data-plain-open]) {

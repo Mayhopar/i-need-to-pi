@@ -10,7 +10,6 @@ import {
 	contribute,
 	defineFacet,
 	deny,
-	type FollowObserver,
 	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
@@ -23,6 +22,7 @@ import { MachineConnections, type MachineHost, reachMachine } from "@earendil-wo
 import { placeAccess } from "@earendil-works/pi-roam/v1/server/files";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { DesignFile, designsIn, makeDesign, pathOf, Turns } from "./design-files.ts";
+import { followed } from "./followed.ts";
 import { messages } from "./messages.ts";
 import { DESIGNS_FOLDER, Design, Designs, EDITOR_PATH, PLAIN_SWITCHES, PlainToolsKind } from "./own.ts";
 import { editorPage } from "./page.ts";
@@ -49,41 +49,6 @@ function admit(
 	});
 }
 
-/** Follows `path` on `env`: `read` at once and at every change of it, each answer given to `observer`. */
-async function followed<T>(
-	env: ExecutionEnv,
-	path: string,
-	read: (ctx: Context) => Promise<T>,
-	observer: FollowObserver<unknown>,
-	ctx: Context,
-) {
-	const failed = (error: unknown) => observer.end({ kind: "failed", error });
-	// One after the other, or an older answer could come last; changes during a read are one more read.
-	let waiting = false;
-	let last: Promise<void> = Promise.resolve();
-	const again = () => {
-		if (waiting) return;
-		waiting = true;
-		last = last
-			.then(() => {
-				waiting = false;
-				return read(ctx);
-			})
-			.then((value) => {
-				observer.advance({ kind: "value", value, ops: [["r", value as never]], retired: false }, ctx);
-			})
-			.catch(failed);
-	};
-	// The watch before the read: a change between the two is not missed.
-	const watching = await env.watch(
-		[{ path }],
-		(change) => (change.kind === "failed" ? failed(change.error) : again()),
-		ctx,
-	);
-	if (!watching.ok) throw watching.error;
-	return { value: await read(ctx), detach: () => void watching.value.stop(ctx) };
-}
-
 export default defineFacet((host) => {
 	const turns = new Turns();
 	serveToolSwitches(host, PlainToolsKind, PLAIN_SWITCHES, PlainSwitches);
@@ -108,7 +73,7 @@ export default defineFacet((host) => {
 					return followed(
 						at,
 						await pathOf(at, folder, [DESIGNS_FOLDER], ctx),
-						(now) => designsIn(at, folder, now),
+						{ read: (now) => designsIn(at, folder, now) },
 						observer,
 						ctx,
 					);
@@ -132,7 +97,10 @@ export default defineFacet((host) => {
 					return followed(
 						at,
 						await pathOf(at, folder, [DESIGNS_FOLDER, file], ctx),
-						async (now) => (await design.load(now)).at,
+						{
+							read: async (now) => (await design.load(now)).at,
+							glance: async (now) => (await design.glance(now)).at,
+						},
 						observer,
 						ctx,
 					);

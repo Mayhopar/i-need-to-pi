@@ -248,6 +248,77 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await shot("drawn");
 		});
 
+		it("has Pi's colors, in this look and the other one", async () => {
+			const { browser } = page;
+			/** The colors of parts of plain's page, and those of Pi's they should be. */
+			const colors = () =>
+				browser.evaluate<Record<string, [string, string]>>(`(() => {
+					const plain = ${PLAIN};
+					const of = (part, key) => plain.getComputedStyle(plain.document.querySelector(part))[key];
+					const pi = (token) => {
+						const probe = document.body.appendChild(document.createElement("span"));
+						probe.style.color = "var(--semantic-color-" + token + ")";
+						const color = getComputedStyle(probe).color;
+						probe.remove();
+						return color;
+					};
+					return {
+						rail: [of(".rail", "backgroundColor"), pi("background-canvas")],
+						toolbar: [of(".tools", "backgroundColor"), pi("background-canvas")],
+						words: [of("header strong", "color"), pi("text-primary")],
+						done: [of("[data-action=done]", "backgroundColor"), pi("background-fill-primary")],
+						"done's word": [of("[data-action=done]", "color"), pi("text-on-primary-fill")],
+						tool: [of(".palette [aria-pressed=true]", "backgroundColor"), pi("background-fill-secondary")],
+						canvas: [of(".artboard", "backgroundColor"), pi("background-fill-secondary")],
+					};
+				})()`);
+			/** How well the marks on the canvas stand out from a white design and from a black one, and their words from them. */
+			const contrasts = () =>
+				browser.evaluate<number[]>(`(() => {
+					const plain = ${PLAIN};
+					const light = (color, over = "white") => {
+						const paint = document.createElement("canvas").getContext("2d");
+						for (const each of [over, color]) {
+							paint.fillStyle = "rgb(1, 2, 3)";
+							paint.fillStyle = each;
+							if (paint.fillStyle === "#010203") throw new Error("no color: " + each);
+							paint.fillRect(0, 0, 1, 1);
+						}
+						const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data]
+							.map((part) => part / 255)
+							.map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+						return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+					};
+					const between = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+					const marks = plain.getComputedStyle(plain.document.querySelector(".overlay")).stroke;
+					const words = plain.getComputedStyle(plain.document.querySelector(".dimensions")).color;
+					return [
+						between(light(marks), light("white")),
+						between(light(marks, "black"), light("black")),
+						between(light(marks), light(words)),
+					];
+				})()`);
+			const same = async (look: string) => {
+				for (const [part, [plain, pi]] of Object.entries(await colors()))
+					assert.equal(plain, pi, `${look}: ${part}`);
+				const found = await contrasts();
+				assert.ok(
+					found.every((each) => each >= 3),
+					`${look}: ${found}`,
+				);
+			};
+			await same(colorScheme);
+			const before = (await colors()).rail![0];
+			const other = colorScheme === "dark" ? "light" : "dark";
+			// The person's theme is changed while the design is open.
+			await browser.evaluate(`document.documentElement.dataset.colorScheme = "${other}"`);
+			await browser.wait(`${PLAIN}.document.documentElement.dataset.colorScheme === "${other}"`);
+			await same(other);
+			assert.notEqual((await colors()).rail![0], before);
+			await browser.evaluate("delete document.documentElement.dataset.colorScheme");
+			await browser.wait(`${PLAIN}.document.documentElement.dataset.colorScheme === "${colorScheme}"`);
+		});
+
 		it("goes back to the list, where a design the agent made appears by itself", async () => {
 			const { browser } = page;
 			await browser.evaluate(`${PLAIN}.document.querySelector('[data-action=done]').click()`);

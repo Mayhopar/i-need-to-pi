@@ -98,7 +98,7 @@ Tried in Chrome on 2026-12-27 with a throwaway copy, under headers like Pi's:
 - A button that builds the design in the project: one asks for it in the chat.
 - Rename, delete and subfolders: the agent or Finder does that.
 - A press on the file's name in the chat still opens Pi's own page view, not Plain.
-- plain's light look (it has only a dark one), and a phone.
+- A phone.
 - Artboard Editor's later improvements, until someone carries them over to plain.
 
 ## Done when
@@ -107,3 +107,16 @@ Tried in Chrome on 2026-12-27 with a throwaway copy, under headers like Pi's:
   on the canvas; Undo it; both at once; a broken file and its button; Done; a person without the right.
 - `check` and the canvas agree on the same set of good and bad files, and every example in `format.md` passes `check`.
 - The bundle's README, changelog and third-party notices name it, and turning it off leaves nothing behind but the files.
+
+## 0.2.0: Pi's colors
+
+The owner, with a picture of Tasks: "we need to make colors of everything same to colors of this pi roam's theme".
+
+- **plain names its colors in one place,** on `.artboard`. `look.css` gives each of them one of Pi's, and a test holds that none
+  is left out, so a newer plain with a new color is noticed. plain's own files stay as they are.
+- **The frame has none of Pi's colors:** it is a document of its own. The panel hands over the values Pi's page has (`look.ts`),
+  again when the theme changes. So it is light or dark with Pi, and any theme's.
+- **Controls are neutral,** as in Tasks: Done is the main button, the tool in use looks as the open tab.
+- **The marks on the canvas keep an accent,** Pi's, taken towards the middle: as it is it stood out 1.9 to 1 from a white design in
+  the dark look. Now it is above 3 to 1 on white and on black, in both looks.
+- Found on the way: Pi's file watcher now and then tells nothing at all. The panel looks for itself every other second too.

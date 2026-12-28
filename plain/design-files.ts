@@ -32,6 +32,8 @@ function must<T>(result: Result<T, FileError>): T {
 	throw invalid("args", `plain: ${result.error.message}`);
 }
 
+const stampOf = ({ size, mtimeMs }: { readonly size: number; readonly mtimeMs: number }) => `${size} ${mtimeMs}`;
+
 const isAbsent = ({ code }: FileError) => code === "not_found" || code === "not_directory";
 
 /** Work on one thing at a time, by its key, in the order it came. */
@@ -131,6 +133,8 @@ export class DesignFile {
 	/** What the file held when last read or written: its text (`""` where it is none), and what tells it from another. */
 	#now: { readonly content: Content; readonly base: string; readonly mark: string } | undefined;
 	#staged: Upload | undefined;
+	/** The file's size and time when it was last read. */
+	#stamp: string | undefined;
 
 	/** `turns`: this server's, for every file of every machine; `machine`: the one `env` is of. */
 	constructor(
@@ -148,6 +152,16 @@ export class DesignFile {
 	/** Reads the file; answers what it holds, under a new number where that changed. */
 	load(ctx: Context): Promise<Content> {
 		return this.#turns.run(this.#key, () => this.#read(ctx));
+	}
+
+	/** As `load`, but reads the file only where its size or time says that it changed: for a look every other second. */
+	glance(ctx: Context): Promise<Content> {
+		return this.#turns.run(this.#key, async () => {
+			const env = await this.#env(ctx);
+			const info = await env.fileInfo(await this.#path(env, ctx), ctx);
+			const same = info.ok && this.#now !== undefined && stampOf(info.value) === this.#stamp;
+			return same ? this.#now!.content : this.#read(ctx);
+		});
 	}
 
 	piece(upload: string, text: string): void {
@@ -256,8 +270,9 @@ export class DesignFile {
 		const info = await env.fileInfo(path, ctx);
 		// A link or a folder of that name is no design: neither read nor written through.
 		if (info.ok ? info.value.kind !== "file" : isAbsent(info.error)) return gone;
-		const { size, mtimeMs } = must(info);
-		if (size > DESIGN_BYTES_MAX) return { kind: "too-large", text: "", mark: `${size} ${mtimeMs}` };
+		const stamp = stampOf(must(info));
+		this.#stamp = stamp;
+		if (must(info).size > DESIGN_BYTES_MAX) return { kind: "too-large", text: "", mark: stamp };
 		const text = await env.readTextFile(path, ctx);
 		if (!text.ok && isAbsent(text.error)) return gone;
 		const held = must(text);

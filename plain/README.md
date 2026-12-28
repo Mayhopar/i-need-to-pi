@@ -34,14 +34,14 @@ Agents write designs with the file tools they have. What a design may hold is on
 - Pressing a design's file name in a chat opens Pi's own view of the file, not Plain.
 - Rename and delete designs in Finder, or ask the agent.
 - Undo goes back to when you opened the design. After a reload the file is there, and the steps are not.
-- The canvas is dark in Pi's light look too.
+- The editor has Pi's colors, dark or light, and changes with your theme. The designs themselves don't.
 - You need **Use** of the machine the chat works on: the panel writes files there. It touches the designs in `designs/` and nothing else, and goes through no links: a `designs` folder that is a link to another one isn't opened.
 - A design runs nothing: plain refuses scripts and links. The editor itself loads nothing from elsewhere.
 - Turn the plugin off and your designs stay where they are.
 
 ## How it works
 
-`vendor/` holds plain's own script and styles, unchanged; `vendor/FROM` says which commit. To bring in a newer plain, copy `main.js`, `style.css` and `LICENSE` there and run the tests.
+`vendor/` holds plain's own script and styles, unchanged; `vendor/FROM` says which commit. `look.css` puts Pi's colors in the place of plain's. To bring in a newer plain, copy `main.js`, `style.css` and `LICENSE` there and run the tests.
 
 ## License
 

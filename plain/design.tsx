@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { draftsOf } from "./drafts.ts";
 import { type Edit, piecesOf } from "./edit.ts";
 import { editorIn, loaded } from "./frame.ts";
+import { dress } from "./look.ts";
 import { messages } from "./messages.ts";
 import { Design, EDITOR_PATH, PIECE_MAX } from "./own.ts";
 import styles from "./plain.module.css";
@@ -89,6 +90,7 @@ function Canvas({
 	const { t } = useMessages(messages);
 	const frame = useRef<HTMLIFrameElement>(null);
 	const sync = useRef<Sync>(undefined);
+	const undress = useRef<() => void>(undefined);
 	const [state, setState] = useState<Shown>({ kind: "loading" });
 	/** Whether the canvas shows a good version, this one or the last. */
 	const [open, setOpen] = useState(false);
@@ -100,6 +102,8 @@ function Canvas({
 	const start = useEffectEvent((page: Window | null) => {
 		if (!loaded(page)) return;
 		sync.current?.stop();
+		undress.current?.();
+		undress.current = dress(page);
 		setOpen(false);
 		const editor = editorIn(page, {
 			changed: () => sync.current?.changed(),
@@ -133,6 +137,8 @@ function Canvas({
 			element.removeEventListener("load", loadedAnew);
 			sync.current?.stop();
 			sync.current = undefined;
+			undress.current?.();
+			undress.current = undefined;
 		};
 	}, []);
 
