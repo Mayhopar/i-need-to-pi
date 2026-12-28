@@ -196,7 +196,6 @@ def main() -> None:
     hero("light")
     alone("apps-dark", "dark", "apps.png")
     alone("tasks-dark", "dark", "tasks.png")
-    alone("pig-dark", "dark", "pig.png")
     alone("graph-dark", "dark", "graph.png")
     alone("pipeline-dark", "dark", "pipeline.png")
     strip(

@@ -120,3 +120,18 @@ The owner, with a picture of Tasks: "we need to make colors of everything same t
 - **The marks on the canvas keep an accent,** Pi's, taken towards the middle: as it is it stood out 1.9 to 1 from a white design in
   the dark look. Now it is above 3 to 1 on white and on black, in both looks.
 - Found on the way: Pi's file watcher now and then tells nothing at all. The panel looks for itself every other second too.
+
+## Pig
+
+The owner: "create a plugin called Pig … short from Pigma, make it a part of I need to Pi. Repository must be published in the
+forktheseguys." So Plain is Pig: the same editor with a name, a face and motion.
+
+- **Named `forktheseguys.pig`,** in `pig/`. "plain" stays the name of the editor inside. Nothing under the old name was published.
+- **One source.** `pig/` is it; `docs/shots/pig/repository/make.sh` makes the repository of its own from it, which adds a
+  `package.json` and no more. Installed with the bundle too, Pi loads one of the two.
+- **The face is the owner's painting.** Below about 40 px its light is developed: snout and ears dodged, bridge and cheeks
+  burned, the eyes a little larger. Astra redrew it bolder first: "too cartooney".
+- **What moves:** the pig's eyes light up on the empty screen; designs come into the list one after the other; a new one lights up
+  once; a light goes round the canvas as the agent's version lands. Nothing moves for whoever asked for less motion.
+- **The README is short:** product pictures and use cases from real work, no scenes ("caveman like explanation short and extremely
+  to the point"). They are filmed with the real plugin (`docs/shots/pig/`), the screens drawn by an agent from the rules.

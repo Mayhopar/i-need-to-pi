@@ -42,7 +42,7 @@ Inline only, each property once, lengths in `px`.
 | Place | `position`: `relative`, `absolute`; `left`, `top`, `right`, `bottom`; `rotate:15deg` |
 | Color | `color`, `background-color`, `border-color`: hex (`#245bdd`, with alpha `#245bdd80`), `transparent`, `white`, `black`, `red`, `green`, `blue`, `gray` |
 | Border | `border:1px solid #e3e8f0`, `border-width`, `border-style`, `border-radius` (pixels) |
-| Text | `font-family`, `font-size`, `font-weight` (`400`, `bold`), `font-style`, `line-height` (`1.5` or `24px`), `letter-spacing`, `text-align`, `text-decoration`, `white-space` |
+| Text | `font-family`, `font-size`, `font-weight` (`400`, `bold`; hundreds only), `font-style`, `line-height` (`1.5` or `24px`), `letter-spacing`, `text-align`, `text-decoration`, `white-space` |
 | Effects | `opacity`, `box-shadow:0px 4px 12px 0px #00000040` (`inset` first), `text-shadow`, `filter:blur(4px)`, `backdrop-filter:blur(8px)` |
 
 There is no `border-top` and no other single side of a border: draw a line as a box 1px high.

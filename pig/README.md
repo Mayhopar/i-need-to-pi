@@ -1,48 +1,118 @@
-# Plain
+# Pig
 
-A design tool beside a chat in [Pi Roam](https://github.com/earendil-works/pi): draw screens on a canvas, in files you and your agent both edit.
+**Mini Figma in Pi. Short for Pigma.** You and your agent, one canvas. For ideas, before code. Only the beginning.
 
-![A pricing page in Plain beside a chat: layers on the left, the board, and the selected card's properties](../docs/plain.png)
+<p align="center"><img src="assets/readme/pig.webp" width="128" alt="A pig's face in the dark, its eyes light up"></p>
 
-Open it from the **Apps** list (the button at the top right of the window), where its pin keeps a Plain button in the top bar. Without Framelift it is under **+** above the chat.
+![Asked for a pricing page, the agent draws it in Pig. It is opened, and its price changed by hand](assets/readme/draw.gif)
 
-- **The list** shows the designs of the folder the chat works in: the `.html` files in its `designs/` folder, the last changed first. A design your agent makes appears by itself.
-- **New design** asks for a name and opens an empty board.
-- **Press a design** to open it, with all of [plain](https://github.com/forktheseguys/plain)'s tools: boards, boxes, text, auto layout, components, variables, effects and guides. **Done** goes back to the list.
-- **There is no Save.** Every change is in the file as you make it.
-- **Your agent's changes** appear on your canvas while you have the design open. Each is one step of Undo, and undoing it puts the file back too. While you type, drag or have a dialog open they wait, and then come as one step.
-- **You both changed it at the same moment?** The agent's version shows, a line says so, and yours is one Undo away.
+## Install
 
-Ask for a design in the chat: "draw a pricing page in Plain". When it is right, ask the agent to build it: it can read the file.
+Needs [Pi Roam](https://github.com/earendil-works/pi) 1.10 or later.
 
-## When something is wrong
+1. **Plugins → Add plugin.** Paste:
 
-A line above the canvas says so.
+```text
+git:github.com/forktheseguys/pig
+```
 
-- **This file has a mistake:** someone wrote something plain can't read. The canvas keeps the last good version, and nothing is saved until the file is mended or you press **Use this version**.
-- **This design's file is gone:** press **Put it back** to write what is on the canvas.
-- **Your last changes aren't saved yet:** Pi can't be reached. They are saved once it can. If you close the panel before that, your changes are there when you open the design again in the same browser.
-- **Larger than 8 MB:** pictures you paste are kept in the design itself. Use fewer or smaller ones.
+2. Press **Cmd+R** (Ctrl+R on Windows and Linux).
+3. Open a chat in a project. Press **+** above it, pick **Pig**.
 
-## Agents
+Also part of [I need to Pi](https://github.com/Mayhopar/i-need-to-pi), from 0.0.4. Install one, not both.
 
-Agents write designs with the file tools they have. What a design may hold is on one page, [the rules](docs/format.md), which they read through Pi's docs tool: most ordinary HTML is refused. They get one tool, `forktheseguys__pig__tools__check`, which says whether a design opens in Plain, or what is wrong and where. Its switch is under Settings → Agent tools → Plain.
+## Use it to
 
-## Good to know
+### Sketch an app
 
-- **Ordinary web pages don't open.** Ask the agent to redraw one as a design.
-- Pressing a design's file name in a chat opens Pi's own view of the file, not Plain.
-- Rename and delete designs in Finder, or ask the agent.
-- Undo goes back to when you opened the design. After a reload the file is there, and the steps are not.
-- The editor has Pi's colors, dark or light, and changes with your theme. The designs themselves don't.
-- You need **Use** of the machine the chat works on: the panel writes files there. It touches the designs in `designs/` and nothing else, and goes through no links: a `designs` folder that is a link to another one isn't opened.
-- A design runs nothing: plain refuses scripts and links. The editor itself loads nothing from elsewhere.
-- Turn the plugin off and your designs stay where they are.
+> Draw three phone screens in Pig: home, one order, settings.
+
+![Three phone screens of a shop's app in Pig, beside the chat](assets/readme/screens.webp)
+
+### Plan a page
+
+> And the dashboard, for the desktop.
+
+![A dashboard in Pig: sales, seven days as bars, last orders](assets/readme/dashboard.webp)
+
+### Go back and forth
+
+> Make Pro stand out.
+
+You change the price. Agent changes the card. Both stay.
+
+![The agent's change lands on the open canvas, Undo takes it back, Redo brings it again](assets/readme/together.gif)
+
+### Compare at real size
+
+> Show me the icon at real sizes in Pig, dark and white.
+
+![An icon before and after, from 16 to 64 pixels, on dark and on white](assets/readme/icons.webp)
+
+### Review words
+
+> Assemble the copy in Pig for me to review.
+
+Change text on the canvas. Agent reads what you left.
+
+![Two headlines and a line on one board, one of them being changed](assets/readme/words.webp)
+
+### Then build
+
+> Build `designs/Pricing.html`.
+
+Agent reads the file: same boxes, same colors, same words.
 
 ## How it works
 
-`vendor/` holds plain's own script and styles, unchanged; `vendor/FROM` says which commit. `look.css` puts Pi's colors in the place of plain's. To bring in a newer plain, copy `main.js`, `style.css` and `LICENSE` there and run the tests.
+- **A design is a file.** HTML, in your project's `designs/` folder. Git sees it.
+- **No Save button.** Every change is in the file at once.
+- **Agent's changes land while you watch.** Undo takes them back.
+- **Both at the same moment?** Agent's version shows. Yours is one Undo away.
+- **Agent knows the rules** ([one page](docs/format.md)) and checks its own work.
+- **Nothing runs in a design.** No scripts, no links, no uploads.
+- **Pi's colors.** Dark or light, your theme.
+
+## Draw
+
+Boards, boxes, text, auto layout, components, variables, shadows, blurs, guides.
+
+| Key | Does |
+| --- | --- |
+| V, H | Select, move around |
+| F, R, T | Frame, box, text |
+| Cmd+click | Pick the layer under the pointer, however deep |
+| Enter | Edit the picked text |
+| Shift+A | Auto layout |
+| Shift+1 | See everything |
+| Cmd+Z | Undo, the agent's changes too |
+
+## Not yet
+
+- Ordinary web pages don't open. Ask the agent to redraw one.
+- No gradients, no SVG.
+- No export to a picture.
+- No rename or delete in the list. Finder or the agent does it.
+- Not made for a phone.
+
+Only the beginning.
+
+## When something is wrong
+
+| Pig says | Do |
+| --- | --- |
+| This file has a mistake | Ask the agent to fix it. Or press **Use this version** to put your last good one back |
+| This design's file is gone | **Put it back** |
+| Your last changes aren't saved yet | Wait. Pi is away. Close the panel if you must: they come back in the same browser |
+| Larger than 8 MB | Fewer or smaller pictures |
+| You can't open designs here | Ask the owner for **Use** of the machine |
+
+## Small
+
+The editor is [plain](https://github.com/forktheseguys/plain): two files, 405 KB, 114 KB zipped. No packages, no build. `vendor/` holds it unchanged, `look.css` gives it Pi's colors.
 
 ## License
 
-[MIT](../LICENSE). plain is [MIT](vendor/LICENSE) too.
+[MIT](LICENSE). plain is [MIT](vendor/LICENSE) too. Not affiliated with Figma or Earendil.
+
+The pictures show the real plugin on a test Pi, in I need to Pi's look, with a scripted model.

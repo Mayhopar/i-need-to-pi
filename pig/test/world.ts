@@ -1,12 +1,25 @@
 // What the tests that need Pi Roam share: its test server with this plugin on it, a folder of its own for a chat to work
 // in, and this device's machine. `null` where Pi Roam or its Node is missing, and those tests are skipped.
 
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/**
+ * The plugin's folder. As a repository of its own it holds the Pi Roam the tests run on (`node_modules`), and Pi loads no plugin
+ * it is itself inside of: then a copy without it.
+ */
+export const ROOT = standing(fileURLToPath(new URL("../", import.meta.url)));
+
+function standing(source: string): string {
+	if (!existsSync(join(source, "node_modules"))) return source;
+	const copy = mkdtempSync(join(tmpdir(), "pig-plugin-"));
+	cpSync(source, copy, { recursive: true, filter: (path) => !["node_modules", ".git"].includes(basename(path)) });
+	process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
+	return copy;
+}
 
 export const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),

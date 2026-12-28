@@ -6,7 +6,7 @@ The numbers started again at 0.0.3, which came after 1.8.0.
 
 ## [0.0.4]
 
-- Plain: a design tool beside a chat, on files you and your agent both edit.
+- Pig, short for Pigma: a mini Figma beside a chat. You and your agent draw on one canvas.
 
 ## [0.0.3]
 

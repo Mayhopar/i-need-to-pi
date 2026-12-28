@@ -74,22 +74,11 @@ const PERSON = userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const GRAPH = "local.graph.pane";
 const TASKS = "local.tasks.pane";
-const PIG = "forktheseguys.pig.pane";
 const PANEL = "[data-pipeline-panel]";
 const TOGGLE = "[data-frame-panel-toggle]";
 
 const RUN = "resume-0ac3";
 const OLD = "20261224-012048-c54e";
-
-/** The design in Pig's picture. */
-const DESIGN = `<style>:root{--brand:#245bdd;--ink:#17243b;--muted:#66748a;--line:#e3e8f0}</style>
-<template id="button"><div style="padding:12px;display:flex;justify-content:center;background-color:var(--brand);border-radius:8px;color:white"><span slot="label" style="font-size:14px;font-weight:600">Buy</span></div></template>
-<div title="Pricing" style="width:760px;height:520px;padding:48px;display:flex;flex-direction:column;gap:32px;background-color:#f5f7fb;color:var(--ink)">
-<div title="Intro" style="display:flex;flex-direction:column;gap:8px"><span style="font-size:36px;font-weight:700;letter-spacing:-1px">Simple pricing</span><span style="font-size:15px;color:var(--muted)">Start free. Pay when your shop grows.</span></div>
-<div title="Plans" style="display:flex;gap:20px;align-items:flex-start">
-<div title="Free" style="flex:1;padding:28px;display:flex;flex-direction:column;gap:16px;background-color:white;border-width:1px;border-style:solid;border-color:var(--line);border-radius:14px"><span style="font-size:14px;color:var(--muted)">Free</span><span style="font-size:34px;font-weight:700">€0</span><span style="font-size:14px;line-height:22px">One shop, up to 20 products</span><div style="padding:11px;display:flex;justify-content:center;border-width:1px;border-style:solid;border-color:var(--line);border-radius:8px"><span style="font-size:14px;font-weight:600">Start</span></div></div>
-<div title="Pro" style="flex:1;padding:28px;display:flex;flex-direction:column;gap:16px;background-color:white;border-radius:14px;box-shadow:0px 12px 32px 0px #17243b26"><span style="font-size:14px;color:var(--brand);font-weight:600">Pro</span><span style="font-size:34px;font-weight:700">€12</span><span style="font-size:14px;line-height:22px">Every product, share buttons and invoices</span><ui-use component="button" title="Go Pro" label="Go Pro"></ui-use></div>
-</div></div>`;
 
 type Script = Parameters<typeof testModelProvider>[1]["script"];
 
@@ -155,10 +144,6 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 		);
 	const pointer = (x: number, y: number) =>
 		page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-	const click = async (x: number, y: number, clickCount: number) => {
-		for (const type of ["mousePressed", "mouseReleased"])
-			await page.browser.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
-	};
 	const git = (cwd: string, ...args: string[]) =>
 		execFileSync("git", ["-c", "user.name=Demo", "-c", "user.email=demo@example.com", ...args], {
 			cwd,
@@ -496,36 +481,9 @@ ${before}`,
 		await pointer(540, 620);
 		await pause(400);
 		await shot("tasks-dark");
-		// A design in the board's place, with a card of it selected: made for the picture, and taken away after it.
-		await mkdir(join(folder, "designs"));
-		await writeFile(join(folder, "designs/Pricing.html"), DESIGN);
+		// The chat alone again, for the pictures after this one.
 		await page.browser.click(`[data-pane-close="side:${TASKS}"]`);
 		await waitGone("[data-coding-session] [data-tasks-pane]");
-		await page.browser.click("[data-frame-panel-toggle]");
-		await page.browser.click(`[data-frame-app="${PIG}"] > button`);
-		await page.browser.click('[data-pig-design="Pricing.html"]');
-		await waitFor("[data-pig-open]");
-		await divider();
-		await page.browser.drag("[data-shots-divider]", SIDEBAR + 8 + 440, 480);
-		await pause(600);
-		const canvas = `document.querySelector("[data-pig-open]").contentWindow.document`;
-		await js(`${canvas}.querySelector("[data-action=fit]").click()`);
-		await pause(300);
-		const card = (await js<{ x: number; y: number }>(`(() => {
-			const frame = document.querySelector("[data-pig-open]").getBoundingClientRect();
-			const board = ${canvas}.querySelector(".surface iframe");
-			const at = board.getBoundingClientRect();
-			const pro = board.contentDocument.querySelector("[title=Pro]").getBoundingClientRect();
-			const scale = at.width / board.offsetWidth;
-			return { x: frame.x + at.x + (pro.x + 20) * scale, y: frame.y + at.y + (pro.y + 20) * scale };
-		})()`))!;
-		for (let press = 0; press < 2; press++) await click(card.x, card.y, press + 1);
-		await pause(500);
-		await shot("pig-dark");
-		// The chat alone again, for the pictures after this one.
-		await page.browser.click(`[data-pane-close="side:${PIG}"]`);
-		await waitGone("[data-pig-pane]");
-		await rm(join(folder, "designs"), { recursive: true });
 		await size(VIEW);
 		// The graph whole: every session, its turns, their calls and subagents.
 		await page.open("/?app=local.graph.app");

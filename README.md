@@ -44,7 +44,7 @@ Nine plugins, each with its own switch:
 | **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
-| **[Plain](plain/README.md)** | A design tool beside a chat, on files you and your agent both edit |
+| **[Pig](pig/README.md)** | Mini Figma in Pi, for you and your agent. Short for Pigma |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
 | **[Version](version/README.md)** | A card in the sidebar when a newer version is out |
@@ -104,17 +104,17 @@ It opens beside a chat for that session alone, or whole for every recent session
 
 ![Agent Graph: every session, its turns, their tool calls and a subagent](docs/graph.png)
 
-## Plain
+## Pig
 
-A design tool beside the chat: boards, boxes, text, auto layout, components and variables. Designs are files in your project's `designs/` folder, so your agent works on the same ones.
+Mini Figma in Pi. Short for Pigma. You and your agent, one canvas. For ideas, before code. Only the beginning.
 
-- **Ask the agent for a screen** and it appears in Plain. Change it by hand, then ask for more.
-- **Everything saves by itself.** The agent's changes show up on your canvas as it makes them, and Undo takes them back.
-- **If you both change it at the same moment,** the agent's version shows and yours is one Undo away.
+- **Ask:** "Draw a pricing page in Pig." It appears in the list.
+- **Change it** by hand. Everything saves itself.
+- **Ask again.** The agent's change lands while you watch. Undo takes it back.
 
-Plain opens its own designs, not ordinary web pages. Your agent has the rules and checks its work.
+Designs are files in your project's `designs/` folder. [Use cases, keys, limits](pig/README.md). Pig also has [a repository of its own](https://github.com/forktheseguys/pig); with this bundle you have it already.
 
-![A pricing page in Plain beside a chat: layers on the left, the board, and the selected card's properties](docs/plain.png)
+![Asked for a pricing page, the agent draws it in Pig. It is opened, and its price changed by hand](pig/assets/readme/draw.gif)
 
 ## Pipeline
 

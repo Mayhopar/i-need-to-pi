@@ -1,0 +1,25 @@
+{
+	"name": "pi-roam-pig",
+	"version": "0.1.0",
+	"description": "Short for Pigma: a mini Figma in Pi. You and your agent sketch screens on one canvas, as files in your project. For ideas, before code. Only the beginning.",
+	"type": "module",
+	"license": "MIT",
+	"repository": "github:forktheseguys/pig",
+	"keywords": [
+		"pi-roam-plugin",
+		"design",
+		"figma",
+		"canvas"
+	],
+	"scripts": {
+		"check": "tsc -p . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test \"test/*.test.ts\""
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0",
+		"typescript": "7.1.1-rc"
+	}
+}

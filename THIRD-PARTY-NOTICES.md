@@ -53,7 +53,7 @@ SOFTWARE.
 
 ## plain
 
-The design tool in `plain/vendor/` is [plain](https://github.com/forktheseguys/plain), used under its license:
+The design tool in `pig/vendor/` is [plain](https://github.com/forktheseguys/plain), used under its license:
 
 MIT License
 
