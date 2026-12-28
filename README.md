@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="220" alt="The letter P, a grinning boy in a striped shirt, relieves himself on the i"></p>
+
 # I need to Pi
 
 A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
