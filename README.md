@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.png" width="220" alt="The letter P, a grinning boy in a striped shirt, relieves himself on the i"></p>
+<p align="center"><img src="docs/logo.svg" width="220" alt="The letter P, a grinning boy in a striped shirt, relieves himself on the i"></p>
 
 # I need to Pi
 
