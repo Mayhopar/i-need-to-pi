@@ -75,6 +75,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 		const open = async (name: string) => {
 			await page.open(`${chat}/-/~side/local.plain.pane/${encodeURIComponent(name)}?app=pi.coding.app`);
 			await page.browser.wait(`${PLAIN}?.document.querySelector('.surface iframe') !== null`);
+			// Pi puts the cursor into the chat's message once the chat is there, which would end what is typed in the design.
+			await page.browser.wait(`document.activeElement?.getAttribute("aria-label") === "Message"`);
 		};
 		const boxColor = `${BOARD}.querySelector('[title=Box]')?.style.backgroundColor`;
 		/** A point of the board, in the page. */
