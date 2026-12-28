@@ -17,7 +17,7 @@ The key to your conversations stays in the browser, so a new one has to be let i
 
 - **A contact's new device:** your conversation says so, with **Allow** and **Not them**. Allow gives it everything said so far.
 - **Your own:** press Allow in the sidebar on a device you already use, or type your **recovery code** on the new one. You get the code once, before your first contact. **Your devices…** under + makes a new one, and removes a device you lost.
-- **Compare the number before you press Allow.** The new device shows one, and so does the question. If they differ, someone else is asking under its name: press Not them.
+- **Compare the number before you press Allow.** The new device shows one, and so does the question. If they differ, someone else is asking under its name: press Not them. The new device then asks you whether it was really allowed, before it shows or sends anything.
 - **All devices and the code lost:** **Start over**. Your old messages are gone for you. Your contacts are told, and go on once they say so.
 
 **Your contacts should sign in with Radius.** That is how Pi knows them again on another device. Someone who joined by the link without an account is known only by that browser: if it is lost, remove them and invite them again.
