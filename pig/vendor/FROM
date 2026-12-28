@@ -1,2 +1,3 @@
 https://github.com/forktheseguys/plain
-7ac4b20c81f111ae77ea03730ed2ccb9ffbb2807
+906289ad's main.js, style.css and LICENSE, and one change at the end of main.js (7ac4b20): a page without an example design
+gets `window.plain = { createSession, mountEditor }` instead of a started editor.

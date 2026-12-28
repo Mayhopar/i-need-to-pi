@@ -1,6 +1,7 @@
 // The designs' files on Pi Roam's test server: listed, made, read, followed and saved, for a person who may use the machine.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -334,6 +335,10 @@ describe("designs as files", { skip: SKIP }, () => {
 		const policy = answer.headers.get("content-security-policy") ?? "";
 		assert.match(policy, /default-src 'none'/);
 		assert.match(policy, /script-src 'sha256-[A-Za-z0-9+/=]+'(;|$)/);
+		// The hash is of the script as the browser reads it, which turns the line ends git gives a file on Windows into its own.
+		const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+		assert.ok(policy.includes(createHash("sha256").update(script.replace(/\r\n?/g, "\n")).digest("base64")));
+		assert.ok(!html.includes("\r"));
 		assert.match(policy, /frame-ancestors 'self'/);
 		assert.ok(!/connect-src|form-action (?!'none')/.test(policy));
 		assert.deepEqual(w.t.errors, []);

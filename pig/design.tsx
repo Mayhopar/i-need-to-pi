@@ -167,7 +167,13 @@ function Canvas({
 					title={t("canvas")}
 				/>
 				{landings === 0 ? null : (
-					<span aria-hidden="true" className={styles.landing} data-pig-landed="" key={landings} />
+					<span
+						aria-hidden="true"
+						className={styles.landing}
+						data-pig-landed=""
+						key={landings}
+						onAnimationEnd={() => setLandings(0)}
+					/>
 				)}
 			</div>
 		</div>

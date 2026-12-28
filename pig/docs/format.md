@@ -52,7 +52,8 @@ There is no `border-top` and no other single side of a border: draw a line as a 
 | Refused | Write |
 | --- | --- |
 | `<button>`, `<input>`, `<p>`, `<h1>`, `<a>`, `<ul>` | a `<div>` with a `<span>` in it, styled to look like one |
-| `<img>`, `<svg>`, an icon font | a box with a color, or a character such as ✓ or → in a `<span>` |
+| `<img>` | a box with a picture as its fill (below) |
+| `<svg>`, an icon font | a character such as ✓ or → in a `<span>`, or a picture |
 | `class`, `<style>` rules for classes | inline `style` on each layer, or a component (below) |
 | `display:grid` | rows and columns of `flex` |
 | `rgba(0,0,0,.5)`, `hsl()`, color names such as `orange` | hex with alpha: `#00000080` |
@@ -64,6 +65,15 @@ There is no `border-top` and no other single side of a border: draw a line as a 
 
 ```html refused
 <div title="Card" class="card" style="padding:1rem;background:linear-gradient(#fff,#eee)"><button>Buy</button></div>
+```
+
+## Pictures
+
+A picture is the fill of a box, held in the file itself: PNG, JPEG, GIF or WebP as base64, never an address. `background-size` is `cover` or `contain`,
+`background-position` is `center`. Make it small first: a design can't be larger than 8 MB.
+
+```html
+<div title="Photo" style="width:120px;height:80px;border-radius:8px;background-size:cover;background-position:center;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAACRb3QAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==)"></div>
 ```
 
 ## Variables

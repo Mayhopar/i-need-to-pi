@@ -24,10 +24,12 @@ export function editorPage(): (request: HttpRequest) => Promise<HttpResponse> {
 }
 
 async function make() {
+	// With the line ends a browser reads: git may have given the files Windows' own, and the script's hash would be another's.
+	const read = async (path: string) => (await readFile(pluginFile(path), "utf8")).replace(/\r\n?/g, "\n");
 	const [script, styles, look] = await Promise.all([
-		readFile(pluginFile("vendor/main.js"), "utf8"),
-		readFile(pluginFile("vendor/style.css"), "utf8"),
-		readFile(pluginFile("look.css"), "utf8"),
+		read("vendor/main.js"),
+		read("vendor/style.css"),
+		read("look.css"),
 	]);
 	const hash = createHash("sha256").update(script).digest("base64");
 	return {

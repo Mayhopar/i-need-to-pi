@@ -16,7 +16,7 @@ export const messages = pigPlugin.messages({
 		noFolderHint: "Designs are files in a chat’s folder. Open a chat in a project.",
 		linked: "The designs folder is a link to another folder. Pig only opens designs in the chat’s own folder.",
 		noAccess: "You can’t open designs here",
-		both: "Your agent changed this design too. Undo brings your last change back.",
+		both: "Your agent changed this design too. Your last change is in Undo.",
 		broken: (why: string) => `This file has a mistake: ${why}`,
 		gone: "This design’s file is gone.",
 		tooLarge: "This design is larger than 8 MB, and Pig can’t open it.",

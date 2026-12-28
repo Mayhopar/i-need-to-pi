@@ -121,14 +121,15 @@ export function syncOf({ editor, load, save, show, landed, later, drafts }: Sync
 			return;
 		}
 		const over = unsaved();
-		const other = content.text !== editor.read();
+		const shown = editor.read();
+		const other = content.text !== shown;
 		const why = other ? editor.take(content.text) : undefined;
 		if (why !== undefined) {
 			wrong = { kind: "broken", why };
 			return;
 		}
-		if (other && before !== undefined) landed();
-		if (over && common !== content.text) {
+		if (other && shown !== undefined) landed();
+		if (over && other) {
 			both = true;
 			leaving = undefined;
 		}

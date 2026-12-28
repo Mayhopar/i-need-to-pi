@@ -19,7 +19,7 @@ export function DesignList({ where, onOpen }: { readonly where: Where; readonly 
 	const hold = useHeld(Designs, where, READ);
 	const [naming, setNaming] = useState(false);
 	const now = useNow();
-	const fresh = useFresh(hold.kind === "ready" ? hold.held.data.found : undefined);
+	const [fresh, seenFresh] = useFresh(hold.kind === "ready" ? hold.held.data.found : undefined);
 	if (hold.kind === "loading") return null;
 	if (hold.kind !== "ready") return <Refused hold={hold} />;
 	const { found } = hold.held.data;
@@ -62,6 +62,7 @@ export function DesignList({ where, onOpen }: { readonly where: Where; readonly 
 								className={styles.row}
 								data-pig-design={file}
 								data-pig-fresh={fresh.has(file) ? "" : undefined}
+								onAnimationEnd={seenFresh}
 								onClick={() => onOpen(file)}
 								type="button"
 							>
@@ -126,8 +127,11 @@ function NewDesign({
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** The designs that came since the list was first seen, at its last change: the ones an agent just made. */
-function useFresh(found: Found | undefined): ReadonlySet<string> {
+/**
+ * The designs that came since the list was first seen, at its last change: the ones an agent just made; and what forgets them,
+ * once they lit up: a tab shown again would light them up again.
+ */
+function useFresh(found: Found | undefined): readonly [fresh: ReadonlySet<string>, forget: () => void] {
 	const [seen, setSeen] = useState<{ readonly found: Found | undefined; readonly fresh: ReadonlySet<string> }>({
 		found,
 		fresh: NONE,
@@ -137,7 +141,7 @@ function useFresh(found: Found | undefined): ReadonlySet<string> {
 		const came = found?.kind === "designs" ? filesOf(found.designs) : [];
 		setSeen({ found, fresh: before === undefined ? NONE : new Set(came.filter((file) => !before.has(file))) });
 	}
-	return seen.fresh;
+	return [seen.fresh, () => setSeen((now) => ({ ...now, fresh: NONE }))];
 }
 
 const filesOf = (designs: readonly Listed[]) => designs.map(({ file }) => file);

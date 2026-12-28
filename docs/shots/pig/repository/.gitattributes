@@ -1,0 +1,4 @@
+# plain's files as they are, on every system
+vendor/** text eol=lf
+*.gif binary
+*.webp binary

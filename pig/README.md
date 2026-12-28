@@ -10,13 +10,8 @@
 
 Needs [Pi Roam](https://github.com/earendil-works/pi) 1.10 or later.
 
-1. **Plugins → Add plugin.** Paste:
-
-```text
-git:github.com/forktheseguys/pig
-```
-
-2. Press **Cmd+R** (Ctrl+R on Windows and Linux).
+1. **Plugins → Add plugin.** Paste `git:github.com/forktheseguys/pig`
+2. **Look up**, then **Install**. Press **Cmd+R** (Ctrl+R on Windows and Linux).
 3. Open a chat in a project. Press **+** above it, pick **Pig**.
 
 Also part of [I need to Pi](https://github.com/Mayhopar/i-need-to-pi), from 0.0.4. Install one, not both.
@@ -66,11 +61,11 @@ Agent reads the file: same boxes, same colors, same words.
 ## How it works
 
 - **A design is a file.** HTML, in your project's `designs/` folder. Git sees it.
-- **No Save button.** Every change is in the file at once.
-- **Agent's changes land while you watch.** Undo takes them back.
-- **Both at the same moment?** Agent's version shows. Yours is one Undo away.
-- **Agent knows the rules** ([one page](docs/format.md)) and checks its own work.
-- **Nothing runs in a design.** No scripts, no links, no uploads.
+- **No Save button.** Changes save themselves.
+- **Agent's changes land while you watch.** Undo takes them back, as long as the design is open.
+- **Both at the same moment?** Pig says so. Agent's version shows, yours is in Undo.
+- **Agent has the rules** ([one page](docs/format.md)) and a checker.
+- **Nothing runs in a design.** No scripts, no links, nothing loaded from outside.
 - **Pi's colors.** Dark or light, your theme.
 
 ## Draw
@@ -81,10 +76,10 @@ Boards, boxes, text, auto layout, components, variables, shadows, blurs, guides.
 | --- | --- |
 | V, H | Select, move around |
 | F, R, T | Frame, box, text |
-| Cmd+click | Pick the layer under the pointer, however deep |
+| Cmd+click | Pick the layer under the pointer |
 | Enter | Edit the picked text |
 | Shift+A | Auto layout |
-| Shift+1 | See everything |
+| Shift+1, Shift+0 | See everything, real size |
 | Cmd+Z | Undo, the agent's changes too |
 
 ## Not yet
@@ -94,6 +89,7 @@ Boards, boxes, text, auto layout, components, variables, shadows, blurs, guides.
 - No export to a picture.
 - No rename or delete in the list. Finder or the agent does it.
 - Not made for a phone.
+- Agent saves in the very millisecond you do: its save can be lost.
 
 Only the beginning.
 
@@ -101,15 +97,15 @@ Only the beginning.
 
 | Pig says | Do |
 | --- | --- |
-| This file has a mistake | Ask the agent to fix it. Or press **Use this version** to put your last good one back |
-| This design's file is gone | **Put it back** |
-| Your last changes aren't saved yet | Wait. Pi is away. Close the panel if you must: they come back in the same browser |
+| This file has a mistake | Ask the agent to fix it. Or **Use this version**, if offered: your last good one |
+| This design's file is gone | **Put it back**, if offered |
+| Your last changes aren't saved yet | Wait. Pi is away. Keep the page open |
 | Larger than 8 MB | Fewer or smaller pictures |
-| You can't open designs here | Ask the owner for **Use** of the machine |
+| You can't open designs here | Read the line under it. Mostly: ask the owner for **Use** of the machine |
 
 ## Small
 
-The editor is [plain](https://github.com/forktheseguys/plain): two files, 405 KB, 114 KB zipped. No packages, no build. `vendor/` holds it unchanged, `look.css` gives it Pi's colors.
+The editor is [plain](https://github.com/forktheseguys/plain): two files, 405 KB, 114 KB zipped. No packages, no build. `vendor/` holds it, `look.css` gives it Pi's colors.
 
 ## License
 

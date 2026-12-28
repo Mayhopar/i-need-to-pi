@@ -231,6 +231,27 @@ describe("a design between the canvas and its file", () => {
 		assert.equal(w.landings(), 1);
 	});
 
+	it("tells of no landing where there was nothing on the canvas before", async () => {
+		for (const first of ["BROKEN", undefined, "a".repeat(200)]) {
+			const w = world(first);
+			await w.open();
+			w.write("good");
+			await settle();
+			assert.equal(w.canvas(), "good");
+			assert.equal(w.landings(), 0);
+		}
+	});
+
+	it("speaks of no conflict where both made the very same change", async () => {
+		const w = world("a");
+		await w.open();
+		w.write("same", true);
+		w.draw("same");
+		await settle();
+		assert.deepEqual(w.state(), { kind: "fine" });
+		assert.deepEqual(w.steps(), ["a", "same"]);
+	});
+
 	it("leaves once the last change is saved, and stays where mine just went behind the agent's", async () => {
 		const w = world("a");
 		await w.open();
