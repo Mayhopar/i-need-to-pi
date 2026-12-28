@@ -1,6 +1,6 @@
 # Talk: design
 
-A ninth plugin in this bundle, `local.talk` in `talk/`, title "Talk", with its own switch: contacts in the sidebar, a
+A tenth plugin in this bundle, `local.talk` in `talk/`, title "Talk", with its own switch: contacts in the sidebar, a
 private conversation with each, and voice calls.
 
 ## Intent
