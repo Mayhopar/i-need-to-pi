@@ -17,8 +17,11 @@ const FENCE = /^```[^\n`]*\n([\s\S]*?)\n?^```[ \t]*$\n?/m;
 const INLINE = /`([^`\n]+)`/;
 const LINK = /https?:\/\/[^\s<>"']+/;
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** A place's address: its path of ids, the last one the place; what follows is the app's. */
-const PLACE = new RegExp(`/w((?:/${ID})+)(?:/?$|/-/|/t/|[?#])`);
+/**
+ * A place's address: its path of ids, the last one the place; what follows is the app's. A thing's in it (`/t/`: a
+ * document, a board) is no place, and stays a link.
+ */
+const PLACE = new RegExp(`/w((?:/${ID})+)(?:/?$|/-/|[?#])`);
 
 /** The workspace an address of this Pi names, if it does; `ours`: how this Pi's addresses start. */
 export function placeOf(href: string, ours: readonly string[]): string | undefined {

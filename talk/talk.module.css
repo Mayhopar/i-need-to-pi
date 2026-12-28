@@ -117,6 +117,14 @@
 	}
 }
 
+/* With nothing to point with, the button always shows: beside the mark, not over it. */
+@media (hover: none) {
+	.end {
+		display: flex;
+		align-items: center;
+	}
+}
+
 @media (width < 48rem) {
 	.row {
 		min-block-size: var(--semantic-dimension-size-large);
@@ -197,6 +205,27 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.start {
+	align-self: center;
+	max-inline-size: 28rem;
+	margin-inline: auto;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+	text-wrap: balance;
+}
+
+/* For a screen reader alone. */
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .message {
 	position: relative;
 	display: flex;
@@ -223,6 +252,9 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+	/* Pi's page selects nothing by itself. */
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 [data-mine] > .bubble {
@@ -337,6 +369,7 @@
 	line-height: 1.6;
 	overflow-wrap: anywhere;
 	text-align: center;
+	-webkit-user-select: all;
 	user-select: all;
 }
 

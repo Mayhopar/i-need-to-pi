@@ -39,6 +39,8 @@ describe("a message's parts", () => {
 		assert.equal(placeOf(`http://localhost:4311/at/w/${CHAT}/-/~settings`, OURS), CHAT);
 		assert.equal(placeOf(`http://localhost:4311/w/${CHAT}`, OURS), CHAT);
 		assert.equal(placeOf("https://pi.example/", OURS), undefined);
+		// A document in a project is not its project.
+		assert.equal(placeOf(`https://pi.example/w/${PI}/${CHAT}/t/${PI}`, OURS), undefined);
 	});
 
 	it("quotes what goes to Pi", () => {

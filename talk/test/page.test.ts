@@ -7,6 +7,7 @@
 // `TALK_WITH` ("facelift,framelift") loads others of the bundle beside it. `TALK_SHOTS` (a folder) keeps screenshots.
 
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -15,6 +16,7 @@ import { devicesOn, kit, type Owned } from "./kit.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** Talk alone, or with the bundle's plugins named in `TALK_WITH` ("facelift,framelift"). */
+const coding = (await import("@earendil-works/pi-roam/v1/coding").catch(() => null))!;
 const PLUGINS = ["talk", ...(process.env.TALK_WITH?.split(",") ?? [])].map((name) => here(`../../${name}/`));
 const SHOTS = process.env.TALK_SHOTS;
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
@@ -24,6 +26,18 @@ const saying = (selector: string, words: string) =>
 	`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(words)}))`;
 
 type Page = Awaited<ReturnType<NonNullable<typeof kit>[1]["openPage"]>>;
+
+/** Redeems the open invite of `thing` for whom the page is signed in as, as the invite's page does. */
+async function giveInvite(page: Page, by: Owned, thing: ThingId): Promise<void> {
+	const [v1, , server] = kit!;
+	const { url } = await by.contacts.link({ thing }, by.ctx);
+	const link = url.slice(url.search(/[#/][^#/]*$/) + 1);
+	await page.server.host.root(async (ctx) => {
+		const people = await ctx.get(server.People, {});
+		const done = await people.redeemInvite({ link, person: page.as.person }, ctx);
+		assert.equal(done.kind, "joined", JSON.stringify(done));
+	}, v1.BACKGROUND_CONTEXT);
+}
 
 /** Makes a wait that never ends say what it waited for, and leave a picture. */
 function hurried(page: Page, shot: (name: string) => Promise<void>): void {
@@ -102,6 +116,17 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			people = devicesOn(page.server);
 			hurried(page, shot);
 			for (const name of ["Deploy fix", "Landing page"]) chats[name] = await makeChat(name);
+			await page.server.host.root(async (ctx) => {
+				const things = await ctx.get(server.Things, {});
+				const by = { kind: "person", person: page.as.person } as const;
+				const input = { folder: testing.ids.folder(tmpdir()) };
+				await server.makeWorkspace(
+					things,
+					coding.Project,
+					{ workspace: await people.pi(), name: "Shop", input, by },
+					ctx,
+				);
+			}, context);
 			await page.open("/?app=pi.coding.app");
 		});
 		after(async () => {
@@ -179,8 +204,15 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 		});
 
 		/** Oleg's page elsewhere: the contact's dot, and gone once read. */
-		it("marks what is unread, until it is read", async () => {
+		it("marks what is unread, until it is read, and keeps what was being written", async () => {
 			const { browser } = page;
+			await browser.type('[data-talk] [role="textbox"]', "half a thou");
+			assert.equal(
+				await browser.evaluate(
+					`getComputedStyle(document.querySelector("[data-talk-message] div div")).userSelect`,
+				),
+				"text",
+			);
 			await press("a[data-coding-row]", "Deploy fix");
 			await browser.wait(`document.querySelector("[data-talk]") === null`);
 			await hers.send("one more thing");
@@ -188,6 +220,9 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await shot("9-unread");
 			await open();
 			await browser.wait(`document.querySelector("[data-talk-unread]") === null`);
+			await browser.wait(`document.querySelector('[data-talk] [role="textbox"]')?.textContent === "half a thou"`);
+			await browser.enter();
+			await until("the rest of it", () => hers.state.messages.at(-1)?.text.startsWith("half a thou"));
 		});
 
 		it("sends a pasted picture, and shows hers", async () => {
@@ -252,6 +287,35 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await browser.wait(`document.querySelector("[data-talk-digits]") === null`);
 		});
 
+		it("a device refused can be let in after all, and one can be taken out", async () => {
+			const { browser } = page;
+			const tablet = await (await people.device(kim.who, "Tablet")).line(thing);
+			await browser.wait(`document.querySelector("[data-talk-ask]")?.textContent.includes("Tablet") === true`);
+			await browser.click("[data-talk-ask] [data-talk-refuse]");
+			await until("it refused", () => tablet.state.kind === "refused");
+			await browser.click("[data-talk-top-more]");
+			await press('[role="menuitem"]', "Devices…");
+			const line = (name: string) => saying("[data-talk-device]", name);
+			await browser.wait(`${line("Tablet")} !== undefined`);
+			await browser.evaluate(
+				`${line("Tablet")}.querySelector("[data-talk-allow]").setAttribute("data-test-allow", "")`,
+			);
+			await browser.click("[data-test-allow]");
+			await until("it let in", () => tablet.state.kind === "ready");
+			await browser.wait(`${line("Tablet")}?.querySelector("[data-talk-take-out]") !== null`);
+			await shot("12b-devices");
+			await browser.evaluate(
+				`${line("Tablet")}.querySelector("[data-talk-take-out]").setAttribute("data-test-out", "")`,
+			);
+			await browser.click("[data-test-out]");
+			await browser.wait(`document.querySelector("[data-things-confirm-popover]") !== null`);
+			await press("[data-things-confirm-popover] button", "Remove");
+			await until("it out", () => tablet.state.kind === "out");
+			await browser.wait(`document.querySelector("[data-things-confirm-popover]") === null`);
+			await browser.escape();
+			await browser.wait(`document.querySelector("[data-talk-device]") === null`);
+		});
+
 		const roleIn = (chat: string) =>
 			page.server.host.root(async (ctx) => {
 				const things = await ctx.get(server.Things, {});
@@ -270,7 +334,7 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 				);
 				return browser.box(`[data-test-row="${name}"]`);
 			};
-			const landing = await row("Landing page");
+			const landing = { ...(await row("Landing page")) };
 			// Past the sidebar and onto its other parts: nothing.
 			await browser.drag(kimRow, 700, 300, async () => {
 				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-drop]")`), null);
@@ -301,6 +365,35 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await browser.click("[data-talk-share]");
 			await browser.wait(`document.querySelector("[data-talk-share]") === null`);
 			assert.equal(await roleIn("Landing page"), "in");
+
+			// A project takes no drop, a pinned chat does.
+			const project = await row("Shop");
+			await browser.drag(kimRow, project.x + 60, project.y + 12, async () => {
+				await new Promise((resolve) => setTimeout(resolve, 200));
+				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-drop]")`), null);
+			});
+			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-share]")`), null);
+			await browser.evaluate(
+				`${saying("[data-coding-item-of]", "Deploy fix")}.querySelector("[data-coding-more]").setAttribute("data-test-more", "")`,
+			);
+			await browser.click("[data-test-more]");
+			await press('[role="menuitem"]', "Pin");
+			await browser.wait(`document.querySelector("[data-coding-pinned-item]") !== null`);
+			const pinned = await browser.box("[data-coding-pinned-item]");
+			await browser.drag(kimRow, pinned.x + 60, pinned.y + 12, async () => {
+				const move = { type: "mouseMoved", x: pinned.x + 62, y: pinned.y + 12, button: "left", buttons: 1 };
+				await browser.call("Input.dispatchMouseEvent", move);
+				await browser.wait(
+					`Math.abs((document.querySelector("[data-talk-drop]")?.getBoundingClientRect().top ?? -99) - ${pinned.y}) < 3`,
+				);
+			});
+			await browser.wait(`document.querySelector("[data-talk-share]") !== null`);
+			// Left without Share: nothing is shared.
+			await browser.escape();
+			await browser.wait(`document.querySelector("[data-talk-share]") === null`);
+			assert.equal(await roleIn("Deploy fix"), "out");
+			const moved = await row("Landing page");
+			landing.y = moved.y;
 
 			// Again: her role is chosen, and the button saves a change.
 			await browser.drag(kimRow, landing.x + 60, landing.y + 12, over);
@@ -418,8 +511,12 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await begin(mac.self);
 			const leo = await testing.person(page.server, { name: "Leo" }, context);
 			await mac.add({ person: leo.person });
-			const { thing } = await mac.add({ person: page.as.person });
+			const { thing } = await mac.add({ invite: "Kim" });
+			// The role the invite's page gives; the conversation is joined by opening it.
+			await giveInvite(page, mac, thing);
 			const his = await mac.line(thing);
+			await page.open(`/w/${await people.pi()}/t/${thing}`);
+			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
 			await page.open("/?app=pi.coding.app");
 			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
 			await until("him ready", () => his.state.kind === "ready");
@@ -469,6 +566,8 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
 			await hers.send("before this browser");
 			await until("his Mac reading it", () => his.state.messages.length === 1);
+			// From here on no other device of his is there to seal the keys: the code's own have to open them.
+			his.close();
 			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
 			await browser.wait(`document.querySelector('[data-talk-not-in="asks"]') !== null`);
 			assert.equal(
@@ -501,5 +600,52 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await browser.enter();
 			await until("hers", () => hers.state.messages.at(-1)?.text === "from here too");
 		});
+
+		it("starting over shows a new code; closed unsaved, the sidebar says so", async () => {
+			await opened(testing.owner);
+			const { browser } = page;
+			const mac = await people.device(page.as, "Chrome on Mac");
+			await begin(mac.self);
+			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
+			const { thing } = await mac.add({ person: kim.who.person });
+			const [hers, his] = [await kim.line(thing), await mac.line(thing)];
+			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
+			his.close();
+			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector("[data-talk-start-over]") !== null`);
+			await browser.click("[data-talk-start-over]");
+			await browser.wait(`document.querySelector("[data-things-confirm-popover]") !== null`);
+			await browser.evaluate(
+				`${saying("[data-things-confirm-popover] button", "Start over")}.setAttribute("data-test-over", "")`,
+			);
+			await browser.click("[data-test-over]");
+			await browser.wait(`document.querySelector("[data-talk-code]") !== null`);
+			await shot("23-new-code");
+			await browser.escape();
+			await browser.wait(`document.querySelector("[data-talk-code]") === null`);
+			await until("her told", () => hers.state.kind === "changed");
+			await hers.accept();
+			// Hers asks here with the number she sees, though nothing can be read yet.
+			await browser.wait(`document.querySelector("[data-talk-ask] [data-talk-allow]") !== null`);
+			await browser.click("[data-talk-ask] [data-talk-allow]");
+			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
+			await hers.send("new start");
+			await browser.wait(`${saying("[data-talk-message]", "new start")} !== undefined`);
+			if (phone) return;
+			await browser.wait(`document.querySelector("[data-talk-unsaved]") !== null`);
+			await shot("24-unsaved");
+			await press("[data-talk-unsaved] button", "Make a new one");
+			await browser.wait(`document.querySelector("[data-talk-code]") !== null`);
+			await browser.click("[data-talk-saved]");
+			await browser.click("[data-talk-continue]");
+			await browser.wait(`document.querySelector("[data-talk-unsaved]") === null`);
+		});
+
+		const press = async (selector: string, words: string) => {
+			const { browser } = page;
+			await browser.wait(`${saying(selector, words)} !== undefined`);
+			await browser.evaluate(`${saying(selector, words)}.setAttribute("data-test-press", "")`);
+			await browser.click("[data-test-press]");
+		};
 	});
 }

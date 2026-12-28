@@ -4,9 +4,10 @@
 
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Device, hostList, numberOf, type Standing } from "./devices.ts";
 import {
+	addCode,
 	begin,
 	type Helper,
 	Line,
@@ -15,10 +16,12 @@ import {
 	type OwnWire,
 	useCode as openWithCode,
 	ownStanding,
+	type Sending,
 	thisDevice,
 	type Wire,
 } from "./line.ts";
 import { type Contact, Contacts, Conversation } from "./own.ts";
+import { RecoverySheet, showCode } from "./recovery.tsx";
 import { deviceName, vaultOf } from "./vault.ts";
 
 /** A call's answer or its refusal, in the reader's words: for code that needs the one or the other. */
@@ -26,6 +29,15 @@ export async function answered<T>(asked: ReturnType<Action["overlap"]>): Promise
 	const result = await asked;
 	if (result.kind === "failed") throw new Error(result.error);
 	return result.value as T;
+}
+
+/** The newest `value`, for calls made after the render that had it. */
+function useNewest<T>(value: T): RefObject<T> {
+	const newest = useRef(value);
+	useLayoutEffect(() => {
+		newest.current = value;
+	});
+	return newest;
 }
 
 /** A recovery code's keys, typed on this page: gone with it. By person. */
@@ -41,8 +53,7 @@ export type Talk = {
 export function useTalk() {
 	const hold = useHeld(Contacts, {}, ["me", "rows", "own"]);
 	const held = hold.kind === "ready" ? hold.held : undefined;
-	const plain = useRef(held?.plain);
-	plain.current = held?.plain;
+	const plain = useNewest(held?.plain);
 	const { overlap } = useAction(held?.plain);
 	const wire = useMemo((): OwnWire & Pick<NonNullable<typeof held>["plain"], never> => {
 		const ask = <A,>(call: (args: A, ctx: Parameters<Parameters<Action["overlap"]>[0]>[0]) => Promise<unknown>) => {
@@ -54,7 +65,7 @@ export function useTalk() {
 			takeOut: ask((args, ctx) => plain.current!.takeOut(args, ctx)),
 			startOver: ask((args, ctx) => plain.current!.startOver(args, ctx)),
 		};
-	}, [overlap]);
+	}, [overlap, plain]);
 	return held === undefined ? undefined : { ...(held.data as Talk), plain: held.plain, wire };
 }
 export type Held = NonNullable<ReturnType<typeof useTalk>>;
@@ -124,8 +135,19 @@ export function ownActs(talk: Held) {
 		return device;
 	};
 	return {
-		/** Begins the person's list, or begins it over; answers the recovery code. */
-		begin: (over: boolean) => begin({ vault, wire: talk.wire, person, name, over }),
+		/** Begins the person's list, or begins it over, and shows the recovery code. */
+		begin: async (over: boolean) => {
+			await showCode(person, await begin({ vault, wire: talk.wire, person, name, over }));
+		},
+		/** A new recovery code in place of the ones there are, shown. */
+		renew: async (standing: Standing) => {
+			const { keys, id } = await self();
+			const first = standing.first!.id;
+			const next = await addCode({ wire: talk.wire, person, keys, by: id, first });
+			await showCode(person, next);
+			for (const device of standing.in)
+				if (device.kind === "code") await markOwn({ wire: talk.wire, person, keys, by: id, device, as: "takeOut" });
+		},
 		mark: async (device: Device, as: "let" | "takeOut") => {
 			const { keys, id } = await self();
 			await markOwn({ wire: talk.wire, person, keys, by: id, device, as });
@@ -140,20 +162,20 @@ export function ownActs(talk: Held) {
 	};
 }
 
+const READ = ["about", "devices", "boxes", "last"] as const;
+const MENDED = ["about", "devices", "boxes"] as const;
+
+/** What was not sent, by conversation: kept for this page's life, never written down. */
+const unsent = new Map<string, readonly Sending[]>();
+
 /**
  * Conversation `thing`'s line for as long as the component is there; its state, and what it can be asked. With `reads`
  * false it only seals keys for devices that lack them.
  */
 export function useLine(thing: ThingId | undefined, me: string | undefined, reads = true) {
-	const hold = useHeld(Conversation, thing === undefined ? undefined : { thing }, [
-		"about",
-		"devices",
-		"boxes",
-		"last",
-	]);
+	const hold = useHeld(Conversation, thing === undefined ? undefined : { thing }, reads ? READ : MENDED);
 	const held = hold.kind === "ready" ? hold.held : undefined;
-	const plain = useRef(held?.plain);
-	plain.current = held?.plain;
+	const plain = useNewest(held?.plain);
 	const { overlap } = useAction(held?.plain);
 	const [state, setState] = useState<LineState>();
 	const [line, setLine] = useState<Line>();
@@ -178,7 +200,9 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 		};
 		const made = new Line({
 			...{ thing, me, reads, wire, name: deviceName(), vault: vaultOf(me), helper: helpers.get(me) },
+			...(reads ? { unsent: unsent.get(thing) ?? [] } : {}),
 			onChange: () => {
+				if (reads) unsent.set(thing, made.state.sending);
 				setTrouble(undefined);
 				setState(made.state);
 			},
@@ -190,12 +214,15 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 			setLine(undefined);
 			setState(undefined);
 		};
-	}, [thing, me, there, reads, overlap]);
+	}, [thing, me, there, reads, overlap, plain]);
 	const data = held?.data;
 	useEffect(() => {
-		if (line !== undefined && data !== undefined) line.see(data);
+		if (line !== undefined && data !== undefined) line.see({ ...data, last: "last" in data ? data.last : 0 });
 	}, [line, data]);
-	const seen = useCallback((seq: number) => void overlap(async (ctx) => plain.current?.seen({ seq }, ctx)), [overlap]);
+	const seen = useCallback(
+		(seq: number) => void overlap(async (ctx) => plain.current?.seen({ seq }, ctx)),
+		[overlap, plain],
+	);
 	return { hold, line, state, about: data?.about, seen, trouble };
 }
 
@@ -221,11 +248,18 @@ export function Keeper() {
 		});
 	}, [asks, wire, person]);
 	if (talk === undefined) return null;
-	if (!talk.me.owner && talk.rows.length > 0) return <Landing rows={talk.rows} />;
-	if (own.kind !== "in") return null;
-	return talk.rows
-		.filter(({ lacks }) => lacks)
-		.map(({ thing }) => <Mender key={thing} me={talk.me.person} thing={thing} />);
+	return (
+		<>
+			<RecoverySheet />
+			{!talk.me.owner && talk.rows.length > 0 ? <Landing rows={talk.rows} /> : null}
+			{talk.rows
+				// The host's seal keys, once this browser is one of theirs; the guest's comes into the conversation.
+				.filter(({ lacks, host }) => lacks && (!host || own.kind === "in"))
+				.map(({ thing }) => (
+					<Mender key={thing} me={talk.me.person} thing={thing} />
+				))}
+		</>
+	);
 }
 
 /**

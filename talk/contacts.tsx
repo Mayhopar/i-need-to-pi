@@ -9,9 +9,10 @@ import { useState } from "react";
 import { AddContact, InviteLink } from "./add.tsx";
 import { Digits, OwnAsk, OwnDevices, TheirDevices } from "./devices.tsx";
 import { ContactDrop, dragContact } from "./drag.tsx";
-import { type Held, useOwnStanding, useTalk } from "./hold.tsx";
+import { type Held, ownActs, useOwnStanding, useTalk } from "./hold.tsx";
 import { MoreIcon, PlusIcon } from "./icons.tsx";
 import { type Contact, Contacts, ConversationKind, THING_NAME } from "./own.ts";
+import { useUnsaved } from "./recovery.tsx";
 import { Remove } from "./remove.tsx";
 import { Initial, PickChat } from "./share.tsx";
 import styles from "./talk.module.css";
@@ -25,6 +26,8 @@ export function ContactsSection({ model }: { readonly root: WorkspaceId; readonl
 
 function Section({ model, talk }: { readonly model: RailModel; readonly talk: Held }) {
 	const own = useOwnStanding(talk);
+	const unsaved = useUnsaved(talk.me.person);
+	const renewing = useAction();
 	const sheet = useSheet();
 	const menu = usePopup();
 	return (
@@ -57,6 +60,21 @@ function Section({ model, talk }: { readonly model: RailModel; readonly talk: He
 					</Menu.Root>
 				) : null}
 			</div>
+			{unsaved && own.kind === "in" && own.standing !== undefined ? (
+				<div className={styles.ask} data-talk-unsaved="">
+					<span>You closed your recovery code without saying you saved it.</span>
+					<div className={styles.buttons}>
+						<Button
+							hierarchy="secondary"
+							onClick={() => void renewing.run(() => ownActs(talk).renew(own.standing!))}
+							pending={renewing.pending}
+						>
+							Make a new one
+						</Button>
+					</div>
+					<ErrorLine text={renewing.error} />
+				</div>
+			) : null}
 			{own.kind === "in"
 				? own.standing?.waiting.map((device) => (
 						<div className={styles.ask} data-talk-own-ask={device.id} key={device.id}>
@@ -180,7 +198,7 @@ function ContactRow({ contact, model, talk }: { contact: Contact; model: RailMod
 }
 
 /** The link of a contact still invited: asked for as it is opened, since it may have run out. */
-export function LinkAgain({ thing, name, onDone }: { thing: ThingId; name: string; onDone: () => void }) {
+export function LinkAgain({ thing, name, onDone }: { thing: ThingId; name: string; onDone?: () => void }) {
 	const hold = useHeld(Contacts, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	const action = useAction(plain);

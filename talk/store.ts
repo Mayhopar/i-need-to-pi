@@ -79,6 +79,8 @@ export const TalkStore = talkPlugin.local("store", {
 		/** The conversation's second person, once and for good; nothing where there is one. */
 		join: method(obj({ thing: ThingId, person: PersonId })),
 		drop: method(OfThing),
+		/** Forgets the devices of lists nobody has any more. */
+		forget: method(obj({ lists: arr(str()) })),
 		/** Adds a device to a list; one that is there keeps its row. With `only`, the list begins with it. */
 		enter: method(obj({ list: str(), row: DeviceRow, only: opt(bool()) })),
 		mark: method(
@@ -312,6 +314,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const pair = await tx.get(pairs, { thing });
 					if (pair === undefined || pair.guest !== "" || pair.host === person) return null;
+					// Two people have one conversation: a second link of someone who is a contact already opens nothing new.
+					for await (const { host, guest } of tx.rows(pairs, query(Pairs)))
+						if ((host === pair.host && guest === person) || (host === person && guest === pair.host)) return null;
 					tx.update(pairs, { thing }, { guest: person, invite: "", lastAt: Date.now() });
 					return null;
 				}, ctx),
@@ -322,6 +327,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(said, (row) => eq(row.thing, thing));
 					tx.deleteWhere(pieces, (row) => eq(row.thing, thing));
 					tx.deleteWhere(devices, (row) => eq(row.list, `in:${thing}`));
+					return null;
+				}, ctx),
+			forget: ({ lists }, ctx) =>
+				self.tx((tx) => {
+					tx.deleteWhere(devices, (row) => inArray(row.list, lists));
 					return null;
 				}, ctx),
 			enter: ({ list, row, only }, ctx) =>

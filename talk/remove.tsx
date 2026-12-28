@@ -23,7 +23,9 @@ export function Remove(props: Props) {
 function WithChats({ person, ...props }: Props & { readonly person: PersonId }) {
 	const roles = usePersonRoles(person);
 	const places = useRolePlaces(PI_WORKSPACE, {});
-	if (roles.kind !== "ready" || places.kind !== "ready") return null;
+	if (roles.kind === "loading" || places.kind === "loading") return null;
+	// Which chats they are in can't be told: the conversation can go all the same.
+	if (roles.kind !== "ready" || places.kind !== "ready") return <Question {...props} chats={[]} />;
 	const sessions = new Set(
 		places.rows.filter(({ kind }) => kind === SessionWorkspace.name).map(({ workspace }) => workspace),
 	);

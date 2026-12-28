@@ -13,13 +13,15 @@ import {
 	type ThingViewProps,
 	useAction,
 	useLinks,
+	useNarrowViewport,
+	usePageSlot,
 	usePeople,
 	usePopup,
 	usePublicHref,
 	useSheet,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useChats } from "./chats.ts";
 import { LinkAgain } from "./contacts.tsx";
 import { Digits, NotLetIn, TheirDevices } from "./devices.tsx";
@@ -35,6 +37,7 @@ import {
 	type Shown,
 } from "./line.ts";
 import type { Contact, ConversationKind } from "./own.ts";
+import { Draft } from "./own.web.ts";
 import { SendToPi } from "./send.tsx";
 import { ShareChat } from "./share.tsx";
 import styles from "./talk.module.css";
@@ -60,11 +63,16 @@ export function ConversationView({ thing, held }: ThingViewProps<typeof Conversa
 	const join = held.can.open?.join;
 	const joins = talk !== undefined && contact === undefined && join !== undefined && !talk.me.owner;
 	const { run } = action;
+	const [tried, setTried] = useState(false);
 	useEffect(() => {
 		// Come by the invite's link: from now on the conversation is theirs.
-		if (joins) void run((ctx) => join!(ctx));
+		// Nothing comes of it for someone else: an Admin of Global, a contact with another link.
+		if (joins)
+			void run((ctx) => join!(ctx)).then(() => {
+				setTimeout(() => setTried(true), 1000);
+			});
 	}, [joins, join, run]);
-	if (talk === undefined || joins) return <ErrorLine text={action.error} />;
+	if (talk === undefined || (joins && !tried)) return <ErrorLine text={action.error} />;
 	if (contact === undefined) return <NotAvailable />;
 	return <Conversation contact={contact} key={thing} talk={talk} thing={thing} />;
 }
@@ -94,7 +102,12 @@ function Conversation({ thing, contact, talk }: { thing: ThingId; contact: Conta
 			) : state.kind === "ready" ? (
 				<Messages contact={contact} line={line} onSeen={seen} state={state} talk={talk} />
 			) : (
-				<InTheWay contact={contact} line={line} state={state} talk={talk} />
+				<>
+					<InTheWay contact={contact} line={line} state={state} talk={talk} />
+					<div className={styles.foot}>
+						<Asks line={line} name={name} state={state} />
+					</div>
+				</>
 			)}
 			{sheet.isOpen("check") && state?.digits !== undefined ? (
 				<SheetFrame onClose={sheet.close} title={`Check it's ${name}`}>
@@ -187,7 +200,7 @@ function InTheWay({ contact, line, state, talk }: { contact: Contact; line: Line
 	if (host && person === undefined)
 		return (
 			<div className={styles.state} data-talk-state="invited">
-				<LinkAgain name={name} onDone={() => {}} thing={thing} />
+				<LinkAgain name={name} thing={thing} />
 			</div>
 		);
 	if (host && own.kind !== "in" && own.kind !== "loading" && own.kind !== "none")
@@ -258,7 +271,7 @@ function Messages({
 	readonly state: LineState;
 	readonly onSeen: (seq: number) => void;
 }) {
-	const { messages, older, sending, asking } = state;
+	const { messages, older, sending } = state;
 	const newest = messages.at(-1)?.seq ?? 0;
 	useEffect(() => {
 		if (newest === 0) return;
@@ -270,28 +283,51 @@ function Messages({
 		return () => document.removeEventListener("visibilitychange", look);
 	}, [newest, onSeen]);
 	const top = useRef<HTMLDivElement>(null);
+	const oldest = messages[0]?.seq;
 	useEffect(() => {
 		const mark = top.current;
-		if (mark === null || !older) return;
+		if (mark === null || !older || oldest === undefined) return;
 		const watch = new IntersectionObserver(([entry]) => {
-			if (entry?.isIntersecting) void line.older();
+			// Failed: the next look at the top asks again.
+			if (entry?.isIntersecting) line.older().catch(() => {});
 		});
 		watch.observe(mark);
 		return () => watch.disconnect();
-	}, [line, older]);
+		// Anew for each page: one that doesn't push the top out of sight is followed by the next.
+	}, [line, older, oldest]);
 	const bases = useBases();
+	const field = useRef<ComposerActions>(null);
 	// A guest with no chat has nowhere to send a message on to.
 	const passes = (useChats("send")?.length ?? 0) > 0;
 	return (
 		<>
-			<div className={styles.scroller} data-talk-messages="">
+			{/* A picture dropped on the messages goes where one dropped on the field does. */}
+			<section
+				aria-label="Messages"
+				className={styles.scroller}
+				data-talk-messages=""
+				onDragOver={(event) => {
+					if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+				}}
+				onDrop={(event) => {
+					const files = [...event.dataTransfer.files];
+					if (files.length === 0) return;
+					event.preventDefault();
+					field.current?.attach(files);
+				}}
+			>
 				{/* One child, so the reversed scroller keeps its order. */}
 				<div>
 					{older ? <div ref={top} style={{ blockSize: 1 }} /> : null}
 					{messages.length + sending.length === 0 ? (
-						<Text className={styles.day}>Only the two of you can read this. Say hello.</Text>
+						<Text className={styles.start}>
+							Only the two of you can read this. Say hello.
+							{contact.host
+								? ""
+								: " The key stays in this browser. Sign in with Radius to come back on another device: without an account, this browser is the only one that can read it."}
+						</Text>
 					) : null}
-					<ol className={styles.messages}>
+					<ol aria-label={`Conversation with ${contact.name}`} className={styles.messages}>
 						{messages.map((message, at) => (
 							<Message
 								after={messages[at + 1]}
@@ -347,23 +383,40 @@ function Messages({
 						))}
 					</ol>
 				</div>
-			</div>
+			</section>
+			<Told messages={messages} name={contact.name} />
 			<div className={styles.foot}>
 				{state.number === undefined ? null : (
 					<Text className={styles.quiet}>
 						If {contact.name} is asked whether this is you, your number is <Digits>{state.number}</Digits>.
 					</Text>
 				)}
-				{asking.map((device) => (
-					<Ask device={device} key={device.id} line={line} name={contact.name} />
-				))}
-				<Write line={line} name={contact.name} />
+				<Asks line={line} name={contact.name} state={state} />
+				<Write field={field} line={line} name={contact.name} thing={contact.thing} />
 			</div>
 		</>
 	);
 }
 
+/** Says a new message of the other's to a screen reader, not those that were there. */
+function Told({ messages, name }: { readonly messages: readonly Shown[]; readonly name: string }) {
+	const newest = messages.at(-1);
+	const [since] = useState(newest?.seq ?? 0);
+	const said = newest !== undefined && newest.seq > since && newest.mine !== true ? newest : undefined;
+	return (
+		<div aria-live="polite" className={styles.hidden}>
+			{said === undefined
+				? ""
+				: `${name}: ${said.kind !== "read" ? "a message that can't be shown" : said.text || "a picture"}`}
+		</div>
+	);
+}
+
 const WHEN = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function Asks({ state, line, name }: { readonly state: LineState; readonly line: Line; readonly name: string }) {
+	return state.asking.map((device) => <Ask device={device} key={device.id} line={line} name={name} />);
+}
 
 function Ask({ device, line, name }: { device: LineState["asking"][number]; line: Line; name: string }) {
 	const action = useAction();
@@ -424,6 +477,9 @@ function Message({
 				data-starts={together(before) ? undefined : ""}
 				data-talk-message={kind}
 			>
+				<span className={styles.hidden}>
+					{kind !== "read" ? "Someone" : mine === true ? "You" : name}, {TIME.format(at)}:
+				</span>
 				{pictures.length === 0 ? null : (
 					<div className={styles.pictures}>
 						{pictures.map((picture) => (
@@ -573,11 +629,14 @@ function Unshared({
 function Shot({ line, message, picture, name }: { line: Line; message: Shown; picture: Picture; name: string }) {
 	const [url, setUrl] = useState<string>();
 	const [failed, setFailed] = useState(false);
+	const [tries, setTries] = useState(0);
 	const sheet = useSheet();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` asks again
 	useEffect(() => {
+		setFailed(false);
 		let gone = false;
 		let made: string | undefined;
-		line.picture(message, picture).then(
+		line.picture({ n: message.n }, picture).then(
 			(bytes) => {
 				if (gone) return;
 				made = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: picture.type }));
@@ -591,10 +650,18 @@ function Shot({ line, message, picture, name }: { line: Line; message: Shown; pi
 			gone = true;
 			if (made !== undefined) URL.revokeObjectURL(made);
 		};
-	}, [line, message, picture]);
+	}, [line, message.n, picture, tries]);
 	const label = `Picture from ${message.mine === true ? "you" : name}`;
 	const room = { aspectRatio: `${picture.width} / ${picture.height}`, inlineSize: Math.min(picture.width, 480) };
-	if (failed) return <div className={`${styles.waiting} ${styles.bubble}`}>This picture can't be shown.</div>;
+	if (failed)
+		return (
+			<div className={`${styles.waiting} ${styles.bubble}`}>
+				This picture didn't come.{" "}
+				<Button density="compact" hierarchy="tertiary" onClick={() => setTries((before) => before + 1)}>
+					Try again
+				</Button>
+			</div>
+		);
 	if (url === undefined) return <div className={`${styles.picture} ${styles.waiting}`} style={room} />;
 	return (
 		<>
@@ -618,26 +685,57 @@ function Shot({ line, message, picture, name }: { line: Line; message: Shown; pi
 
 // --- writing ---------------------------------------------------------------------------------------------------------
 
-type Draft = NewPicture & { readonly url: string };
+/** What the message field can be asked. */
+type ComposerActions = NonNullable<NonNullable<ComponentProps<typeof Composer.Root>["actionsRef"]>["current"]>;
 
-async function drafted(file: File): Promise<Draft> {
+type PictureDraft = NewPicture & { readonly key: string };
+
+/** Pictures waiting in a conversation's field, for this page's life. */
+const waiting = new Map<string, readonly PictureDraft[]>();
+
+async function drafted(file: File): Promise<PictureDraft> {
 	const bitmap = await createImageBitmap(file);
 	const { width, height } = bitmap;
 	bitmap.close();
-	return {
-		...{ type: file.type, width, height, url: URL.createObjectURL(file) },
-		bytes: new Uint8Array(await file.arrayBuffer()),
-	};
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	return { key: crypto.randomUUID(), type: file.type, width, height, bytes };
 }
 
-function Write({ line, name }: { readonly line: Line; readonly name: string }) {
-	const [text, setText] = useState("");
-	const [pictures, setPictures] = useState<readonly Draft[]>([]);
+function DraftPicture({ draft }: { readonly draft: PictureDraft }) {
+	const [url, setUrl] = useState<string>();
+	useEffect(() => {
+		const made = URL.createObjectURL(new Blob([draft.bytes as Uint8Array<ArrayBuffer>], { type: draft.type }));
+		setUrl(made);
+		return () => URL.revokeObjectURL(made);
+	}, [draft]);
+	return <img alt="" src={url} />;
+}
+
+function Write({
+	thing,
+	line,
+	name,
+	field,
+}: {
+	readonly thing: ThingId;
+	readonly line: Line;
+	readonly name: string;
+	readonly field: RefObject<ComposerActions | null>;
+}) {
+	const [text, setText] = usePageSlot(Draft, thing);
+	const [pictures, keep] = useState<readonly PictureDraft[]>(() => waiting.get(thing) ?? []);
 	const [trouble, setTrouble] = useState<string>();
-	const drop = (draft: Draft) => {
-		URL.revokeObjectURL(draft.url);
-		setPictures((there) => there.filter((each) => each !== draft));
-	};
+	// Ready to write as it opens, as an agent's chat is; not where that brings up a keyboard.
+	const narrow = useNarrowViewport();
+	useEffect(() => {
+		if (!narrow) field.current?.focus({ at: "end" });
+	}, [narrow, field]);
+	const setPictures = (change: (there: readonly PictureDraft[]) => readonly PictureDraft[]) =>
+		keep((there) => {
+			const next = change(there);
+			waiting.set(thing, next);
+			return next;
+		});
 	const attach = async (files: readonly File[]) => {
 		setTrouble(undefined);
 		for (const file of files) {
@@ -660,15 +758,15 @@ function Write({ line, name }: { readonly line: Line; readonly name: string }) {
 		}
 		setTrouble(undefined);
 		setText("");
-		for (const { url } of pictures) URL.revokeObjectURL(url);
-		setPictures([]);
+		setPictures(() => []);
 		void line.send(
 			said,
-			pictures.map(({ url: _url, ...picture }) => picture),
+			pictures.map(({ key: _key, ...picture }) => picture),
 		);
 	};
 	return (
 		<Composer.Root
+			actionsRef={field}
 			onAttach={(files) => void attach(files)}
 			onSubmit={send}
 			onValueChange={(value) => setText(value.map((part) => (typeof part === "string" ? part : "")).join(""))}
@@ -681,13 +779,13 @@ function Write({ line, name }: { readonly line: Line; readonly name: string }) {
 						<ErrorLine text={trouble} />
 						<div className={styles.drafts}>
 							{pictures.map((draft) => (
-								<div className={styles.draft} data-talk-draft="" key={draft.url}>
-									<img alt="" src={draft.url} />
+								<div className={styles.draft} data-talk-draft="" key={draft.key}>
+									<DraftPicture draft={draft} />
 									<IconButton
 										aria-label="Take the picture out"
 										density="compact"
 										hierarchy="tertiary"
-										onClick={() => drop(draft)}
+										onClick={() => setPictures((there) => there.filter((each) => each !== draft))}
 									>
 										<CloseIcon />
 									</IconButton>

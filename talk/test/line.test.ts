@@ -464,6 +464,61 @@ describe("a conversation, with the server in someone else's hands", () => {
 		assert.ok(!(await opens(stand, thief.id, thief.keys)).includes("only you"));
 	});
 
+	it("a store put back to before the newest key is said, and goes on with a new one after Continue", async () => {
+		const { stand, mac, laptop, ...open } = await together();
+		let { his, hers } = open;
+		const phone = device(stand, "kim", "Phone");
+		const third = phone.line();
+		await until("the ask", () => his.state.asking.length === 1);
+		await his.allow(his.state.asking[0]!);
+		await stands(third, "ready");
+		const back = [[...stand.boxes], structuredClone(stand.lists)] as const;
+		await his.takeOut(his.state.theirs.find(({ name }) => name === "Phone")!);
+		await calm(his, hers);
+		const thief = await phone.self();
+		third.close();
+		stand.lines.delete(third);
+		stand.boxes = back[0];
+		stand.lists = back[1];
+		// Opened anew: a page that still has the key would put it back itself.
+		for (const line of [his, hers]) line.close();
+		stand.lines.clear();
+		[his, hers] = [mac.line(), laptop.line()];
+		await stands(his, "changed");
+		await stands(hers, "changed");
+		await his.accept();
+		await hers.accept();
+		await stands(his, "ready");
+		await stands(hers, "ready");
+		await his.send("after the backup");
+		await until("it", () => texts(hers).at(-1) === "after the backup");
+		// His device remembers whom it took out, whatever the store says.
+		assert.ok(!(await opens(stand, thief.id, thief.keys)).includes("after the backup"));
+	});
+
+	it("a browser that starts over takes nobody's device for the contact's that it saw before it was let in", async () => {
+		const { stand, his, hers } = await together();
+		his.close();
+		const eve = await intruder(stand, "Laptop");
+		const real = [stand.lists[hostList("oleg")]!, stand.lists[guestList(THING)]!] as const;
+		// What his new browser is shown while it asks: lists of someone else's.
+		const row = eve.row(2);
+		stand.lists[hostList("oleg")] = [eve.row(0)];
+		stand.lists[guestList(THING)] = [{ ...row, letIn: await eve.lets(guestList(THING), row) }];
+		const fresh = device(stand, "oleg", "New Mac");
+		const { keys: _keys, ...asked } = await fresh.self();
+		await fresh.wire.enter({ device: asked });
+		const line = fresh.line();
+		await stands(line, "asks");
+		stand.lists[hostList("oleg")] = real[0];
+		stand.lists[guestList(THING)] = [eve.row(1), ...real[1]];
+		await begin({ ...fresh, over: true });
+		await until("asks", () => line.state.asking.length === 2);
+		await calm(line, hers);
+		assert.equal(line.state.kind, "alone");
+		assert.deepEqual(await eve.reads(), []);
+	});
+
 	it("a browser that was taken out comes back by the code, as another device", async () => {
 		const { stand, mac, code, hers } = await together();
 		const work = device(stand, "oleg", "Work");

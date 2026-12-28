@@ -167,6 +167,8 @@ export type LineState = {
 	readonly older: boolean;
 	/** The guest's devices that ask to be let in; for the host. */
 	readonly asking: readonly Asking[];
+	/** Those the host said were not theirs, who may think again. */
+	readonly refused: readonly Asking[];
 	/** The other's devices that are in, and the reader's own. */
 	readonly theirs: readonly Device[];
 	readonly yours: readonly Device[];
@@ -183,6 +185,7 @@ const START: LineState = {
 	sending: [],
 	older: false,
 	asking: [],
+	refused: [],
 	theirs: [],
 	yours: [],
 	number: undefined,
@@ -380,6 +383,10 @@ export class Line {
 	/** The key to write under: the newest one, while none is due. */
 	#newest: number | undefined;
 	#made = 0;
+	#failures = 0;
+	#later: ReturnType<typeof setTimeout> | undefined;
+	/** The newest key this device knew is not there: a restored backup, or a server that takes it back. */
+	#keyGone = false;
 	/** The lists that are not what this device knew. */
 	#broken: readonly string[] = [];
 	#turned: (() => void)[] = [];
@@ -397,6 +404,8 @@ export class Line {
 		readonly helper?: Helper | undefined;
 		/** Whether it reads messages; one that only seals missing keys doesn't. */
 		readonly reads?: boolean;
+		/** What was not sent when the conversation was last open on this page. */
+		readonly unsent?: readonly Sending[];
 		readonly onChange?: () => void;
 		readonly onError?: (error: unknown) => void;
 	}) {
@@ -407,6 +416,7 @@ export class Line {
 		this.#wire = args.wire;
 		this.#helper = args.helper;
 		this.#reads = args.reads ?? true;
+		this.#sending = (args.unsent ?? []).map((each) => ({ ...each, failed: true }));
 		this.#changed = args.onChange ?? (() => {});
 		this.#report = args.onError ?? (() => {});
 	}
@@ -428,6 +438,7 @@ export class Line {
 
 	close(): void {
 		this.#closed = true;
+		clearTimeout(this.#later);
 	}
 
 	#turn(): Promise<void> {
@@ -437,11 +448,15 @@ export class Line {
 				while (this.#again && !this.#closed) {
 					this.#again = false;
 					await this.#once(this.#seen!);
+					this.#failures = 0;
 				}
 			} catch (error) {
-				// The next change tries again; what is shown stays, and nothing is sent meanwhile.
+				// Tried again after a while, or with the next change; what is shown stays, and nothing is sent meanwhile.
 				this.#newest = undefined;
 				this.#report(error);
+				const wait = Math.min(60_000, 1000 * 2 ** this.#failures++);
+				clearTimeout(this.#later);
+				if (!this.#closed) this.#later = setTimeout(() => void this.#turn(), wait);
 			} finally {
 				this.#turning = undefined;
 				for (const turned of this.#turned.splice(0)) turned();
@@ -488,8 +503,6 @@ export class Line {
 		this.#broken = [...(host.broken ? [hosts] : []), ...(guest.broken ? [guests] : [])];
 		if (this.#broken.length > 0) return this.#set({ ...NOBODY, kind: "changed" });
 		await learn(this.#vault, hosts, ofHost, host);
-		await learn(this.#vault, guests, ofGuest, guest);
-		if (isHost && joins !== undefined && guest.first !== undefined) await this.#vault.remember(added, undefined);
 		this.#host = host;
 		this.#guest = guest;
 		const [own, others] = isHost ? [host, guest] : [guest, host];
@@ -497,6 +510,16 @@ export class Line {
 		const numbered = async (device: Device) => ({ ...device, number: await numberOf(guests, device.id, first) });
 		const facts = {
 			asking: isHost ? await Promise.all(guest.waiting.map(numbered)) : [],
+			refused: isHost
+				? await Promise.all(
+						seen.devices.guest
+							.filter(
+								(each) =>
+									each.refused === true && ![...guest.in, ...guest.out].some(({ id }) => id === each.id),
+							)
+							.map(numbered),
+					)
+				: [],
 			theirs: others.in.filter(({ kind }) => kind === "browser"),
 			yours: own.in.filter(({ kind }) => kind === "browser"),
 			digits: host.first && guest.first ? await codeOf(host.first, guest.first) : undefined,
@@ -508,8 +531,8 @@ export class Line {
 			const row = rows.find(({ id }) => id === self.id);
 			// The host's own ask is `Contacts.enter`'s, made by the page.
 			if (row === undefined && !isHost && this.#entered !== self.id) {
-				this.#entered = self.id;
 				await this.#wire.enter({ device: sentOf(self) });
+				this.#entered = self.id;
 				return;
 			}
 			const out = own.out.some(({ id }) => id === self.id);
@@ -517,6 +540,9 @@ export class Line {
 			const number = await numberOf(isHost ? hosts : guests, self.id, first);
 			return this.#set({ ...facts, kind, number, before: rows.filter(({ id }) => id !== self.id) });
 		}
+		// Only now: what a device sees before it is let in, nobody compared.
+		await learn(this.#vault, guests, ofGuest, guest);
+		if (isHost && joins !== undefined && guest.first !== undefined) await this.#vault.remember(added, undefined);
 		// The guest's first device counts for itself: a browser of the host's that doesn't know it asks for its number.
 		const row = seen.devices.guest.find(({ id }) => id === self.id);
 		const vouched = [...host.in, ...host.out].some(({ id }) => id === row?.letIn?.by);
@@ -529,6 +555,7 @@ export class Line {
 			await this.#mend(boxes, self);
 		}
 		const newest = await this.#dueKey(seen, boxes, self, isHost);
+		if (this.#keyGone) return this.#set({ ...NOBODY, kind: "changed" });
 		// Made now, or one that a device of the host's has to seal for this one: the server shows it next.
 		if (newest === undefined) {
 			if (this.#keys.size === 0) this.#set({ ...facts, kind: "asks" });
@@ -613,7 +640,8 @@ export class Line {
 		const newest = boxes.reduce((most, { n }) => Math.max(most, n), 0);
 		const seenBefore = Number((await this.#vault.recall(`key:${this.#thing}`)) ?? 0);
 		// A server that takes a key back would have this device write with one a taken out device has.
-		if (newest < seenBefore) throw new Error("The newest key is not there any more, so nothing can be sent.");
+		this.#keyGone = newest < seenBefore;
+		if (this.#keyGone) return undefined;
 		const holders = new Set(boxes.filter(({ n }) => n === newest).map(({ device }) => device));
 		const [host, guest] = [this.#host!, this.#guest!];
 		const inside = new Set([...host.in, ...guest.in].map(({ id }) => id));
@@ -842,6 +870,8 @@ export class Line {
 			await this.#vault.remember(`first:${list}`, undefined);
 			await this.#vault.remember(`out:${list}`, undefined);
 		}
+		// The keys known were signed by devices of the list before, or are gone with it.
+		await this.#vault.remember(`key:${this.#thing}`, undefined);
 		this.#entered = "";
 		this.#made = 0;
 		await this.#turn();
@@ -854,7 +884,7 @@ const KEYS_MAX = 8;
 const UNREAD = { text: "", pictures: [] as readonly Picture[] };
 
 /** What is told of nobody's devices: the lists are not what this device knew. */
-const NOBODY = { asking: [], theirs: [], yours: [], before: [], number: undefined, digits: undefined };
+const NOBODY = { asking: [], refused: [], theirs: [], yours: [], before: [], number: undefined, digits: undefined };
 
 /** The pictures a message names, those that can be shown. */
 function picturesOf(value: unknown): Picture[] {

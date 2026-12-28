@@ -100,7 +100,8 @@ A device is one browser at one address of the Pi, or the Mac app.
   address, Pi's **Sign in another device** does the same. The invite's popup and the contact's first page say so. Someone without
   one can join too, but is known only by the browser they joined in: once that is lost, the owner removes them and invites them
   again, and their old messages are gone.
-- **A contact's first device** is let in as it joins. **Every later one waits:** it says "Oleg has to let this device in", and
+- **A contact's first device** is let in as it joins, by the browser that added the contact; any other one of the owner's asks,
+  with the number. A device that was there before it is named to the contact. **Every later one waits:** it says "Oleg has to let this device in", and
   the owner's conversation says "Kim is on a new device: Chrome on Windows, today 14:02", with **Allow** and
   **Not them**. Allow brings back every old message. Until then nothing can be read or written there.
 - **The owner's own new device** is allowed the same way from one of theirs, or by the **recovery code**.
@@ -109,8 +110,10 @@ A device is one browser at one address of the Pi, or the Mac app.
 - **Every device and the code lost:** Start over. The owner's old messages are gone for them; each contact is told so, and
   must press Continue before anything is sent to the new device.
 - **Devices** (contact's menu, and one's own from the + menu) lists them with Remove. A removed device gets nothing sent after.
-- **Check it's them** in the conversation's menu shows a short code, five groups of five digits, the same on both sides, to
-  read out on a call.
+- **Both sides of an ask show a number,** three groups of four digits: on the new device, and beside Allow. They are the same
+  only if both see the same new device and the same first device of the owner's; Allow is for when they match.
+- **Check it's them** in the conversation's menu shows a short code, six groups of four digits, and both sides' devices, the same
+  on both sides, to go through together once.
 
 ### Calls
 
@@ -158,7 +161,8 @@ from, a test, and what it costs as Cloudflare says (free up to 1,000 GB, then $0
 | **A program that takes over the browser** or its stored profile on someone's computer | **Not protected** | **Not protected** |
 
 An agent made Admin of Global, or one with a shell on the Pi's own machine, can take an invite link before the person opens it, or
-end a contact's access. It cannot join a conversation that has its two people, and the short code shows a wrong first one.
+end a contact's access. It cannot join a conversation that has its two people; one that came first is among the contact's devices, which both can look at,
+and is named to the real contact when they come.
 
 Pi's server still knows who talks to whom, when, how much, the devices' names, and who is on a call. Browsers ask Cloudflare's
 free address service (STUN) for their own address when a call starts, so Cloudflare sees that address, and the people on a call
@@ -202,14 +206,20 @@ is part of their section, so Contacts stands below it there.
   cryptography and tested with the RFC's published vectors). A message or screenshot is encrypted with it (AES-256-GCM), bound
   to its conversation, key number, sender and id, and signed by the sending device. A page shows nothing whose signature fails;
   it says a message could not be checked.
-- **Whose device it is** rests on signatures, never on the server's word. The owner's devices are a chain from their first: each new
+- **Whose device it is** rests on signatures, on what a device saw before (the two people, each list's first device, who was taken
+  out, the newest key) and on numbers people compare, never on the server's word. A list that is not what a device knew stops it
+  until the person says Continue. The recovery code signs the owner's first device as it is made, so a new browser that types it
+  goes by that and not by what the server shows. The owner's devices are a chain from their first: each new
   one is signed by an allowed one. The contact's page keeps the owner's first key from the moment it joined and follows the chain. The
   contact's later devices are signed by the owner's (Allow). The contact's first is signed by the owner's page when it next opens;
   until then it can already write, since it makes the conversation's first key itself. Nothing but the invite link vouches for that
   first device: whoever opens the link first is the contact, which is what the short code is there to check.
 - **The recovery code** is 128 random bits as text; the pairs made from it are one more device in the owner's chain.
-- **Removing a device** makes a new conversation key, sealed to those left. Allowing one seals every key so far to it.
-- **The short code** is made from both sides' first keys; a server that swapped either would show different digits.
+- **Removing a device** makes a new conversation key, sealed to those left; nothing is sent before there is one. Allowing one seals
+  every key so far to it.
+- **The numbers** are twelve digits each, a million rounds of hashing apart from what they stand for, so that looking for another
+  key with the same number takes too long. The short code is the owner's half and the contact's, each from their first device.
+- **A message carries when it was sent**, under its signature. One the server shows elsewhere says so, one put in twice is not shown.
 - **Calls** use WebRTC, which encrypts between the browsers. The connection messages, with each side's fingerprint, are signed by the
   device and, in a conversation, encrypted with its key. In an agent chat's call, someone the owner's signatures don't cover (shared
   with through Pi, no contact, or the contact of another owner) is on this Pi's word alone, and their name says "Not checked".

@@ -100,7 +100,10 @@ export const Contact = obj({
 	unread: bool(),
 	/** Devices of the other's that ask to be let in; for the host alone. */
 	waiting: int(),
-	/** A device that is in lacks a key: a page of the host's seals it (`Line.mend`). */
+	/**
+	 * There is something a page of the reader's does without them: for the host, a device that is in lacks a key; for the
+	 * guest, none of theirs has come into the conversation yet.
+	 */
 	lacks: bool(),
 	/** When something was last said, or the contact was made. */
 	at: num(),

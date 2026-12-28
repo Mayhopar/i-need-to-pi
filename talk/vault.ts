@@ -22,7 +22,10 @@ function database(): Promise<IDBDatabase> {
 		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
 		const base = await done(request);
 		// Another tab wants a newer version, or the browser cleared it: opened anew at the next use.
-		base.onversionchange = () => base.close();
+		base.onversionchange = () => {
+			base.close();
+			opened = undefined;
+		};
 		base.onclose = () => {
 			opened = undefined;
 		};

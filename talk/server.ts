@@ -180,7 +180,7 @@ export default defineFacet((host) => {
 			}));
 			const names = self.liveQuery(self.get(People, {}).persons.ofIds, people, { first: CONVERSATIONS_MAX * 2 });
 			const lists = self.derive([mine], ([pairs]) => ({
-				lists: [hostList(me), ...pairs.filter((pair) => pair.host === me).map(({ thing }) => guestList(thing))],
+				lists: [hostList(me), ...pairs.map(({ thing }) => guestList(thing))],
 			}));
 			const devices = self.liveQuery(store.devices.of, lists, { first: 10_000 });
 			const hosted = self.derive([mine], ([pairs]) => ({
@@ -228,7 +228,7 @@ export default defineFacet((host) => {
 						.map((pair) => {
 							const byMe = pair.host === me;
 							const other = byMe ? pair.guest : pair.host;
-							const theirs = byMe ? listOf(listed, guestList(pair.thing)) : [];
+							const theirs = listOf(listed, guestList(pair.thing));
 							const keys = sealed.filter(({ thing }) => thing === pair.thing).map(({ box }) => box);
 							return {
 								thing: pair.thing,
@@ -238,11 +238,16 @@ export default defineFacet((host) => {
 								...(other === "" ? {} : { person: other as PersonId }),
 								here: other !== "" && here.includes(other as PersonId),
 								unread: byMe ? pair.guestLast > pair.hostSeen : pair.hostLast > pair.guestSeen,
-								waiting: theirs.filter(
-									(row, at) =>
-										at > 0 && row.letIn === undefined && row.refused !== true && row.takenOut === undefined,
-								).length,
-								lacks: byMe && lacking(keys, claimed(mineIn), claimed(theirs)),
+								// Also one that a device of a list before this one let in: the host started over.
+								waiting: !byMe
+									? 0
+									: theirs.filter(
+											({ letIn, refused, takenOut }) =>
+												refused !== true &&
+												takenOut === undefined &&
+												!mineIn.some(({ id }) => id === letIn?.by),
+										).length,
+								lacks: byMe ? lacking(keys, claimed(mineIn), claimed(theirs)) : theirs.length === 0,
 								at: pair.lastAt,
 							};
 						})
@@ -482,6 +487,7 @@ export default defineFacet((host) => {
 		self.contribute(Http, { csp: { "img-src": ["blob:"] } });
 		self.contribute(PersonsRemoved, async (persons, ctx) => {
 			for (const thing of await store.of({ persons: [...persons] }, ctx)) await things.remove({ thing }, ctx);
+			await store.forget({ lists: persons.map(hostList) }, ctx);
 		});
 	});
 });

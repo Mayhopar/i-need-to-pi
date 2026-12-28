@@ -2,9 +2,10 @@
 // its recovery code (devices.tsx).
 
 import { Button, CopyButton, Field, Form, Input, Stack, Text } from "@earendil-works/elanor-react";
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { type Context, isLoopback } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useAllPeople } from "@earendil-works/pi-roam/v1/web/kit";
+import { PublicAddressPartsAt } from "@earendil-works/pi-roam/v1/web/things";
 import { useState } from "react";
 import { Begin, NotLetIn } from "./devices.tsx";
 import type { Held, OwnStanding } from "./hold.tsx";
@@ -13,9 +14,7 @@ import styles from "./talk.module.css";
 import { vaultOf } from "./vault.ts";
 
 export function AddContact({ talk, own, onDone }: { talk: Held; own: OwnStanding; onDone: () => void }) {
-	// Its code is shown once: the step stays until it is saved, though the device counts by then.
-	const [beginning, setBeginning] = useState(own.kind === "none");
-	if (beginning) return <Begin onDone={() => setBeginning(false)} talk={talk} />;
+	if (own.kind === "none") return <Begin talk={talk} />;
 	if (own.kind === "loading") return null;
 	if (own.kind !== "in") return <NotLetIn own={own} talk={talk} />;
 	return <Who onDone={onDone} talk={talk} />;
@@ -94,22 +93,35 @@ function Who({ talk, onDone }: { readonly talk: Held; readonly onDone: () => voi
 }
 
 /** An invite's link, to send. */
-export function InviteLink({ name, url, onDone }: { readonly name: string; readonly url: string; onDone: () => void }) {
-	// Without a public address the link is the Pi's own path.
-	const whole = new URL(url, location.origin).href;
+export function InviteLink({ name, url, onDone }: { name: string; url: string; onDone?: (() => void) | undefined }) {
+	// Without a public address the link is the Pi's own path: good on this device alone, when that is where it is open.
+	const address = new URL(url, location.origin);
+	const local = !URL.canParse(url) && isLoopback(address);
+	const whole = address.href;
 	return (
 		<Stack align="stretch" gap="medium">
 			<Text>Send this link to {name}. It works once, for seven days.</Text>
 			<div className={styles.link} data-talk-link={whole}>
 				{whole}
 			</div>
+			{local ? (
+				<>
+					<Text data-talk-local="">
+						This link works only on this device: your Pi has no address others can open. Give it one first, then
+						make the link again.
+					</Text>
+					<PublicAddressPartsAt slot="invite" />
+				</>
+			) : null}
 			<div className={styles.actions}>
 				<CopyButton hierarchy="secondary" value={whole}>
 					Copy link
 				</CopyButton>
-				<Button data-talk-done="" onClick={onDone}>
-					Done
-				</Button>
+				{onDone === undefined ? null : (
+					<Button data-talk-done="" onClick={onDone}>
+						Done
+					</Button>
+				)}
 			</div>
 		</Stack>
 	);
