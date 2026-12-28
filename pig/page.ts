@@ -7,20 +7,15 @@ import { readFile } from "node:fs/promises";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
 
-/** Answers a request for the page, read from the plugin's folder at the first one. */
-export function editorPage(): (request: HttpRequest) => Promise<HttpResponse> {
-	let made: Promise<{ readonly body: string; readonly policy: string }> | undefined;
-	return async (request) => {
-		made ??= make();
-		const { body, policy } = await made;
-		const { framer } = request;
-		const headers: Record<string, string> = {
-			"Content-Security-Policy": `${policy}; frame-ancestors 'self'${framer === undefined ? "" : ` ${framer}`}`,
-		};
-		// It names no origin but the page's own, so with a framer around Pi's page the policy speaks alone.
-		if (framer === undefined) headers["X-Frame-Options"] = "SAMEORIGIN";
-		return { kind: "html", body, headers };
+/** Answers a request for the page, read anew each time: Pi keeps this running when an update brings only another plain. */
+export async function editorPage({ framer }: HttpRequest): Promise<HttpResponse> {
+	const { body, policy } = await make();
+	const headers: Record<string, string> = {
+		"Content-Security-Policy": `${policy}; frame-ancestors 'self'${framer === undefined ? "" : ` ${framer}`}`,
 	};
+	// It names no origin but the page's own, so with a framer around Pi's page the policy speaks alone.
+	if (framer === undefined) headers["X-Frame-Options"] = "SAMEORIGIN";
+	return { kind: "html", body, headers };
 }
 
 async function make() {

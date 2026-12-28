@@ -5,6 +5,7 @@
 - Works in Pi's Mac app and in Safari: a press, a drag and a pinch on a board did nothing there.
 - Double-click edits small text too. Its own handles were in the way.
 - A new icon: the nose.
+- An update of the editor shows at once, without a restart of Pi.
 
 ## [0.1.0]
 

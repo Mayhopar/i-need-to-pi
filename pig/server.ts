@@ -57,7 +57,7 @@ export default defineFacet((host) => {
 		self.contribute(Http, {
 			csp: { "frame-src": ["'self'"] },
 			// Open to anyone who reaches Pi: it is plain and nothing else, and a frame's address carries no sign-in.
-			routes: { [`GET ${EDITOR_PATH}`]: { handler: editorPage(), public: true } },
+			routes: { [`GET ${EDITOR_PATH}`]: { handler: editorPage, public: true } },
 		});
 	});
 
