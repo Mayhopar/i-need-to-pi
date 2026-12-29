@@ -14,6 +14,7 @@ export const kit = await Promise.all([
 	import("../own.ts"),
 	import("../store.ts"),
 	import("@earendil-works/pi-roam/v1/server/sign-in"),
+	import("@earendil-works/pi-roam/v1/sign-in"),
 ]).catch(() => null);
 
 type Kit = NonNullable<typeof kit>;
@@ -89,7 +90,11 @@ export function devicesOn(t: Pick<Server, "host" | "client" | "port">) {
 	 */
 	async function device(who: Person, name: string, provider?: string, kept = vault()) {
 		const issued = provider === undefined ? undefined : await signsIn(who, provider);
-		const ctx = await linked(who, issued?.token);
+		return { ...(await deviceBy(who, name, issued?.token, kept)), signIn: issued?.signIn };
+	}
+	/** The same, by the sign-in `token` is of. */
+	async function deviceBy(who: Person, name: string, token: string | undefined, kept = vault()) {
+		const ctx = await linked(who, token);
 		const contacts = await ctx.get(own.Contacts, {});
 		const { id, seal } = (await thisDevice(kept))!;
 		await enter(kept, name, (args) => contacts.enter(args, ctx));
@@ -124,7 +129,7 @@ export function devicesOn(t: Pick<Server, "host" | "client" | "port">) {
 			return made;
 		};
 		const add = (args: Parameters<typeof contacts.add>[0]) => contacts.add(args, ctx);
-		return { ctx, contacts, id, seal, line, who, add, vault: kept, signIn: issued?.signIn };
+		return { ctx, contacts, id, seal, line, who, add, vault: kept };
 	}
 	type Owned = Awaited<ReturnType<typeof device>>;
 
@@ -148,6 +153,6 @@ export function devicesOn(t: Pick<Server, "host" | "client" | "port">) {
 	const close = async () => {
 		for (const end of ends.splice(0).reverse()) await end();
 	};
-	return { linked, device, joins, pi, enters, signsIn, endsSignIn, errors, close };
+	return { linked, device, deviceBy, joins, pi, enters, signsIn, endsSignIn, errors, close };
 }
 export type Owned = Awaited<ReturnType<ReturnType<typeof devicesOn>["device"]>>;

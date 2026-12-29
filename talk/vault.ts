@@ -1,5 +1,6 @@
 // What this browser keeps for Talk: the device's own pair of keys, in a database of the Pi's address, per person. The
-// private half can't be read out of it by the page's code either (crypto.ts makes it so). A browser that keeps nothing (a private window, storage switched off) has no device here.
+// private half can't be read out of it by the page's code either (crypto.ts makes it so). A browser that keeps nothing
+// (a private window, storage switched off) has no device here.
 
 import { newKeys } from "./crypto.ts";
 import type { Vault } from "./line.ts";

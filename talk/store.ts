@@ -367,19 +367,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(devices, (row) => inArray(row.person, persons));
 					return null;
 				}, ctx),
-			enter: ({ caller: { person, signIn, signIns }, id, seal, name, provider, isProven }, ctx) =>
+			enter: ({ caller: { person, signIn, signIns }, id, seal, name, provider: by, isProven }, ctx) =>
 				self.tx(async (tx) => {
 					const now = new Set(signIns);
 					const rows = await devicesOf(tx, [person]);
 					const known = rows.find((row) => row.id === id);
+					// A sign-in that ended just now is one Pi doesn't know: the row keeps what it was judged by.
+					const provider = by === "" && known !== undefined ? known.provider : by;
 					if (known?.signIn === signIn && known.name === name && known.provider === provider) return true;
 					if (known !== undefined && known.signIn !== signIn && !isProven) return false;
 					// A sign-in is one browser's: another device with it is this one before its storage was cleared.
 					const others = rows.filter((row) => row.id !== id && row.signIn !== signIn);
 					for (const row of rows)
 						if (row.id !== id && row.signIn === signIn) tx.delete(devices, { person, id: row.id });
-					const counts = counting(others, now);
 					if (known === undefined && others.length >= DEVICES_MAX) {
+						const counts = counting(others, now);
 						// Those without a sign-in go first, then those that wait; never one that counts.
 						const [gone] = others
 							.filter((row) => !counts.includes(row))
@@ -387,7 +389,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (gone === undefined) throw invalid("args", "talk: too many devices");
 						tx.delete(devices, { person, id: gone.id });
 					}
-					const came = known ?? { at: Date.now(), allowed: counts.length === 0, asked: 0 };
+					// By itself only the very first: where there were others it waits, whatever became of them.
+					const came = known ?? { at: Date.now(), allowed: rows.length === 0, asked: 0 };
 					tx.put(devices, { ...came, person, id, seal, name, signIn, provider });
 					return true;
 				}, ctx),
@@ -403,7 +406,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const { person } = caller;
 					const rows = await devicesOf(tx, [person]);
-					mustCount(counting(rows, new Set(caller.signIns)), caller);
+					const now = new Set(caller.signIns);
+					const counts = counting(rows, now);
+					// While none counts there is none to ask: the person's press on the waiting one itself does.
+					const own = rows.find(({ id, signIn }) => id === device && signIn === caller.signIn);
+					const isAlone = allow && counts.length === 0 && own !== undefined && isThere(own, now);
+					if (!isAlone) mustCount(counts, caller);
 					if (!rows.some(({ id }) => id === device)) throw invalid("args", "talk: no such device");
 					tx.update(devices, { person, id: device }, { asked: 0, ...(allow ? { allowed: true } : {}) });
 					return null;

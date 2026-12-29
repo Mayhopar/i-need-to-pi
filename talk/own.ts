@@ -7,7 +7,6 @@ import {
 	arr,
 	bool,
 	bytes,
-	type IdOf,
 	int,
 	method,
 	nul,
@@ -43,7 +42,6 @@ export const ConversationKind = talkPlugin.thing("conversation", {
 	},
 	placeAtLeast: admin,
 });
-export type ConversationId = IdOf<typeof ConversationKind>;
 
 /** A conversation thing's name, the same for each: an Admin of a place below may count such rows. */
 export const THING_NAME = "Conversation";
@@ -83,7 +81,7 @@ export const Box = obj({ n: int({ min: 1 }), device: Id, box: Sealed });
 export type Box = Static<typeof Box>;
 
 /** At most this many boxes in one call. */
-export const BOXES_MAX = 500;
+const BOXES_MAX = 500;
 
 export const Contact = obj({
 	thing: ThingId,
@@ -148,7 +146,10 @@ export const Contacts = talkPlugin.remote("contacts", {
 		),
 		/** The caller's own device, which doesn't count, asks to be allowed on one that does. */
 		ask: method(obj({ device: Id })),
-		/** From a device that counts: another of the person's counts from now on, or is told no. */
+		/**
+		 * From a device that counts: another of the person's counts from now on, or is told no. `allow` also for the
+		 * caller's own device, while none of the person's counts.
+		 */
 		allow: method(obj({ device: Id })),
 		refuse: method(obj({ device: Id })),
 		/** Puts `text`, chosen and maybe changed by the person, into agent chat `chat` as their own message. */
@@ -157,7 +158,7 @@ export const Contacts = talkPlugin.remote("contacts", {
 });
 
 /** The most characters a message has once sealed, its pictures' names among them. */
-export const BODY_MAX = 120_000;
+const BODY_MAX = 120_000;
 
 /** A message as the server keeps it. */
 export const Said = obj({
@@ -173,7 +174,7 @@ export type Said = Static<typeof Said>;
 export const PICTURE_MAX = 10 * 1024 * 1024;
 /** A picture goes in pieces of this size: a message above 1 MiB from a page closes its link. */
 export const PIECE = 384 * 1024;
-export const PICTURES_MAX = 10;
+const PICTURES_MAX = 10;
 export const PAGE = 50;
 
 /**

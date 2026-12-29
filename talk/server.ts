@@ -84,6 +84,16 @@ async function signInsOf(persons: readonly string[], ctx: Call): Promise<Map<str
 	return found;
 }
 
+/**
+ * The provider a device of `person`'s is judged by. A link from "Sign in another device" is made in any browser of
+ * theirs: for the Pi's owner that may be one the machine's link opened, so theirs is worth no more than that one.
+ */
+async function judgedBy(provider: string, person: PersonId, ctx: Call): Promise<string> {
+	if (provider !== "link") return provider;
+	const owner = await (await ctx.get(People, {})).owner({}, ctx);
+	return owner.person === person ? "owner" : provider;
+}
+
 /** Who calls, by which sign-in, and the sign-ins of `persons`: what the store judges a device by. */
 async function callerOf(ctx: Call, persons: readonly string[] = [personOf(ctx)]) {
 	const principal = ctx.principal;
@@ -275,17 +285,18 @@ export default defineFacet((host) => {
 					return null;
 				},
 				enter: async ({ seal: to, name, proof }, ctx) => {
-					const { caller, provider } = await callerOf(ctx);
+					const { caller, provider: by } = await callerOf(ctx);
+					const provider = await judgedBy(by, me, ctx);
 					const id = await deviceId(to);
-					const by = `${caller.signIn} ${id}`;
-					const isProven = proof !== undefined && proof === secrets.get(by);
+					const key = `${caller.signIn} ${id}`;
+					const isProven = proof !== undefined && proof === secrets.get(key);
 					if (await store.enter({ caller, provider, id, seal: to, name, isProven }, ctx)) {
-						secrets.delete(by);
+						secrets.delete(key);
 						return null;
 					}
 					// The same for each who asks until one has shown it: two tabs come in at once.
-					const secret = secrets.get(by) ?? toText(random(32));
-					secrets.set(by, secret);
+					const secret = secrets.get(key) ?? toText(random(32));
+					secrets.set(key, secret);
 					return toText(await seal(fromText(to), utf8(enterAbout(id)), fromText(secret)));
 				},
 				ask: async ({ device }, ctx) => store.ask({ caller: (await callerOf(ctx)).caller, device }, ctx),

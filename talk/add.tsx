@@ -13,7 +13,7 @@ import styles from "./talk.module.css";
 export function AddContact({ talk, own, onDone }: { talk: Held; own: OwnStanding; onDone: () => void }) {
 	const { enter, me } = talk;
 	// The person has devices, and this browser is none of them yet: whether it may count shows once it came.
-	const comes = own.kind === "new" && talk.own.some(({ counts }) => counts);
+	const comes = own.kind === "new" && talk.own.length > 0;
 	const action = useAction();
 	const { run } = action;
 	useEffect(() => {

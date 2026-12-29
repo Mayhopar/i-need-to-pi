@@ -67,6 +67,7 @@ export async function thisDevice(vault: Vault) {
 	const own = await sealOf(keys);
 	return { id: await deviceId(own), seal: own, keys };
 }
+
 /** Makes this browser a device of the person's, `ask` being own.ts's `enter`; nothing for one that keeps no keys. */
 export async function enter(
 	vault: Vault,
@@ -119,7 +120,7 @@ export type Sending = {
  * Where the device stands: `unsupported` (the browser lacks the cryptography or keeps nothing), `waits` (it doesn't
  * count), `alone` (nothing was said, and the other has no device that counts yet), `ready`.
  */
-export type Standpoint = "loading" | "unsupported" | "waits" | "alone" | "ready";
+type Standpoint = "loading" | "unsupported" | "waits" | "alone" | "ready";
 
 /** A device that came after its person's first. */
 export type Came = { readonly id: string; readonly name: string; readonly at: number; readonly mine: boolean };

@@ -169,7 +169,7 @@ function Which({ name, onPick, onClose }: { name: string; onPick: (chat: Workspa
 	);
 }
 
-export function ChatList({ chats, onPick }: { chats: readonly Chat[]; onPick: (chat: WorkspaceId) => void }) {
+function ChatList({ chats, onPick }: { chats: readonly Chat[]; onPick: (chat: WorkspaceId) => void }) {
 	return (
 		<ul className={styles.list}>
 			{chats.map(({ workspace, name, place }) => (

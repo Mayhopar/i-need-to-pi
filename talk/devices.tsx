@@ -13,12 +13,30 @@ export function NotIn({ talk, own }: { readonly talk: Held; readonly own: OwnSta
 	if (own.kind === "unsupported")
 		return <Text>This browser can't keep the keys Talk needs. Update it, or leave its private window.</Text>;
 	if (own.kind !== "waits" || id === undefined) return null;
+	// None left to ask: the person says so here.
+	if (!talk.own.some(({ counts }) => counts))
+		return (
+			<Stack align="center" data-talk-waits="alone" gap="medium">
+				<Text>
+					This browser was opened with a link, not with your account. Any program on the Pi's machine can make one.
+					None of your other devices is signed in, so nobody can allow it but you, here.
+				</Text>
+				<Button
+					data-talk-use=""
+					onClick={() => void action.run((ctx) => talk.plain.allow({ device: id }, ctx))}
+					pending={action.pending}
+				>
+					Use this browser
+				</Button>
+				<ErrorLine text={action.error} />
+			</Stack>
+		);
 	const isAsked = talk.own.some((device) => device.id === id && device.asked > 0);
 	return (
 		<Stack align="center" data-talk-waits={isAsked ? "asked" : ""} gap="medium">
 			<Text>
-				This browser was opened with a link from the Pi's machine. Any program there can make one, so it doesn't get
-				your messages by itself. Sign in with Radius here, or allow it on a device you already use.
+				This browser was opened with a link, not with your account. Any program on the Pi's machine can make one, so
+				it doesn't get your messages by itself. Sign in with Radius here, or allow it on a device you already use.
 			</Text>
 			{isAsked ? (
 				<Text>Asked. Open Pi on a device you already use and press Allow.</Text>
@@ -41,7 +59,7 @@ export function OwnAsk({ device: { id, name }, talk }: { readonly device: OwnDev
 	const action = useAction(talk.plain);
 	return (
 		<div className={styles.ask} data-talk-own-ask={id}>
-			<span>{name} was opened with a link from the Pi's machine and wants to read your messages.</span>
+			<span>{name} was opened with a link and wants to read your messages.</span>
 			<div className={styles.buttons}>
 				<Button
 					data-talk-allow=""

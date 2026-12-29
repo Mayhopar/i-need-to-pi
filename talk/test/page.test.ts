@@ -518,6 +518,8 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 					await mac.contacts.remove({ thing: mac.contacts.rows.value![0]!.thing, chats: [] }, mac.ctx);
 					await until("no contact", () => mac.contacts.rows.value?.length === 0);
 					await people.endsSignIn(page.as, signIn);
+					// Pi's page then loads itself again, signed out: a new address before that is lost to it.
+					await browser.wait(`document.documentElement.hasAttribute("data-pi-roam-signed-out")`);
 				};
 				const first = await signsIn();
 				await adds("Kim");
@@ -529,6 +531,35 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 					return own.length === 2 && own.every(({ counts }) => counts);
 				});
 			});
+
+		it("a browser by a link with no other device of his left says so, and comes in by a press", async () => {
+			await opened(testing.owner);
+			const { browser } = page;
+			const mac = await people.device(page.as, "Chrome on Mac", "radius");
+			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
+			const { thing } = await mac.add({ person: kim.who.person });
+			const hers = await kim.line(thing);
+			await until("her side ready", () => hers.state.kind === "ready");
+			await hers.send("still here");
+			const { token } = await people.signsIn(page.as, "owner");
+			await browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
+			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector("[data-talk-waits]") !== null`);
+			await people.endsSignIn(page.as, mac.signIn!);
+			await browser.wait(`document.querySelector('[data-talk-waits="alone"]') !== null`);
+			// Also after a reload.
+			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector('[data-talk-waits="alone"]') !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-talk-waits] :not(:has(*))").textContent`),
+				"This browser was opened with a link, not with your account. Any program on the Pi's machine can make one. None of your other devices is signed in, so nobody can allow it but you, here.",
+			);
+			assert.equal(await browser.text("[data-talk-use]"), "Use this browser");
+			assert.equal(await browser.evaluate(`document.body.innerText.includes("still here")`), false);
+			await shot("25-alone");
+			await browser.click("[data-talk-use]");
+			await browser.wait(`${saying("[data-talk-message]", "still here")} !== undefined`);
+		});
 
 		it("a browser opened by a link from the machine says so, asks, and is let in from the sidebar", async () => {
 			await opened(testing.owner);
@@ -543,7 +574,7 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
 			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
 			await browser.wait(
-				`document.querySelector("[data-talk-waits]")?.innerText.includes("opened with a link from the Pi's machine") === true`,
+				`document.querySelector("[data-talk-waits]")?.innerText.includes("This browser was opened with a link, not with your account. Any program on the Pi's machine can make one, so it doesn't get your messages by itself. Sign in with Radius here, or allow it on a device you already use.") === true`,
 			);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-talk]").innerText.includes("before this browser")`),
@@ -578,7 +609,9 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await until("it waiting", () => line.state.kind === "waits");
 			const asked = `document.querySelector("[data-talk-own-ask]")`;
 			await other.contacts.ask({ device: other.id }, other.ctx);
-			await browser.wait(`${asked}?.innerText.includes("Safari on Mac was opened with a link") === true`);
+			await browser.wait(
+				`${asked}?.innerText.includes("Safari on Mac was opened with a link and wants to read your messages.") === true`,
+			);
 			await shot("24-ask");
 			await browser.click("[data-talk-own-ask] [data-talk-refuse]");
 			await browser.wait(`${asked} === null`);

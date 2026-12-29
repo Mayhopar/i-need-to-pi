@@ -14,7 +14,7 @@ import { devicesOn, kit, type Owned, type Person, type Server, texts } from "./k
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are needed" : false }, () => {
-	const [v1, testing, server, sessions, own, stores] = kit!;
+	const [v1, testing, server, sessions, own, stores, , { MySignIns }] = kit!;
 	const context = v1.BACKGROUND_CONTEXT;
 	let t: Server;
 	let oleg: Person;
@@ -181,6 +181,87 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		await counts(first);
 		const second = await device(oleg, "Other", "owner");
 		await waits(second);
+	});
+
+	it("a link the machine's browser makes for another device waits too, a contact's own doesn't", async () => {
+		const { mac, thing, kim, hers } = await together();
+		await hers.send("one");
+		// As Pi's settings do it: Sign in another device, pressed in the browser the machine's link opened.
+		const { token } = await people.signsIn(oleg, "owner");
+		const byMachine = await people.linked(oleg, token);
+		const mine = await byMachine.get(MySignIns, {});
+		const { url } = await mine.linkDevice({ origin: `http://127.0.0.1:${t.port}` }, byMachine);
+		const [address, secret] = url.split("#");
+		const answer = await fetch(address!, { method: "POST", body: JSON.stringify({ token: secret }) });
+		const second = await people.deviceBy(oleg, "Second", ((await answer.json()) as { token: string }).token);
+		await stands(await second.line(thing), "waits");
+		await waits(second);
+		await mac.contacts.allow({ device: second.id }, mac.ctx);
+		await says(await second.line(thing), "one");
+		// Nothing on the Pi's machine signs in as her.
+		await says(await (await device(kim, "Phone", "link")).line(thing), "one");
+	});
+
+	it("with none of his devices left a browser by a link comes in only by a press", async () => {
+		const mac = await device(oleg, "Mac", "radius");
+		const kim = await device(await testing.person(t, { name: "Kim" }, context), "Laptop");
+		const { thing } = await mac.add({ person: kim.who.person });
+		const hers = await kim.line(thing);
+		await stands(hers, "ready");
+		await hers.send("one");
+		const [linked, other] = [await device(oleg, "Linked", "owner"), await device(oleg, "Other", "owner")];
+		const line = await linked.line(thing);
+		await linked.contacts.ask({ device: linked.id }, linked.ctx);
+		await until("the ask", () => (ownRow(mac, linked.id)?.asked ?? 0) > 0);
+		await mac.contacts.refuse({ device: linked.id }, mac.ctx);
+		const press = (who: Owned, id = who.id) => who.contacts.allow({ device: id }, who.ctx);
+		await assert.rejects(press(linked), /does not count/);
+
+		await people.endsSignIn(oleg, mac.signIn!);
+		await until("the Mac out", () => ownRow(linked, mac.id)?.counts === false);
+		// Reloaded, under another name, or with its storage cleared: it waits as before, and so does one that comes now.
+		await linked.contacts.enter({ seal: linked.seal, name: "Linked" }, linked.ctx);
+		await linked.contacts.enter({ seal: linked.seal, name: "Linked anew" }, linked.ctx);
+		await until("its new name", () => ownRow(linked)?.name === "Linked anew");
+		const late = await device(oleg, "Late", "owner");
+		await late.contacts.enter({ seal: await sealOf(await newKeys()), name: "Late, cleared" }, late.ctx);
+		await until("it in the old one's place", () => ownRow(linked, late.id) === undefined);
+		await until("four, none counting", () => {
+			const all = linked.contacts.own.value ?? [];
+			return all.length === 4 && all.every(({ counts }) => !counts);
+		});
+		assert.equal(line.state.kind, "waits");
+		assert.deepEqual(line.state.messages, []);
+
+		// Each for itself alone, and of two at once one.
+		await assert.rejects(press(linked, other.id), /does not count/);
+		const both = await Promise.allSettled([press(linked), press(other)]);
+		assert.deepEqual(both.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+		const [one, two] = both[0]!.status === "fulfilled" ? [linked, other] : [other, linked];
+		await counts(one);
+		await waits(two);
+		await assert.rejects(press(two), /does not count/);
+		await says(await one.line(thing), "one");
+		// With the account there again nothing is to press.
+		await says(await (await device(oleg, "Phone", "radius")).line(thing), "one");
+	});
+
+	it("a device whose sign-in Pi doesn't know any more keeps the provider it had", async () => {
+		const mac = await device(oleg, "Mac", "radius");
+		const linked = await device(oleg, "Linked", "owner");
+		const kept = () =>
+			t.host.root(async (ctx) => {
+				const store = await ctx.get(stores.TalkStore, {});
+				const caller = { person: oleg.person, signIn: linked.signIn!, signIns: [] };
+				const row = { id: linked.id, seal: linked.seal, name: "Late", provider: "", isProven: false };
+				assert.equal(await store.enter({ caller, ...row }, ctx), true);
+				const { items } = await store.devices.of.page({ persons: [oleg.person] }, 50, ctx);
+				return items.find(({ id }) => id === linked.id);
+			}, context);
+		await waits(linked);
+		const row = await kept();
+		assert.deepEqual([row?.name, row?.provider, row?.allowed], ["Late", "owner", false]);
+		await counts(mac);
 	});
 
 	it("a device that signs in anew is the same one, and nobody passes for it by its public key", async () => {

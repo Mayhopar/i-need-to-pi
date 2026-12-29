@@ -1,6 +1,6 @@
 // How the page's components hold Talk: the contacts, a conversation's line for as long as something shows it, and the
-// two things a page does with nothing on screen: this browser comes into the person's devices, and keys a device lacks are
-// sealed for it.
+// two things a page does with nothing on screen: this browser comes into the person's devices, and keys a device lacks
+// are sealed for it.
 
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
@@ -53,7 +53,7 @@ export function useTalk() {
 export type Held = NonNullable<ReturnType<typeof useTalk>>;
 
 /**
- * How this browser stands among the person's own devices: `new` (not one of them yet), `waits` (opened by the machine's
+ * How this browser stands among the person's own devices: `new` (not one of them yet), `waits` (opened with a
  * link, and not allowed), `in`.
  */
 export type OwnStanding = {

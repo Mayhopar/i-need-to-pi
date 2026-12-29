@@ -125,7 +125,7 @@ The people you build with, in the sidebar under your chats, and a private conver
 
 - **Bring someone into a chat:** drag them onto it, and say whether they watch, take part or work on it.
 - **Text, code, links and screenshots.** Send to Pi passes a message on to an agent.
-- **Your agents can't read it.** Messages are encrypted on your device and opened on theirs. [What that protects, and what not](talk/README.md#what-it-protects-and-what-not).
+- **Not for your agents.** Messages are encrypted on your device and opened on theirs. An agent that looks in Pi's files finds nothing it can read. [What that protects, and what not](talk/README.md#what-it-protects-and-what-not).
 
 ## Pipeline
 

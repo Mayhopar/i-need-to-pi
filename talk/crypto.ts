@@ -5,7 +5,7 @@
 //   AES-256-GCM.
 // - A message or a picture is encrypted with its conversation's key by AES-256-GCM, what it belongs to authenticated.
 
-export type Bytes = Uint8Array<ArrayBuffer>;
+type Bytes = Uint8Array<ArrayBuffer>;
 
 const { subtle } = globalThis.crypto;
 

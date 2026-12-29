@@ -13,26 +13,29 @@ Your contacts see you, your conversation and the chats you shared with them. The
 
 ## New devices
 
-The key to your conversations stays in the browser, so a new one has to be let in.
+Pi's sign-in says who someone is: a browser signed in as Kim is Kim's. You both see a line in the conversation when one of you is on a new device.
 
-- **A contact's new device:** your conversation says so, with **Allow** and **Not them**. Allow gives it everything said so far.
-- **Your own:** press Allow in the sidebar on a device you already use, or type your **recovery code** on the new one. You get the code once, before your first contact. **Your devices…** under + makes a new one, and removes a device you lost.
-- **Compare the number before you press Allow.** The new device shows one, and so does the question. If they differ, someone else is asking under its name: press Not them. The new device then asks you whether it was really allowed, before it shows or sends anything.
-- **All devices and the code lost:** **Start over**. Your old messages are gone for you. Your contacts are told, and go on once they say so.
+- **A contact's new device, and yours signed in with Radius:** nothing to press. It writes and reads what is new at once. The old messages come as soon as a device of either of you that has the key opens Pi.
+- **Yours opened with a link** waits. Any program on the Pi's machine can make a sign-in link of yours, and agents do, to look at pages. Press **Ask my other devices** there, then **Allow** in the sidebar on a device you already use. **Not me** refuses it; it may ask again. A link from **Sign in another device** waits too, since a browser opened by the machine's link can make one.
+- **Only your very first browser** comes in by itself however it was opened. One opened with a link when you had others waits, whatever becomes of those.
+- **With none of your other devices signed in** there is nobody to ask. The waiting browser says so, and you press **Use this browser** there. Signed in with Radius there is nothing to press.
+- **A lost device:** end its sign-in in **Your settings → Sign-ins and security → Sign-ins**, and with Radius sign it out there too. It gets nothing written afterwards. The old messages it had stay on it.
 
-**Your contacts should sign in with Radius.** That is how Pi knows them again on another device. Someone who joined by the link without an account is known only by that browser: if it is lost, remove them and invite them again.
+If neither of you has a device with the key any more, the old messages are gone.
 
-**Check it's them…** in a conversation's ⋯ menu shows a number and both sides' devices, the same for both of you. Go through them together once, in person or on a call you trust. Whoever opens the invite link first is the contact, and this is how you make sure it was the right person: a device neither of you knows is someone else's.
+**Your contacts should sign in with Radius.** That is how Pi knows them again on another device. Someone who joined by the link without an account is known only by that browser: if it is lost, remove them and invite them again. Whoever opens an invite link first is the contact, so send it where only they read it.
 
 ## What it protects, and what not
 
-Messages and pictures are encrypted on your device and opened on your contact's. Your Pi's server, its backups, Radius, your agents and their models get only what they can't read. An agent has no tool for Talk, and one that looks in Pi's files finds nothing it can open. One that changes them can't let a device in, read what you say or write in your name: your pages check every device, key and message against what your own devices signed and what they saw before, and say so when something doesn't fit.
+Messages and pictures are encrypted on your device and opened on your contact's. Pi's server, its backups, Radius, your agents and their models get only what they can't read. An agent has no tool for Talk, and one that looks in Pi's files finds nothing it can open. A message that was changed is shown as broken.
 
-**It does not protect you from whoever can change the page itself:** the owner of the Pi, a plugin installed on it, or an agent you let edit plugins. Nor from a program that takes over your browser or its stored profile.
+**Pi's word is what it rests on.** Pi runs where your agents do. An agent, or anyone, who sets out to change Pi's store, its files or Talk's code is not kept out. Nor is a plugin you install, or a program that takes over your browser or its stored profile.
 
-Pi's server still knows who talks to whom, when and how much, and what the devices call themselves. An agent with a shell on the Pi's machine, or one you made Admin of Global, could open an invite link before the person does (it then stands among their devices under **Check it's them…**, and the person is told that a device was there before theirs), leave messages out, or delete a conversation. Signed in as you it can ask to be let in, which is what the numbers are for.
+**A browser opened with a link is signed in as you.** It doesn't get your messages while it waits, but it can do what you can in Pi. A program signed in as you by such a link could end your devices' sign-ins and press **Use this browser** itself: it sets out to, and is not kept out. You would find yourself signed out everywhere, and a new device named in your conversations. It could also delete a conversation, or open an invite link before the person does.
 
-There is no new key for every message, as Signal has: a device you let in later has to read the old ones. Whoever steals a device with its keys can read what it could read. The encryption is made of standard parts (HPKE, AES-256-GCM, Ed25519, X25519) with what the browser has, but the design is this plugin's own and **nobody outside has audited it**. What you write in an agent's chat still goes to the agent, as ever.
+Pi's server knows who talks to whom, when and how much, and what the devices call themselves. It could leave out, delay or reorder messages.
+
+There is no new key for every message, as Signal has: a device that comes later has to read the old ones. Whoever steals a device with its keys can read what it could read. The encryption is made of standard parts (HPKE, X25519, AES-256-GCM) with what the browser has, but the design is this plugin's own and **nobody outside has audited it**. What you write in an agent's chat still goes to the agent, as ever.
 
 It needs a browser of 2025 or later, and one that keeps data: not a private window.
 

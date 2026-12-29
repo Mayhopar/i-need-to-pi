@@ -13,18 +13,18 @@ export type Device = {
 	readonly at: number;
 	/** The sign-in it uses now. */
 	readonly signIn: string;
-	/** That sign-in's provider; "": Pi's sign-ins don't know it (another plugin's authenticator, a test's). */
+	/**
+	 * That sign-in's provider, "owner" also for a link the Pi's owner made in a browser of theirs (server.ts); "": Pi's
+	 * sign-ins don't know it (another plugin's authenticator, a test's).
+	 */
 	readonly provider: string;
-	/** It came first, or was allowed on one that counts. */
+	/** It came as the person's very first, was allowed on one that counts, or by its own press while none did. */
 	readonly allowed: boolean;
 	/** When it asked to be allowed; 0: it doesn't. */
 	readonly asked: number;
 };
 
-/**
- * A sign-in through the account, or by a link the person made on their own page; not the machine's link, which any
- * program on the Pi's machine can make.
- */
+/** A sign-in through the account, or by a link only the person can have made; not one any program on the Pi's machine can make. */
 export const isAccount = (provider: string): boolean => provider !== "" && provider !== "owner";
 
 /** Whether the device's sign-in is there still; `signIns`: the ids of those there are now. */
