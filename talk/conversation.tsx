@@ -145,9 +145,17 @@ function Messages({
 		const [from, to] = [messages[at]?.at ?? 0, messages[at + 1]?.at ?? Number.POSITIVE_INFINITY];
 		return news
 			.filter((device) => device.at >= from && device.at < to)
-			.map((device) => <NewDevice device={device} key={device.id} name={contact.name} />);
+			.map((device) => <NewDevice device={device} key={`${device.at} ${device.name}`} name={contact.name} />);
 	};
-	const newest = messages.at(-1)?.seq ?? 0;
+	// What can't be read yet isn't seen, nor what came after it.
+	const locked = messages.findIndex(({ kind, seq }) => kind === "locked" && seq > contact.seen);
+	// Known only once everything not seen is loaded.
+	const isShort = older && (messages[0]?.seq ?? 0) > contact.seen + 1;
+	const newest = isShort ? 0 : ((locked === -1 ? messages : messages.slice(0, locked)).at(-1)?.seq ?? 0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `messages` goes on with the next page, and asks again after one that failed
+	useEffect(() => {
+		if (isShort) line.older().catch(() => {});
+	}, [isShort, line, messages]);
 	useEffect(() => {
 		if (newest === 0) return;
 		const look = () => {
@@ -287,7 +295,7 @@ function Told({ messages, name }: { readonly messages: readonly Shown[]; readonl
 /** Said to both, where it came: a sign-in is Pi's word, and this is how one nobody made shows. */
 function NewDevice({ device, name }: { readonly device: Came; readonly name: string }) {
 	return (
-		<li className={styles.day} data-talk-new-device={device.id}>
+		<li className={styles.day} data-talk-new-device="">
 			{device.mine ? "You are" : `${name} is`} on a new device: {device.name}
 		</li>
 	);

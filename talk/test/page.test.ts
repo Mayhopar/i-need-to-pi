@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { deviceId, newKeys, sealOf } from "../crypto.ts";
 import type { Line } from "../line.ts";
 import { devicesOn, kit, type Owned } from "./kit.ts";
 
@@ -53,6 +54,17 @@ function hurried(page: Page, shot: (name: string) => Promise<void>): void {
 	};
 }
 
+/** Presses the element of `selector` that says `words`. */
+async function pressOn(page: Page, selector: string, words: string): Promise<void> {
+	await page.browser.wait(`${saying(selector, words)} !== undefined`);
+	await page.browser.evaluate(
+		`document.querySelectorAll("[data-test-press]").forEach((e) => e.removeAttribute("data-test-press"))`,
+	);
+	await page.browser.evaluate(`${saying(selector, words)}.setAttribute("data-test-press", "")`);
+	await page.browser.settled("[data-test-press]");
+	await page.browser.click("[data-test-press]");
+}
+
 for (const look of ["desktop-light", "desktop-dark"] as const) {
 	describe(`Talk on a page (${look})`, { skip }, () => {
 		const [v1, testing, server, sessions] = kit!;
@@ -65,15 +77,7 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 		const shot = async (name: string) => {
 			if (SHOTS !== undefined) await page.browser.screenshot(`${SHOTS}/${look}-${name}.png`);
 		};
-		const press = async (selector: string, words: string) => {
-			await page.browser.wait(`${saying(selector, words)} !== undefined`);
-			await page.browser.evaluate(
-				`document.querySelectorAll("[data-test-press]").forEach((e) => e.removeAttribute("data-test-press"))`,
-			);
-			await page.browser.evaluate(`${saying(selector, words)}.setAttribute("data-test-press", "")`);
-			await page.browser.settled("[data-test-press]");
-			await page.browser.click("[data-test-press]");
-		};
+		const press = (selector: string, words: string) => pressOn(page, selector, words);
 		const until = async (what: string, check: () => boolean | undefined) => {
 			const end = Date.now() + 15_000;
 			while (check() !== true) {
@@ -428,7 +432,7 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 
 for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 	describe(`the contact's own page, and a new device of the owner's (${look})`, { skip }, () => {
-		const [v1, testing] = kit!;
+		const [v1, testing, , , , stores] = kit!;
 		const context = v1.BACKGROUND_CONTEXT;
 		const phone = look.startsWith("phone");
 		let page: Page;
@@ -495,12 +499,6 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			it("a browser that signs in anew adds a contact, with none left", async () => {
 				await opened(testing.owner);
 				const { browser } = page;
-				const signsIn = async () => {
-					const { token, signIn } = await people.signsIn(page.as, "radius");
-					await browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
-					await page.open("/?app=pi.coding.app");
-					return signIn;
-				};
 				const adds = async (name: string) => {
 					await browser.wait(`document.querySelector("[data-talk-add]") !== null`);
 					await browser.click("[data-talk-add]");
@@ -517,20 +515,210 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 					await until("the contact", () => mac.contacts.rows.value?.length === 1);
 					await mac.contacts.remove({ thing: mac.contacts.rows.value![0]!.thing, chats: [] }, mac.ctx);
 					await until("no contact", () => mac.contacts.rows.value?.length === 0);
-					await people.endsSignIn(page.as, signIn);
-					// Pi's page then loads itself again, signed out: a new address before that is lost to it.
-					await browser.wait(`document.documentElement.hasAttribute("data-pi-roam-signed-out")`);
+					await signsOut(signIn);
 				};
-				const first = await signsIn();
+				const first = await signsIn("radius", "/?app=pi.coding.app");
 				await adds("Kim");
 				await leaves(first);
-				await signsIn();
+				await signsIn("radius", "/?app=pi.coding.app");
 				await adds("Leo");
 				await until("it the same device, counting", () => {
 					const own = mac.contacts.own.value ?? [];
 					return own.length === 2 && own.every(({ counts }) => counts);
 				});
 			});
+
+		/** Opens the conversation signed in anew by `provider`. */
+		const signsIn = async (provider: string, path: string) => {
+			const { token, signIn } = await people.signsIn(page.as, provider);
+			await page.browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
+			await page.open(path);
+			return signIn;
+		};
+		const signsOut = async (signIn: string) => {
+			await people.endsSignIn(page.as, signIn);
+			// Pi's page then loads itself again, signed out: a new address before that is lost to it.
+			await page.browser.wait(`document.documentElement.hasAttribute("data-pi-roam-signed-out")`);
+		};
+
+		if (look === "desktop-light") {
+			it("a message that can't be read yet stays unread", async () => {
+				await opened(testing.owner);
+				const { browser } = page;
+				const mac = await people.device(page.as, "Mac", "radius");
+				const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
+				const { thing } = await mac.add({ person: kim.who.person });
+				const hers = await kim.line(thing);
+				await until("her side ready", () => hers.state.kind === "ready");
+				const row = () => mac.contacts.rows.value?.[0];
+				await hers.send("the server is down");
+				hers.close();
+				const address = `/w/${await people.pi()}/t/${thing}?app=pi.coding.app`;
+				await signsIn("radius", address);
+				await browser.wait(`document.querySelector('[data-talk-message="locked"]') !== null`);
+				// What comes after it can be read, and is shown.
+				const again = await people.device(kim.who, "Phone", "radius");
+				const line = await again.line(thing);
+				await until("her phone ready", () => line.state.kind === "ready");
+				await line.send("call me");
+				await browser.wait(`${saying("[data-talk-message]", "call me")} !== undefined`);
+				await new Promise((resolve) => setTimeout(resolve, 700));
+				assert.deepEqual([row()?.unread, row()?.seen], [true, 0]);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-unread]") !== null`), true);
+				// Opened anew with more after it than one page of messages.
+				for (let at = 1; at <= 55; at++) await line.send(`and ${at}`);
+				await page.open(address);
+				await browser.wait(`${saying("[data-talk-message]", "and 55")} !== undefined`);
+				await new Promise((resolve) => setTimeout(resolve, 1000));
+				assert.deepEqual([row()?.unread, row()?.seen], [true, 0]);
+				// The key comes: read, and seen.
+				await kim.line(thing);
+				await browser.wait(`${saying("[data-talk-message]", "the server is down")} !== undefined`);
+				await until("it seen", () => row()?.unread === false && row()?.seen === 57);
+			});
+
+			it("a message still on its way is said so after coming back, and one deleted is never sent", async () => {
+				await opened(testing.owner);
+				const { browser } = page;
+				await signsIn("radius", "/?app=pi.coding.app");
+				const mac = await people.device(page.as, "Mac", "radius");
+				const talks: ThingId[] = [];
+				const lines: Line[] = [];
+				for (const name of ["Kim", "Leo"]) {
+					const their = await people.device(await testing.person(page.server, { name }, context), "Laptop");
+					const { thing } = await mac.add({ person: their.who.person });
+					talks.push(thing);
+					lines.push(await their.line(thing));
+				}
+				const hers = lines[0]!;
+				const go = async (at: number) => {
+					const link = `document.querySelector('[data-talk-contact="${talks[at]}"] a')`;
+					await browser.wait(`${link} !== null`);
+					await browser.evaluate(`${link}.click()`);
+					await browser.wait(
+						`document.querySelector('[data-talk="ready"] h2')?.textContent === ${JSON.stringify(["Kim", "Leo"][at])}`,
+					);
+				};
+				const sending = `document.querySelector("[data-talk-sending]")`;
+				/** Sends a picture that waits before it goes up, until the page's `gate` is let go. */
+				const sends = async (text: string) => {
+					await browser.evaluate(`(async () => {
+						const real = window.realEncrypt ??= crypto.subtle.encrypt.bind(crypto.subtle);
+						const held = new Promise((go, fail) => { window.gate = { go, fail }; });
+						held.catch(() => {});
+						crypto.subtle.encrypt = async (...args) => { await held; return real(...args); };
+						const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+						const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+						const data = new DataTransfer();
+						data.items.add(new File([blob], "x.png", { type: "image/png" }));
+						document.querySelector("[data-talk-messages]")
+							.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
+					})()`);
+					await browser.wait(`document.querySelector("[data-talk-draft] img") !== null`);
+					await browser.type('[data-talk] [role="textbox"]', text);
+					await browser.enter();
+					await browser.wait(`${sending} !== null`);
+				};
+				await go(0);
+				await sends("on its way");
+				await go(1);
+				await go(0);
+				await browser.wait(`${sending} !== null`);
+				assert.match((await browser.evaluate(`${sending}.textContent`)) as string, /Sending the picture…/);
+				await browser.evaluate("window.gate.go()");
+				await browser.wait(`${sending} === null`);
+				await until("it with her", () => hers.state.messages.length === 1);
+
+				// Let go while another conversation is open: it is there as one comes back, once.
+				await sends("while away");
+				await go(1);
+				await browser.evaluate("window.gate.go()");
+				await until("it with her too", () => hers.state.messages.length === 2);
+				await go(0);
+				await browser.wait(`document.querySelectorAll("[data-talk-message]").length === 2`);
+				await browser.wait(`${sending} === null`);
+
+				await sends("I regret this");
+				await go(1);
+				await go(0);
+				await browser.wait(`${sending} !== null`);
+				assert.match((await browser.evaluate(`${sending}.textContent`)) as string, /Sending the picture…/);
+				await browser.evaluate(`window.gate.fail(new Error("no"))`);
+				await browser.wait(`${sending}?.textContent.includes("Not sent.") === true`);
+				await browser.evaluate("crypto.subtle.encrypt = window.realEncrypt");
+				await go(1);
+				await go(0);
+				await pressOn(page, "[data-talk-sending] button", "Delete");
+				await browser.wait(`${sending} === null`);
+				await browser.type('[data-talk] [role="textbox"]', "after it");
+				await browser.enter();
+				await until("what came after", () => hers.state.messages.at(-1)?.text === "after it");
+				assert.deepEqual(
+					hers.state.messages.map(({ text }) => text),
+					["on its way", "while away", "after it"],
+				);
+			});
+
+			it("the browser over the limit is told so", async () => {
+				await opened(testing.owner);
+				const { browser } = page;
+				const mac = await people.device(page.as, "Mac", "radius");
+				const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
+				const { thing } = await mac.add({ person: kim.who.person });
+				const address = `/w/${await people.pi()}/t/${thing}?app=pi.coding.app`;
+				const signIn = await signsIn("radius", address);
+				await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
+				await signsOut(signIn);
+				// With the Mac fifty others, of which one is let go again.
+				const others = await Promise.all(
+					Array.from({ length: 49 }, async (_each, at) => ({
+						...(await people.signsIn(page.as, "radius")),
+						seal: await sealOf(await newKeys()),
+						name: `Browser ${at}`,
+					})),
+				);
+				await page.server.host.root(async (ctx) => {
+					const store = await ctx.get(stores.TalkStore, {});
+					const signIns = [mac.signIn!, ...others.map((each) => each.signIn)];
+					for (const { signIn: its, seal, name } of others) {
+						const caller = { person: page.as.person, signIn: its, signIns };
+						const as = { provider: "radius", isProven: true, adds: false };
+						await store.enter({ caller, id: await deviceId(seal), seal, name, ...as }, ctx);
+					}
+				}, context);
+				const told = `document.querySelector("[data-talk-state]")?.innerText`;
+				const words =
+					"You use Talk on 50 browsers. End a sign-in you no longer need under Your settings → Sign-ins and security.";
+				// This one was there before; one that never was is told the same.
+				await signsIn("radius", address);
+				await browser.wait(`${told}?.includes(${JSON.stringify(words)}) === true`);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-waits]")`), null);
+				await assert.rejects(people.device(page.as, "New", "radius"), /too many devices/);
+				// One by a link waits as ever, and can't be allowed.
+				const linked = await people.device(page.as, "Linked", "owner");
+				await assert.rejects(mac.contacts.allow({ device: linked.id }, mac.ctx), /too many devices/);
+				await people.endsSignIn(page.as, others[0]!.signIn);
+				await page.open(address);
+				await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
+			});
+
+			it("the first contact is added at once on a browser opened by a link", async () => {
+				await opened(testing.owner);
+				const { browser } = page;
+				await signsIn("owner", "/?app=pi.coding.app");
+				await browser.wait(`document.querySelector("[data-talk-add]") !== null`);
+				await browser.click("[data-talk-add]");
+				await browser.wait(`document.querySelector("[data-talk-name]") !== null`);
+				await browser.type("[data-talk-name]", "Kim");
+				await browser.click("[data-talk-invite]");
+				await browser.wait(`document.querySelector("[data-talk-link]") !== null`);
+				await browser.click("[data-talk-done]");
+				await browser.wait(`${saying("[data-talk-contact]", "Kim")} !== undefined`);
+				await browser.evaluate(`document.querySelector("[data-talk-contact] a").click()`);
+				await browser.wait(`document.querySelector('[data-talk-state="invited"]') !== null`);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-waits]")`), null);
+			});
+		}
 
 		it("a browser by a link with no other device of his left says so, and comes in by a press", async () => {
 			await opened(testing.owner);

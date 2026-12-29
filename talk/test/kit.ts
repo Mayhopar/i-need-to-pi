@@ -86,22 +86,23 @@ export function devicesOn(t: Pick<Server, "host" | "client" | "port">) {
 
 	/**
 	 * A device of `who`'s, in their list: its store and its link. Without `provider` its sign-in is one Pi doesn't know:
-	 * it counts as the person's first, or once allowed. `kept`: the store of a browser that signs in anew.
+	 * it counts as the person's first, or once allowed. `kept`: the store of a browser that signs in anew. `adds`: the
+	 * person is adding a contact on it.
 	 */
-	async function device(who: Person, name: string, provider?: string, kept = vault()) {
+	async function device(who: Person, name: string, provider?: string, kept = vault(), adds = provider === undefined) {
 		const issued = provider === undefined ? undefined : await signsIn(who, provider);
-		return { ...(await deviceBy(who, name, issued?.token, kept)), signIn: issued?.signIn };
+		return { ...(await deviceBy(who, name, issued?.token, kept, adds)), signIn: issued?.signIn };
 	}
 	/** The same, by the sign-in `token` is of. */
-	async function deviceBy(who: Person, name: string, token: string | undefined, kept = vault()) {
+	async function deviceBy(who: Person, name: string, token: string | undefined, kept = vault(), adds = false) {
 		const ctx = await linked(who, token);
 		const contacts = await ctx.get(own.Contacts, {});
 		const { id, seal } = (await thisDevice(kept))!;
-		await enter(kept, name, (args) => contacts.enter(args, ctx));
+		await enter(kept, name, (args) => contacts.enter({ ...args, adds }, ctx));
 		/** The conversation `thing` as this device has it. */
 		const line = async (thing: ThingId) => {
 			const talk = await ctx.get(own.Conversation, { thing });
-			const states = [talk.about, talk.devices, talk.boxes, talk.last] as const;
+			const states = [talk.about, talk.devices, talk.came, talk.boxes, talk.last] as const;
 			const made = new Line({
 				...{ thing, me: who.person, vault: kept },
 				wire: {
@@ -115,13 +116,15 @@ export function devicesOn(t: Pick<Server, "host" | "client" | "port">) {
 				onError: (error) => errors.push(error),
 			});
 			const see = () => {
-				const [about, devices, boxes, last] = states.map((state) => state.value) as [
+				const [about, devices, came, boxes, last] = states.map((state) => state.value) as [
 					typeof talk.about.value,
 					typeof talk.devices.value,
+					typeof talk.came.value,
 					typeof talk.boxes.value,
 					typeof talk.last.value,
 				];
-				if (about && devices && boxes && last !== undefined) made.see({ about, devices, boxes, last });
+				if (about && devices && came && boxes && last !== undefined)
+					made.see({ about, devices, came, boxes, last });
 			};
 			for (const state of states) (await state.watch(ctx)).start(async () => see());
 			see();

@@ -13,7 +13,7 @@ import {
 	forbidden,
 	type InviteId,
 	invalid,
-	PersonId,
+	type PersonId,
 	type PiRoamPrincipal,
 	reportError,
 	sessionOf,
@@ -41,7 +41,7 @@ import { counting, type Device, enterAbout, isThere } from "./devices.ts";
 import { messages } from "./messages.ts";
 import { type Box, Contacts, Conversation, ConversationKind, THING_NAME } from "./own.ts";
 import { talkPlugin } from "./plugin.ts";
-import { CONVERSATIONS_MAX, type Pair, serveStore, TalkStore } from "./store.ts";
+import { CONVERSATIONS_MAX, type Pair, ROWS_MAX, serveStore, TalkStore } from "./store.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 /** More than a Pi ever has: people times their browsers. */
@@ -64,11 +64,11 @@ function lacking(boxes: readonly Box[], devices: readonly Device[]) {
 	return devices.some(({ id }) => keys.some((n) => !has.has(`${n} ${id}`)));
 }
 
-/** What every page's objects share: who has this Pi open, once however many tabs, and the sign-ins there are. */
+/** What every page's objects share: the sign-ins that have this Pi open, once however many tabs, and those there are. */
 const Here = talkPlugin.local("here", {
 	version: 1,
 	params: {},
-	members: { people: arr(PersonId), signIns: arr(str()) },
+	members: { open: arr(str()), signIns: arr(str()) },
 });
 
 /** The sign-ins there are now of `persons`, by their id; read anew, since a call may come just as one ended. */
@@ -112,8 +112,10 @@ export default defineFacet((host) => {
 			[self.liveQuery(self.get(SignIns, {}).rows.all, {}, { first: SIGN_INS_MAX })],
 			([{ rows }]) => rows.map(({ signIn }) => signIn as string).sort(),
 		),
-		people: self.derive([host.references(Contacts)], ([held]) =>
-			[...new Set(held.flatMap(({ principal }) => (principal?.kind === "person" ? [principal.person] : [])))].sort(),
+		open: self.derive([host.references(Contacts)], ([held]) =>
+			[
+				...new Set(held.flatMap(({ principal }) => (principal?.kind === "person" ? (principal.signIn ?? []) : []))),
+			].sort(),
 		),
 	}));
 
@@ -162,9 +164,9 @@ export default defineFacet((host) => {
 			const devices = self.liveQuery(store.devices.of, people, { first: 10_000 });
 			const things = self.derive([mine], ([pairs]) => ({ things: pairs.map(({ thing }) => thing) }));
 			const boxes = self.liveQuery(store.boxes.of, things, { first: 20_000 });
-			const { people: present, signIns } = self.get(Here, {});
+			const { open: present, signIns } = self.get(Here, {});
 			const runtime = self.registry(ServerRuntime);
-			/** What a browser has to open to go on as a device that is there, by its sign-in and that device. */
+			/** What a browser has to open to come in as a device, by its sign-in and that device. */
 			const secrets = new Map<string, string>();
 			const mustOwn = async (thing: ThingId, ctx: Call): Promise<Pair> => {
 				const pair = await store.pair({ thing }, ctx);
@@ -208,8 +210,10 @@ export default defineFacet((host) => {
 								host: byMe,
 								name: (other === "" ? undefined : nameOf(other)) ?? pair.name,
 								...(other === "" ? {} : { person: other as PersonId }),
-								here: other !== "" && here.includes(other as PersonId),
+								// Not by a browser that waits: anything on the Pi's machine may have opened that.
+								here: counted.some(({ person, signIn }) => person === other && here.includes(signIn)),
 								unread: byMe ? pair.guestLast > pair.hostSeen : pair.hostLast > pair.guestSeen,
+								seen: byMe ? pair.hostSeen : pair.guestSeen,
 								lacks: lacking(
 									keys,
 									counted.filter(({ person }) => person === pair.host || person === pair.guest),
@@ -224,9 +228,9 @@ export default defineFacet((host) => {
 					const own = rows.filter(({ person }) => person === me).sort(byAge);
 					const counted = counting(own, there);
 					return own.map((device) => {
-						const { id, name, at, signIn } = device;
-						const counts = counted.includes(device);
-						return { id, name, at, signIn, counts, asked: isThere(device, there) && !counts ? device.asked : 0 };
+						const { id, name, at } = device;
+						const [counts, isIn] = [counted.includes(device), isThere(device, there)];
+						return { id, name, at, there: isIn, counts, asked: isIn && !counts ? device.asked : 0 };
 					});
 				}),
 				add: async (args, ctx) => {
@@ -284,20 +288,25 @@ export default defineFacet((host) => {
 					await (await ctx.get(Things, {})).remove({ thing }, ctx);
 					return null;
 				},
-				enter: async ({ seal: to, name, proof }, ctx) => {
+				enter: async ({ seal: to, name, adds = false, proof }, ctx) => {
 					const { caller, provider: by } = await callerOf(ctx);
 					const provider = await judgedBy(by, me, ctx);
 					const id = await deviceId(to);
 					const key = `${caller.signIn} ${id}`;
 					const isProven = proof !== undefined && proof === secrets.get(key);
-					if (await store.enter({ caller, provider, id, seal: to, name, isProven }, ctx)) {
+					if (await store.enter({ caller, provider, id, seal: to, name, isProven, adds }, ctx)) {
 						secrets.delete(key);
 						return null;
 					}
 					// The same for each who asks until one has shown it: two tabs come in at once.
 					const secret = secrets.get(key) ?? toText(random(32));
 					secrets.set(key, secret);
-					return toText(await seal(fromText(to), utf8(enterAbout(id)), fromText(secret)));
+					try {
+						return toText(await seal(fromText(to), utf8(enterAbout(id)), fromText(secret)));
+					} catch {
+						secrets.delete(key);
+						throw invalid("args", "talk: not a key", { message: messages.message("notKey") });
+					}
 				},
 				ask: async ({ device }, ctx) => store.ask({ caller: (await callerOf(ctx)).caller, device }, ctx),
 				allow: async ({ device }, ctx) =>
@@ -337,14 +346,18 @@ export default defineFacet((host) => {
 					: [rows[0].host, rows[0].guest].filter((each) => each !== "")) as PersonId[],
 			}));
 			const names = self.liveQuery(self.get(People, {}).persons.ofIds, persons, { first: 2 });
-			const rows = self.liveQuery(store.devices.of, persons, { first: 200 });
+			const rows = self.liveQuery(store.devices.of, persons, { first: ROWS_MAX * 2 + 2 });
 			const { signIns } = self.get(Here, {});
 			const devices = self.derive([rows, one, signIns], ([{ rows: all }, { rows: pairs }, there]) => {
 				const counted = counting(all, new Set(there));
-				return counted.sort(byAge).map(({ id, person, seal, name, at }) => ({
-					...{ id, seal, name, at, by: person === pairs[0]?.host ? ("host" as const) : ("guest" as const) },
-					first: !all.some((other) => other.person === person && byAge(other, { id, at }) < 0),
-				}));
+				return counted.sort(byAge).map(({ id, person, seal }) => ({ id, seal, by: sideOf(person, pairs[0]) }));
+			});
+			const came = self.derive([rows, one], ([{ rows: all }, { rows: pairs }]) => {
+				const since = all.filter((device) => device.since > 0).sort((a, b) => a.since - b.since || byAge(a, b));
+				const isFirst = (device: Device) => since.find(({ person }) => person === device.person) === device;
+				return since
+					.filter((device) => device.since > (pairs[0]?.madeAt ?? 0) && !isFirst(device))
+					.map(({ person, name, since: at }) => ({ name, at, by: sideOf(person, pairs[0]) }));
 			});
 			const boxes = self.liveQuery(store.boxes.of, { things: [thing] }, { first: 10_000 });
 			const mustHave = async (ctx: Call): Promise<Pair> => {
@@ -369,6 +382,7 @@ export default defineFacet((host) => {
 					};
 				}),
 				devices,
+				came,
 				boxes: self.derive([boxes], ([{ rows: all }]) => all.map(({ box }) => box)),
 				last: self.derive([one], ([{ rows }]) => rows[0]?.last ?? 0),
 				putKey: async ({ n, boxes: sealed }, ctx) => {
@@ -421,6 +435,8 @@ export default defineFacet((host) => {
 		});
 	});
 });
+
+const sideOf = (person: string, pair: Pair | undefined): "host" | "guest" => (person === pair?.host ? "host" : "guest");
 
 /** The oldest first. */
 const byAge = (a: Pick<Device, "id" | "at">, b: Pick<Device, "id" | "at">) => a.at - b.at || (a.id < b.id ? -1 : 1);

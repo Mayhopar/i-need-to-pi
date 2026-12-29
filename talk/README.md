@@ -7,18 +7,19 @@ Contacts and private conversations for [Pi Roam](https://github.com/earendil-wor
 - **Share a chat** by dragging the contact onto it in the sidebar, or with **Share a chat…** in their ⋯ menu. A popup asks what they may do: **Watch**, **Take part** or **Work on it** (Pi's Viewer, Participant and Editor). Nothing is shared before you press Share.
 - **Link to a chat** by pasting its address: it shows the chat's name to whoever may open it, and offers to share it with your contact if they can't.
 - **Send to Pi…** beside a message passes it to an agent chat you choose, as your own message. You can change the words first. Only they go.
-- **Here now** says that the other one has this Pi open.
+- **Here now** says that the other one has this Pi open, in a browser that can read your messages.
 
 Your contacts see you, your conversation and the chats you shared with them. They don't see each other, unless you shared one chat with several.
 
 ## New devices
 
-Pi's sign-in says who someone is: a browser signed in as Kim is Kim's. You both see a line in the conversation when one of you is on a new device.
+Pi's sign-in says who someone is: a browser signed in as Kim is Kim's. You both see a line in the conversation when one of you is on a new device, at the time it came in, and the line stays.
 
-- **A contact's new device, and yours signed in with Radius:** nothing to press. It writes and reads what is new at once. The old messages come as soon as a device of either of you that has the key opens Pi.
+- **A contact's new device, and yours signed in with Radius:** nothing to press. It writes and reads what is new at once. The old messages come as soon as a device of either of you that has the key opens Pi. What can't be read yet stays unread.
 - **Yours opened with a link** waits. Any program on the Pi's machine can make a sign-in link of yours, and agents do, to look at pages. Press **Ask my other devices** there, then **Allow** in the sidebar on a device you already use. **Not me** refuses it; it may ask again. A link from **Sign in another device** waits too, since a browser opened by the machine's link can make one.
-- **Only your very first browser** comes in by itself however it was opened. One opened with a link when you had others waits, whatever becomes of those.
+- **Your very first browser** comes in by itself, however it was opened, when you add a contact on it. Merely opening Pi with a link lets no browser in, and one opened with a link when you had others waits, whatever becomes of those.
 - **With none of your other devices signed in** there is nobody to ask. The waiting browser says so, and you press **Use this browser** there. Signed in with Radius there is nothing to press.
+- **At most 50 browsers** of yours can read your messages. The next one is told so, until you end a sign-in you no longer need.
 - **A lost device:** end its sign-in in **Your settings → Sign-ins and security → Sign-ins**, and with Radius sign it out there too. It gets nothing written afterwards. The old messages it had stay on it.
 
 If neither of you has a device with the key any more, the old messages are gone.

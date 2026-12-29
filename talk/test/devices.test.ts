@@ -9,6 +9,7 @@ const device = (id: string, more: Partial<Device>): Device => ({
 		seal: id,
 		name: id,
 		at: 1,
+		since: 0,
 		signIn: `s-${id}`,
 		provider: "radius",
 		allowed: false,

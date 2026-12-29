@@ -2,6 +2,7 @@
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
+import { useEffect } from "react";
 import type { Held, OwnStanding } from "./hold.tsx";
 import type { OwnDevice } from "./own.ts";
 import styles from "./talk.module.css";
@@ -12,6 +13,7 @@ export function NotIn({ talk, own }: { readonly talk: Held; readonly own: OwnSta
 	const { id } = own;
 	if (own.kind === "unsupported")
 		return <Text>This browser can't keep the keys Talk needs. Update it, or leave its private window.</Text>;
+	if (own.kind === "new") return <ComesIn talk={talk} />;
 	if (own.kind !== "waits" || id === undefined) return null;
 	// None left to ask: the person says so here.
 	if (!talk.own.some(({ counts }) => counts))
@@ -52,6 +54,17 @@ export function NotIn({ talk, own }: { readonly talk: Held; readonly own: OwnSta
 			<ErrorLine text={action.error} />
 		</Stack>
 	);
+}
+
+/** Whether this browser counts shows once it came; refused, it says why. */
+function ComesIn({ talk }: { readonly talk: Held }) {
+	const action = useAction();
+	const { run } = action;
+	const { enter, me } = talk;
+	useEffect(() => {
+		void run(() => enter(me.person));
+	}, [run, enter, me.person]);
+	return <ErrorLine text={action.error} />;
 }
 
 /** In the sidebar of a device that counts: another of the person's asks. */

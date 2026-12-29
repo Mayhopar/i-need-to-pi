@@ -5,22 +5,15 @@ import { type Context, isLoopback } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useAllPeople } from "@earendil-works/pi-roam/v1/web/kit";
 import { PublicAddressPartsAt } from "@earendil-works/pi-roam/v1/web/things";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NotIn } from "./devices.tsx";
 import type { Held, OwnStanding } from "./hold.tsx";
 import styles from "./talk.module.css";
 
 export function AddContact({ talk, own, onDone }: { talk: Held; own: OwnStanding; onDone: () => void }) {
-	const { enter, me } = talk;
-	// The person has devices, and this browser is none of them yet: whether it may count shows once it came.
-	const comes = own.kind === "new" && talk.own.length > 0;
-	const action = useAction();
-	const { run } = action;
-	useEffect(() => {
-		if (comes) void run(() => enter(me.person));
-	}, [comes, run, enter, me.person]);
-	if (comes) return <ErrorLine text={action.error} />;
-	if (own.kind !== "in" && own.kind !== "new") return <NotIn own={own} talk={talk} />;
+	// The person's very first browser comes in as it adds the contact; any other has to count before.
+	const isFirst = own.kind === "new" && talk.own.length === 0;
+	if (own.kind !== "in" && !isFirst) return <NotIn own={own} talk={talk} />;
 	return <Who onDone={onDone} talk={talk} />;
 }
 
@@ -33,7 +26,7 @@ function Who({ talk, onDone }: { readonly talk: Held; readonly onDone: () => voi
 	const known = new Set([talk.me.person, ...talk.rows.flatMap(({ person }) => person ?? [])]);
 	const there = people.kind === "ready" ? people.rows.filter(({ person }) => !known.has(person)) : [];
 	const add = async (args: Parameters<Held["plain"]["add"]>[0], ctx: Context) => {
-		await talk.enter(talk.me.person);
+		await talk.enter(talk.me.person, true);
 		return talk.plain.add(args, ctx);
 	};
 	const invite = async () => {

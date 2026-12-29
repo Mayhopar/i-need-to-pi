@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { decrypt, deviceId, fromText, newKeys, open, sealOf, utf8 } from "../crypto.ts";
 import { boxAbout, counting, type Device } from "../devices.ts";
-import { Line, type NewPicture, type Said, type Seen, type Wire } from "../line.ts";
+import { Line, type NewPicture, Outbox, type Said, type Seen, type Wire } from "../line.ts";
 import { texts } from "./kit.ts";
 
 const THING = "t1";
@@ -28,13 +28,15 @@ class Stand {
 	seen(signIn: string): Seen {
 		const counted = this.counted();
 		const isIn = counted.some((device) => device.signIn === signIn);
-		const devices = counted.map(({ id, person, seal, name, at }) => ({
-			...{ id, seal, name, at, by: person === "oleg" ? ("host" as const) : ("guest" as const) },
-			first: this.devices.find((device) => device.person === person)?.id === id,
-		}));
+		const by = (person: string) => (person === "oleg" ? ("host" as const) : ("guest" as const));
+		const devices = counted.map(({ id, person, seal }) => ({ id, seal, by: by(person) }));
+		const came = this.devices
+			.filter(({ id, person }) => this.devices.find((device) => device.person === person)?.id !== id)
+			.map(({ person, name, since }) => ({ name, at: since, by: by(person) }));
 		return {
 			about: { host: "oleg" },
 			devices: isIn ? devices : [],
+			came,
 			boxes: isIn ? [...this.boxes] : [],
 			last: this.rows.length,
 		};
@@ -94,13 +96,16 @@ class Stand {
 		const [id, signIn] = [await deviceId(seal), `${person} ${name}`];
 		this.signIns.add(signIn);
 		const at = this.devices.length + 1;
-		this.devices.push({ id, person, seal, name, at, signIn, provider: "radius", allowed: false, asked: 0 });
+		const given = { signIn, provider: "radius", allowed: false, asked: 0 };
+		this.devices.push({ id, person, seal, name, at, since: at, ...given });
+		const outbox = new Outbox();
 		const open = () => {
 			const line = new Line({
 				thing: THING,
 				me: person,
 				vault: { keys: async () => keys },
 				wire: this.wire(person),
+				outbox,
 			});
 			this.pages.set(line, signIn);
 			this.tell();
@@ -274,6 +279,29 @@ describe("a conversation's pages", { concurrency: 4 }, () => {
 		await laptop.line.send("two");
 		await mac.line.send("three");
 		assert.equal(stand.newest(), 2);
+	});
+
+	it("a message on its way as the conversation is left goes out by the line opened next", async () => {
+		const { stand, mac, laptop } = await together();
+		const gate = Promise.withResolvers<void>();
+		stand.before = (call) => (call === "putKey" ? gate.promise : undefined);
+		const sent = mac.line.send("mine");
+		await calm();
+		mac.close();
+		// A key was made meanwhile, which the line that was left knows nothing of.
+		stand.before = () => {};
+		await laptop.line.send("hers");
+		const back = mac.open();
+		await says(back, "hers");
+		assert.deepEqual(
+			back.state.sending.map(({ text, failed }) => [text, failed]),
+			[["mine", false]],
+		);
+		gate.resolve();
+		await sent;
+		await says(back, "hers", "mine");
+		await says(laptop.line, "hers", "mine");
+		assert.deepEqual(back.state.sending, []);
 	});
 
 	it("a message that can't go stays, and goes once it is tried again", async () => {

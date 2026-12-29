@@ -5,7 +5,7 @@
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { enter, Line, type LineState, type Sending, thisDevice, type Wire } from "./line.ts";
+import { enter, Line, type LineState, Outbox, thisDevice, type Wire } from "./line.ts";
 import { type Contact, Contacts, Conversation } from "./own.ts";
 import { deviceName, vaultOf } from "./vault.ts";
 
@@ -34,13 +34,13 @@ export function useTalk() {
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const plain = useNewest(held?.plain);
 	const { overlap } = useAction(held?.plain);
-	/** Makes this browser one of the person's devices, or says which sign-in it uses now. */
+	/** Makes this browser one of the person's devices, or says which sign-in it uses now; `adds`: to add a contact. */
 	const comeIn = useCallback(
-		(person: string): Promise<unknown> => {
+		(person: string, adds = false): Promise<unknown> => {
 			const there = entered.get(person);
 			if (there !== undefined) return there;
 			const made = enter(vaultOf(person), deviceName(), (device) =>
-				answered(overlap(async (ctx) => plain.current!.enter(device, ctx))),
+				answered(overlap(async (ctx) => plain.current!.enter({ ...device, adds }, ctx))),
 			);
 			entered.set(person, made);
 			made.catch(() => entered.delete(person));
@@ -53,7 +53,7 @@ export function useTalk() {
 export type Held = NonNullable<ReturnType<typeof useTalk>>;
 
 /**
- * How this browser stands among the person's own devices: `new` (not one of them yet), `waits` (opened with a
+ * How this browser stands among the person's own devices: `new` (not one of them yet, or by a sign-in that ended), `waits` (opened with a
  * link, and not allowed), `in`.
  */
 export type OwnStanding = {
@@ -78,14 +78,20 @@ export function useOwnStanding(talk: Held | undefined): OwnStanding {
 	if (talk === undefined || self === undefined || self.person !== person) return { kind: "loading", id: undefined };
 	if (self.id === null) return { kind: "unsupported", id: undefined };
 	const row = talk.own.find(({ id }) => id === self.id);
-	return { kind: row === undefined ? "new" : row.counts ? "in" : "waits", id: self.id };
+	return { kind: row?.there !== true ? "new" : row.counts ? "in" : "waits", id: self.id };
 }
 
-const READ = ["about", "devices", "boxes", "last"] as const;
-const MENDED = ["about", "devices", "boxes"] as const;
+const READ = ["about", "devices", "came", "boxes", "last"] as const;
+const MENDED = ["about", "devices", "came", "boxes"] as const;
 
-/** What was not sent, by conversation: kept for this page's life, never written down. */
-const unsent = new Map<string, readonly Sending[]>();
+/** What is on its way or not sent, by conversation: kept for this page's life, never written down. */
+const outboxes = new Map<string, Outbox>();
+
+function outboxOf(thing: string): Outbox {
+	const there = outboxes.get(thing) ?? new Outbox();
+	outboxes.set(thing, there);
+	return there;
+}
 
 /**
  * Conversation `thing`'s line for as long as the component is there; its state, and what it can be asked. With `reads`
@@ -115,9 +121,8 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 		};
 		const made = new Line({
 			...{ thing, me, reads, wire, vault: vaultOf(me) },
-			...(reads ? { unsent: unsent.get(thing) ?? [] } : {}),
+			...(reads ? { outbox: outboxOf(thing) } : {}),
 			onChange: () => {
-				if (reads) unsent.set(thing, made.state.sending);
 				setTrouble(undefined);
 				setState(made.state);
 			},

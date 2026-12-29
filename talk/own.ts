@@ -54,7 +54,8 @@ const OwnDevice = obj({
 	id: str(),
 	name: str(),
 	at: num(),
-	signIn: str(),
+	/** Its sign-in is there still. */
+	there: bool(),
 	/** Keys are sealed for it (devices.ts's `counting`). */
 	counts: bool(),
 	/** When it asked to be allowed; 0: it doesn't, or its sign-in is gone. */
@@ -70,10 +71,14 @@ const Counting = obj({
 	id: str(),
 	by: By,
 	seal: str(),
+});
+
+/** A new device of one of the two, for the line that says so: it stays when the device doesn't count any more. */
+const Came = obj({
+	by: By,
 	name: str(),
+	/** When it first counted. */
 	at: num(),
-	/** It is the first the person ever had here: nobody is told of it. */
-	first: bool(),
 });
 
 /** Conversation key `n`, sealed for `device`. */
@@ -93,9 +98,11 @@ export const Contact = obj({
 	name: str(),
 	/** The other; none while invited. */
 	person: opt(PersonId),
-	/** The other has this Pi open. */
+	/** The other has this Pi open, on a device that counts. */
 	here: bool(),
 	unread: bool(),
+	/** The newest message the reader has seen; 0: none. */
+	seen: int(),
 	/** A device of the two lacks a key: a page of theirs that has it seals it, with nothing on screen. */
 	lacks: bool(),
 	/** When something was last said, or the contact was made. */
@@ -136,12 +143,17 @@ export const Contacts = talkPlugin.remote("contacts", {
 		/** Deletes the conversation for both, and takes the other out of `chats`. */
 		remove: method(obj({ thing: ThingId, chats: arr(WorkspaceId, { max: 500 }) })),
 		/**
-		 * This browser is a device of the caller's; whose, and by which sign-in, the server knows. A device that was there
-		 * with another sign-in is taken over only by who has its key, since everyone of the two sees `seal`: the answer is
-		 * a box to open, and what is in it the `proof` of a second call.
+		 * This browser is a device of the caller's; whose, and by which sign-in, the server knows. Only a browser that has
+		 * the key of `seal` comes in: the answer is a box to open, and what is in it the `proof` of a second call; `null`:
+		 * it is in. `adds`: the person is adding a contact on it, which lets their very first in however it was opened.
 		 */
 		enter: method(
-			obj({ seal: str({ min: 1, max: 100 }), name: str({ min: 1, max: 100 }), proof: opt(Sealed) }),
+			obj({
+				seal: str({ min: 1, max: 100 }),
+				name: str({ min: 1, max: 100 }),
+				adds: opt(bool()),
+				proof: opt(Sealed),
+			}),
 			union([str(), nul()]),
 		),
 		/** The caller's own device, which doesn't count, asks to be allowed on one that does. */
@@ -190,6 +202,8 @@ export const Conversation = talkPlugin.remote("conversation-of", {
 		about: obj({ host: PersonId, guest: opt(PersonId), names: obj({ host: str(), guest: str() }) }),
 		/** Those that count, of both. */
 		devices: arr(Counting),
+		/** The new devices of both since the conversation was made, not a person's first; the oldest first. */
+		came: arr(Came),
 		boxes: arr(Box),
 		/** The newest message's number; 0: none. */
 		last: int(),

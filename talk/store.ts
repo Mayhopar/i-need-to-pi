@@ -37,9 +37,11 @@ import { messages } from "./messages.ts";
 import { Box, PAGE, PICTURE_MAX, PIECE, Said } from "./own.ts";
 import { talkPlugin } from "./plugin.ts";
 
-/** At most this many conversations, and devices of one person: what a page follows whole. */
+/** At most this many conversations: what a page follows whole. */
 export const CONVERSATIONS_MAX = 500;
+/** At most this many devices of one person that count, and rows of theirs with those that wait or once counted. */
 const DEVICES_MAX = 50;
+export const ROWS_MAX = 200;
 /** A picture sent up with no message naming it goes after a day. */
 const UNSENT_MS = 24 * 60 * 60 * 1000;
 
@@ -68,6 +70,7 @@ const DeviceRow = obj({
 	seal: str(),
 	name: str(),
 	at: num(),
+	since: num(),
 	signIn: str(),
 	provider: str(),
 	allowed: bool(),
@@ -97,11 +100,11 @@ export const TalkStore = talkPlugin.local("store", {
 		/** Forgets the devices of persons who are gone. */
 		forget: method(obj({ persons: arr(PersonId) })),
 		/**
-		 * The caller's browser is a device of theirs; one that is there keeps what it was given. `false`: it is there with
-		 * another sign-in, and the caller has not proven to have its key.
+		 * The caller's browser is a device of theirs; one that is there keeps what it was given. `false`: it is new, or
+		 * there with another sign-in, and the caller has not proven to have its key. `adds`: they are adding a contact on it.
 		 */
 		enter: method(
-			obj({ caller: Caller, id: str(), seal: str(), name: str(), provider: str(), isProven: bool() }),
+			obj({ caller: Caller, id: str(), seal: str(), name: str(), provider: str(), isProven: bool(), adds: bool() }),
 			bool(),
 		),
 		ask: method(obj({ caller: Caller, device: str() })),
@@ -160,6 +163,7 @@ const Devices = talkPlugin.table("devices", {
 		seal: str(),
 		name: str(),
 		at: int(),
+		since: int(),
 		signIn: str(),
 		provider: str(),
 		allowed: bool(),
@@ -232,7 +236,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const pair = await mustHave(tx, thing);
 			const rows = counting(await devicesOf(tx, [pair.host, pair.guest]), new Set(caller.signIns));
 			mustCount(rows, caller);
-			return { pair, ids: new Set(rows.map(({ id }) => id)) };
+			const own = new Set(rows.filter(({ signIn }) => signIn === caller.signIn).map(({ id }) => id));
+			return { pair, ids: new Set(rows.map(({ id }) => id)), own };
+		};
+		/** When `row` first counted, now if it does so now; refused where it would be one too many beside `others`. */
+		const countsSince = (row: Device, others: readonly Device[], now: ReadonlySet<string>) => {
+			if (counting([row], now).length === 0) return row.since;
+			if (counting(others, now).length >= DEVICES_MAX)
+				throw invalid("args", "talk: too many devices", { message: messages.message("tooMany") });
+			return row.since === 0 ? Date.now() : row.since;
 		};
 		const newestOf = async (tx: Tx, thing: ThingId) => (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
 
@@ -293,10 +305,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			devices: self.queries(
 				devices,
 				{
-					map: ({ person, id, seal, name, at, signIn, provider, allowed, asked }) => ({
-						...{ person, id, seal, name, at, signIn, provider, allowed, asked },
+					map: ({ person, id, seal, name, at, since, signIn, provider, allowed, asked }) => ({
+						...{ person, id, seal, name, at, since, signIn, provider, allowed, asked },
 					}),
-					reads: ["person", "id", "seal", "name", "at", "signIn", "provider", "allowed", "asked"],
+					reads: ["person", "id", "seal", "name", "at", "since", "signIn", "provider", "allowed", "asked"],
 				},
 				{
 					of: ({ persons }: { persons: PersonId[] }) =>
@@ -367,7 +379,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(devices, (row) => inArray(row.person, persons));
 					return null;
 				}, ctx),
-			enter: ({ caller: { person, signIn, signIns }, id, seal, name, provider: by, isProven }, ctx) =>
+			enter: ({ caller: { person, signIn, signIns }, id, seal, name, provider: by, isProven, adds }, ctx) =>
 				self.tx(async (tx) => {
 					const now = new Set(signIns);
 					const rows = await devicesOf(tx, [person]);
@@ -375,23 +387,33 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// A sign-in that ended just now is one Pi doesn't know: the row keeps what it was judged by.
 					const provider = by === "" && known !== undefined ? known.provider : by;
 					if (known?.signIn === signIn && known.name === name && known.provider === provider) return true;
-					if (known !== undefined && known.signIn !== signIn && !isProven) return false;
+					if (known?.signIn !== signIn && !isProven) return false;
 					// A sign-in is one browser's: another device with it is this one before its storage was cleared.
 					const others = rows.filter((row) => row.id !== id && row.signIn !== signIn);
-					for (const row of rows)
-						if (row.id !== id && row.signIn === signIn) tx.delete(devices, { person, id: row.id });
-					if (known === undefined && others.length >= DEVICES_MAX) {
+					// By itself only the very first, where it adds a contact: else it waits, whatever became of others.
+					const came = known ?? { at: Date.now(), since: 0, allowed: adds && rows.length === 0, asked: 0 };
+					const next = { ...came, person, id, seal, name, signIn, provider };
+					const since = countsSince(next, others, now);
+					for (const { id: old, signIn: its, since: counted } of rows) {
+						if (old === id || its !== signIn) continue;
+						// One that counted is still told of (server.ts's `came`).
+						if (counted === 0) tx.delete(devices, { person, id: old });
+						else tx.update(devices, { person, id: old }, { signIn: "", allowed: false });
+					}
+					if (known === undefined && others.length >= ROWS_MAX) {
 						const counts = counting(others, now);
-						// Those without a sign-in go first, then those that wait; never one that counts.
+						// Those that never counted go first, of them those without a sign-in; never one that counts.
 						const [gone] = others
 							.filter((row) => !counts.includes(row))
-							.sort((a, b) => Number(isThere(a, now)) - Number(isThere(b, now)) || a.at - b.at);
-						if (gone === undefined) throw invalid("args", "talk: too many devices");
-						tx.delete(devices, { person, id: gone.id });
+							.sort(
+								(a, b) =>
+									Number(a.since > 0) - Number(b.since > 0) ||
+									Number(isThere(a, now)) - Number(isThere(b, now)) ||
+									a.at - b.at,
+							);
+						if (gone !== undefined) tx.delete(devices, { person, id: gone.id });
 					}
-					// By itself only the very first: where there were others it waits, whatever became of them.
-					const came = known ?? { at: Date.now(), allowed: rows.length === 0, asked: 0 };
-					tx.put(devices, { ...came, person, id, seal, name, signIn, provider });
+					tx.put(devices, { ...next, since });
 					return true;
 				}, ctx),
 			ask: ({ caller: { person, signIn, signIns }, device }, ctx) =>
@@ -412,8 +434,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const own = rows.find(({ id, signIn }) => id === device && signIn === caller.signIn);
 					const isAlone = allow && counts.length === 0 && own !== undefined && isThere(own, now);
 					if (!isAlone) mustCount(counts, caller);
-					if (!rows.some(({ id }) => id === device)) throw invalid("args", "talk: no such device");
-					tx.update(devices, { person, id: device }, { asked: 0, ...(allow ? { allowed: true } : {}) });
+					const row = rows.find(({ id }) => id === device);
+					if (row === undefined) throw invalid("args", "talk: no such device");
+					const others = rows.filter((each) => each !== row);
+					const allowed = allow
+						? { allowed: true, since: countsSince({ ...row, allowed: true }, others, now) }
+						: {};
+					tx.update(devices, { person, id: device }, { asked: 0, ...allowed });
 					return null;
 				}, ctx),
 			putKey: ({ caller, thing, n, boxes: sealed }, ctx) =>
@@ -438,7 +465,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			say: ({ caller, thing, pictures, ...message }, ctx) =>
 				self.tx(async (tx) => {
-					const { pair, ids } = await counted(tx, thing, caller);
+					const { pair, ids, own } = await counted(tx, thing, caller);
 					const byHost = pair.host === caller.person;
 					// Sent again after an answer that got lost: the same message.
 					const sent = query(Messages).where((row) => and(eq(row.thing, thing), eq(row.id, message.id)));
@@ -455,6 +482,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							throw invalid("args", "talk: a picture of the message did not arrive whole");
 						for (const { piece } of found) tx.update(pieces, { thing, picture, piece }, { sent: true });
 					}
+					// What one says, one has seen, but for what this browser has no key for yet.
+					const sealed = await all(
+						tx.rows(
+							boxes,
+							query(Boxes).where((row) => eq(row.thing, thing)),
+						),
+					);
+					const opens = new Set(sealed.filter(({ device }) => own.has(device)).map(({ n }) => n));
+					const unseen = query(Messages).where((row) =>
+						and(eq(row.thing, thing), gt(row.seq, byHost ? pair.hostSeen : pair.guestSeen)),
+					);
+					const hasSeen = (await all(tx.rows(said, unseen))).every(({ n }) => opens.has(n));
 					const seq = pair.last + 1;
 					const at = Date.now();
 					tx.put(said, { thing, seq, at, by: byHost ? "host" : "guest", ...message });
@@ -463,8 +502,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						{ thing },
 						{
 							...{ last: seq, lastAt: at },
-							// What one says, one has seen.
-							...(byHost ? { hostLast: seq, hostSeen: seq } : { guestLast: seq, guestSeen: seq }),
+							...(byHost ? { hostLast: seq } : { guestLast: seq }),
+							...(!hasSeen ? {} : byHost ? { hostSeen: seq } : { guestSeen: seq }),
 						},
 					);
 					return { seq, at };

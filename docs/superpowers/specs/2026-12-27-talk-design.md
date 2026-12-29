@@ -92,7 +92,7 @@ chat mode goes to the agent and its model with the next message; Talk is what th
   not, it says "A chat not shared with you"; for a sender who may share it, it offers **Share with Kim…** (the popup above).
 - **Send to Pi…** on a message: pick a chat you may write in, change the text, send it as your own message. Only that text
   goes.
-- **Here now** in the header while the other has this Pi open, so one knows whether a call will ring.
+- **Here now** in the header while the other has this Pi open on a device that counts, so one knows whether a call will ring.
 - Days are divided, times shown as in Pi's transcript. Older messages load on scrolling up.
 
 ### New devices
@@ -104,19 +104,23 @@ A device is one browser at one address of the Pi, or the Mac app. A person has o
   one can join too, but is known only by the browser they joined in: once that is lost, the owner removes them and invites them
   again, and their old messages are gone.
 - **A contact's new device, and the owner's through the account:** nothing to press. Both see a line in the conversation, at its
-  time: "Kim is on a new device: Chrome on Windows". Not for a person's first device.
+  time: "Kim is on a new device: Chrome on Windows". The time is when it first counted: for a browser that waited, when it was
+  allowed or taken into use. The line stays after its sign-in ended. Not for a person's first device, nor for one that counted before
+  the conversation was made.
 - **What a new device reads:** what is new at once; the old messages as soon as a device of either of the two that has the key
-  opens Pi. Until then each says it can't be read here yet.
+  opens Pi. Until then each says it can't be read here yet, and stays unread.
 - **The owner's browser opened with a link waits.** Any program on the Pi's machine can make such a link. In place of the messages, and of
   Add contact, it says so, with **Ask my other devices**; the owner's devices that count then show **Allow** and **Not me** in the
   sidebar. Once allowed it stays so; refused, it may ask again. The owner's **Sign in another device** link is taken for the same,
   since a browser the machine's link opened can make one.
-- **Only a person's very first browser comes in by itself** however it was opened. One opened with a link when there were others waits,
-  whatever becomes of those, refused or not, reloaded or not.
+- **Only a person's very first browser comes in by itself** however it was opened, and only as they add a contact on it. One that merely
+  opens Pi or a conversation with a link waits: another owner can add someone who never used Talk, and an agent's browser would else be
+  that person's first. One opened with a link when there were others waits, whatever becomes of those, refused or not, reloaded or not.
 - **While none of the owner's devices counts** there is nobody to ask. The waiting browser says that, with **Use this browser**: a press
   there lets it in, and the server takes it only while none counts. Signed in with Radius it counts without a press. A program signed in
   as the owner by such a link could end the sign-ins of all devices and press the button: it sets out to, and is not kept out. The
   owner is then signed out everywhere, and the new device is named in the conversations.
+- **At most 50 devices of a person count.** The next is refused, and says which sign-ins to look at.
 - **A lost device:** its sign-in is ended in Pi (Your settings → Sign-ins and security → Sign-ins). It gets nothing written afterwards.
 - **No device with the key left on either side:** the old messages are gone.
 
@@ -208,10 +212,10 @@ is part of their section, so Contacts stands below it there.
 - Each device makes one pair (X25519) with the browser's own cryptography, not extractable, kept in IndexedDB. Chrome has X25519 only
   since 2025: a browser without it, or one that keeps nothing, says so.
 - **Whose device it is** the server takes from Pi's sign-ins, never from a caller. A device counts while its sign-in is there and
-  that sign-in is one through the account, or the device was allowed: it came as the person's very first, one that counts allowed it, or
-  its own press did while none counted. A sign-in counts as the account's unless it came by the machine's link, or by a device link of the
-  Pi's owner; a device whose sign-in Pi doesn't know any more keeps what it was judged by. A device that comes back with another sign-in
-  shows that it has its key.
+  that sign-in is one through the account, or the device was allowed: it came as the person's very first and to add a contact, one
+  that counts allowed it, or its own press did while none counted. A sign-in counts as the account's unless it came by the machine's link, or by a device link of the
+  Pi's owner; a device whose sign-in Pi doesn't know any more keeps what it was judged by. A device that comes for the first
+  time, or back with another sign-in, shows that it has the key it names: it opens a secret the server sealed for that key.
 - A conversation has keys 1, 2, 3 …, each 256 random bits, sealed for every device that counts of both people (HPKE, RFC 9180,
   written on the browser's cryptography and tested with the RFC's published vectors). A message or screenshot is encrypted with one
   (AES-256-GCM), bound to its conversation, key number and id, a message also to which of the two says it. One that doesn't open is

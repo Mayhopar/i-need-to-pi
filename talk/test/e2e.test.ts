@@ -7,9 +7,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { newKeys, sealOf } from "../crypto.ts";
 import { enter, type Line } from "../line.ts";
-import { devicesOn, kit, type Owned, type Person, type Server, texts } from "./kit.ts";
+import { devicesOn, kit, type Owned, type Person, type Server, texts, vault } from "./kit.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -148,6 +147,9 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		await assert.rejects(worker.get(own.Conversation, { thing }), /people|forbidden/i);
 	});
 
+	/** The browser of `who` with its storage cleared, or a tab of it under another key. */
+	const comesAnew = (who: Owned, name: string, more: object = {}) =>
+		enter(vault(), name, (args) => who.contacts.enter({ ...args, ...more }, who.ctx));
 	/** How this device sees the person's list. */
 	const ownRow = (who: Owned, id = who.id) => who.contacts.own.value?.find((each) => each.id === id);
 	const waits = (who: Owned) => until(`${who.id} there, not counting`, () => ownRow(who)?.counts === false);
@@ -176,11 +178,140 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		assert.deepEqual(people.errors, []);
 	});
 
-	it("a link from the machine is enough for his first device", async () => {
-		const first = await device(oleg, "Mac", "owner");
+	it("a link from the machine is enough for his first device as he adds a contact on it", async () => {
+		const first = await device(oleg, "Mac", "owner", vault(), true);
 		await counts(first);
 		const second = await device(oleg, "Other", "owner");
 		await waits(second);
+		// Adding one is no way in where there are others.
+		await waits(await device(oleg, "Third", "owner", vault(), true));
+	});
+
+	it("a browser by a link that only opens Pi is nobody's first device", async () => {
+		const leo = await testing.person(t, { name: "Leo" }, context);
+		const things = await testing.thingsStore(t.host, context);
+		await things.setOwner({ person: leo.person, owner: true }, context as never);
+		const leos = await device(leo, "Leo's", "radius");
+		await until("Leo an owner", () => leos.contacts.me.value?.owner === true);
+		const { thing } = await leos.add({ person: oleg.person });
+		// An agent looks at a page, before Oleg ever used Talk.
+		const agents = await device(oleg, "Agent's", "owner");
+		await waits(agents);
+		await stands(await agents.line(thing), "waits");
+		const theirs = await leos.line(thing);
+		await stands(theirs, "alone");
+		// His own comes in by a press there, or by the account.
+		await agents.contacts.allow({ device: agents.id }, agents.ctx);
+		await counts(agents);
+		await stands(theirs, "ready");
+	});
+
+	/** What the lines of new devices say. */
+	const news = (line: Line) => line.state.came.map(({ name }) => name).join();
+
+	it("a browser that waited is announced when it comes in, and the line stays after its sign-in ended", async () => {
+		const { mac, hers, thing } = await together();
+		const linked = await device(oleg, "Linked", "owner");
+		await waits(linked);
+		await hers.send("while it waits");
+		await until("the message", () => hers.state.messages.length === 1);
+		assert.equal(news(hers), "");
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		await mac.contacts.allow({ device: linked.id }, mac.ctx);
+		await until("the line", () => news(hers) === "Linked");
+		const { at, mine } = hers.state.came[0]!;
+		assert.ok(at > hers.state.messages[0]!.at);
+		assert.equal(mine, false);
+		// Its storage cleared, it waits again, and what was said stays.
+		await comesAnew(linked, "Linked, cleared");
+		await until("it waiting", () => mac.contacts.own.value?.some(({ name }) => name === "Linked, cleared") === true);
+		await people.endsSignIn(oleg, linked.signIn!);
+		await until("it out", () => mac.contacts.own.value!.filter(({ counts }) => counts).length === 1);
+		await hers.send("later");
+		await until("the message", () => hers.state.messages.length === 2);
+		assert.deepEqual(hers.state.came, [{ name: "Linked", at, mine }]);
+
+		// One by the account, whose sign-in ends, and the same browser again: said once, at its first time.
+		const phone = await device(oleg, "Phone", "radius");
+		await until("the phone's line", () => news(hers) === "Linked,Phone");
+		await people.endsSignIn(oleg, phone.signIn!);
+		await until("the phone out", () => ownRow(mac, phone.id)?.counts === false);
+		const came = hers.state.came;
+		await device(oleg, "Phone", "radius", phone.vault);
+		await counts(mac, phone.id);
+		await hers.send("last");
+		await until("the message", () => hers.state.messages.length === 3);
+		assert.deepEqual(hers.state.came, came);
+		assert.equal(news(await mac.line(thing)), "");
+	});
+
+	it("a device from before the conversation is not announced in it", async () => {
+		await device(oleg, "Mac", "radius");
+		const phone = await device(oleg, "Phone", "radius");
+		const kim = await device(await testing.person(t, { name: "Kim" }, context), "Laptop");
+		const { thing } = await phone.add({ person: kim.who.person });
+		const hers = await kim.line(thing);
+		await stands(hers, "ready");
+		assert.equal(news(hers), "");
+		await device(oleg, "Tablet", "radius");
+		await until("the new one alone", () => news(hers) === "Tablet");
+	});
+
+	it("a waiting browser doesn't say that its person is here", async () => {
+		const mac = await device(oleg, "Mac", "radius");
+		const kim = await device(await testing.person(t, { name: "Kim" }, context), "Laptop", "radius");
+		await mac.add({ person: kim.who.person });
+		const here = () => kim.contacts.rows.value?.[0]?.here;
+		await until("him here", () => here() === true);
+		await people.endsSignIn(oleg, mac.signIn!);
+		await until("him gone", () => here() === false);
+		const linked = await device(oleg, "Linked", "owner");
+		await waits(linked);
+		// What Kim is shown after it came: her own new name comes with it.
+		await kim.contacts.enter({ seal: kim.seal, name: "Laptop anew" }, kim.ctx);
+		await until("her name", () => ownRow(kim)?.name === "Laptop anew");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.equal(here(), false);
+		await linked.contacts.allow({ device: linked.id }, linked.ctx);
+		await until("him here once it counts", () => here() === true);
+	});
+
+	it("a key nobody has is not let in, and jams nothing", async () => {
+		const { mac, laptop, thing, his, hers } = await together();
+		await hers.send("one");
+		const ask = (seal: string) => laptop.contacts.enter({ seal, name: "Bad" }, laptop.ctx);
+		// No key at all, one of the wrong length, one that seals for everybody.
+		for (const seal of ["!!", "AAAA", "A".repeat(43)]) await assert.rejects(ask(seal), /key/);
+		// A key like any other, that this browser doesn't have.
+		const box = await ask(`${"B".repeat(42)}A`);
+		assert.equal(typeof box, "string");
+		assert.equal(ownRow(laptop)?.name, "Firefox on Linux");
+		assert.equal(laptop.contacts.own.value!.length, 1);
+		const phone = await device(oleg, "Phone", "radius");
+		const its = await phone.line(thing);
+		await says(its, "one");
+		await its.send("two");
+		await says(his, "one", "two");
+		await says(hers, "one", "two");
+		await counts(mac);
+		assert.deepEqual(people.errors, []);
+	});
+
+	it("a message that can't be read yet is not seen by writing beside it", async () => {
+		const mac = await device(oleg, "Mac", "radius");
+		const kim = await device(await testing.person(t, { name: "Kim" }, context), "Laptop");
+		const { thing } = await mac.add({ person: kim.who.person });
+		const hers = await kim.line(thing);
+		await stands(hers, "ready");
+		await hers.send("call me");
+		hers.close();
+		const phone = await device(oleg, "Phone", "radius");
+		const its = await phone.line(thing);
+		await says(its, "locked");
+		await its.send("anyone there?");
+		await says(its, "locked", "anyone there?");
+		await until("both messages told", () => mac.contacts.rows.value?.[0]?.at === its.state.messages[1]!.at);
+		assert.equal(mac.contacts.rows.value![0]!.unread, true);
 	});
 
 	it("a link the machine's browser makes for another device waits too, a contact's own doesn't", async () => {
@@ -224,7 +355,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		await linked.contacts.enter({ seal: linked.seal, name: "Linked anew" }, linked.ctx);
 		await until("its new name", () => ownRow(linked)?.name === "Linked anew");
 		const late = await device(oleg, "Late", "owner");
-		await late.contacts.enter({ seal: await sealOf(await newKeys()), name: "Late, cleared" }, late.ctx);
+		await comesAnew(late, "Late, cleared");
 		await until("it in the old one's place", () => ownRow(linked, late.id) === undefined);
 		await until("four, none counting", () => {
 			const all = linked.contacts.own.value ?? [];
@@ -253,7 +384,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 			t.host.root(async (ctx) => {
 				const store = await ctx.get(stores.TalkStore, {});
 				const caller = { person: oleg.person, signIn: linked.signIn!, signIns: [] };
-				const row = { id: linked.id, seal: linked.seal, name: "Late", provider: "", isProven: false };
+				const row = { id: linked.id, seal: linked.seal, name: "Late", provider: "", isProven: false, adds: false };
 				assert.equal(await store.enter({ caller, ...row }, ctx), true);
 				const { items } = await store.devices.of.page({ persons: [oleg.person] }, 50, ctx);
 				return items.find(({ id }) => id === linked.id);
@@ -346,7 +477,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		await assert.rejects(one.contacts.ask({ device: two.id }, one.ctx), /does not count/);
 		await assert.rejects(laptop.contacts.allow({ device: one.id }, laptop.ctx), /no such device/);
 		// Another browser under the same sign-in is that one with its storage cleared: it waits too.
-		await one.contacts.enter({ seal: await sealOf(await newKeys()), name: "One again" }, one.ctx);
+		await comesAnew(one, "One again");
 		await until("it in the old one's place", () => ownRow(mac, one.id) === undefined);
 		assert.deepEqual(
 			mac.contacts.own.value?.map(({ name, counts }) => [name, counts]),
@@ -401,11 +532,9 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		const linked = await device(oleg, "Linked", "owner");
 		await waits(linked);
 		const lies = { person: kim.person, signIn: mac.signIn, provider: "radius", allowed: true, by: "guest" };
-		const seal = await sealOf(await newKeys());
-		const claims = linked.contacts.enter as (args: object, ctx: typeof linked.ctx) => Promise<unknown>;
 		// Refused for its shape, or taken without what it claims; either way it waits, as his.
-		await claims({ seal, name: "Liar", ...lies }, linked.ctx).catch(() => {});
-		await linked.contacts.enter({ seal, name: "Liar" }, linked.ctx);
+		await comesAnew(linked, "Liar", lies).catch(() => {});
+		await comesAnew(linked, "Liar");
 		await until("it in his list", () => mac.contacts.own.value?.some(({ name }) => name === "Liar") === true);
 		assert.equal(mac.contacts.own.value!.find(({ name }) => name === "Liar")!.counts, false);
 		assert.deepEqual(

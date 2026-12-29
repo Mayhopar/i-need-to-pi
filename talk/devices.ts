@@ -11,6 +11,8 @@ export type Device = {
 	readonly name: string;
 	/** When it first came. */
 	readonly at: number;
+	/** When it first counted; 0: it never did. */
+	readonly since: number;
 	/** The sign-in it uses now. */
 	readonly signIn: string;
 	/**
@@ -18,7 +20,7 @@ export type Device = {
 	 * sign-ins don't know it (another plugin's authenticator, a test's).
 	 */
 	readonly provider: string;
-	/** It came as the person's very first, was allowed on one that counts, or by its own press while none did. */
+	/** It came as the person's very first and to add a contact, was allowed on one that counts, or by its own press while none did. */
 	readonly allowed: boolean;
 	/** When it asked to be allowed; 0: it doesn't. */
 	readonly asked: number;

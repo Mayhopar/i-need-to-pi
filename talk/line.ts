@@ -30,10 +30,9 @@ export type Seen = {
 		readonly id: string;
 		readonly by: By;
 		readonly seal: string;
-		readonly name: string;
-		readonly at: number;
-		readonly first: boolean;
 	}[];
+	/** The new devices of both, also those that don't count any more. */
+	readonly came: readonly { readonly by: By; readonly name: string; readonly at: number }[];
 	readonly boxes: readonly Box[];
 	readonly last: number;
 };
@@ -122,8 +121,20 @@ export type Sending = {
  */
 type Standpoint = "loading" | "unsupported" | "waits" | "alone" | "ready";
 
-/** A device that came after its person's first. */
-export type Came = { readonly id: string; readonly name: string; readonly at: number; readonly mine: boolean };
+/**
+ * A conversation's messages on their way or not sent, for a page's life: they outlast the line they were written in, and
+ * whichever is open shows them, and is tried by.
+ */
+export class Outbox {
+	list: readonly Sending[] = [];
+	/** They go one after the other, in the order they were written. */
+	sent: Promise<void> = Promise.resolve();
+	/** The lines open now, the newest last. */
+	readonly lines = new Set<Line>();
+}
+
+/** A device that came after its person's first: when it first counted. */
+export type Came = { readonly name: string; readonly at: number; readonly mine: boolean };
 
 export type LineState = {
 	readonly kind: Standpoint;
@@ -164,9 +175,7 @@ export class Line {
 	#shown = new Map<number, Shown>();
 	#more = false;
 	#loaded = false;
-	#sending: Sending[] = [];
-	/** The messages on their way go one after the other, in the order they were written. */
-	#sent: Promise<void> = Promise.resolve();
+	readonly #out: Outbox;
 	readonly #keys = new Map<number, Uint8Array>();
 	/** The key made here last, until the server shows it. */
 	#made: readonly Box[] = [];
@@ -178,8 +187,8 @@ export class Line {
 		readonly wire: Wire;
 		/** Whether it reads messages; one that only seals missing keys doesn't. */
 		readonly reads?: boolean;
-		/** What was not sent when the conversation was last open on this page. */
-		readonly unsent?: readonly Sending[];
+		/** What the lines of this conversation on this page send from. */
+		readonly outbox?: Outbox;
 		readonly onChange?: () => void;
 		readonly onError?: (error: unknown) => void;
 	}) {
@@ -188,7 +197,8 @@ export class Line {
 		this.#vault = args.vault;
 		this.#wire = args.wire;
 		this.#reads = args.reads ?? true;
-		this.#sending = (args.unsent ?? []).map((each) => ({ ...each, failed: true }));
+		this.#out = args.outbox ?? new Outbox();
+		this.#out.lines.add(this);
 		this.#changed = args.onChange ?? (() => {});
 		this.#report = args.onError ?? (() => {});
 	}
@@ -210,6 +220,7 @@ export class Line {
 
 	close(): void {
 		this.#closed = true;
+		this.#out.lines.delete(this);
 		clearTimeout(this.#later);
 	}
 
@@ -254,7 +265,7 @@ export class Line {
 		const isAlone = seen.last === 0 && !seen.devices.some(({ by }) => by !== mine);
 		this.#set({
 			...{ kind: isAlone ? "alone" : "ready", messages: this.#list(), older: this.#more },
-			...{ sending: this.#sending, came: this.#came() },
+			...{ sending: this.#out.list, came: this.#came() },
 		});
 		await this.#mend(seen);
 	}
@@ -323,8 +334,7 @@ export class Line {
 	#came(): Came[] {
 		const since = this.#more ? (this.#rows[0]?.at ?? 0) : 0;
 		const mine = this.#mine(this.#seen!);
-		return this.#seen!.devices.filter(({ first, at }) => !first && at >= since).map(({ id, name, at, by }) => ({
-			id,
+		return this.#seen!.came.filter(({ at }) => at >= since).map(({ name, at, by }) => ({
 			name,
 			at,
 			mine: by === mine,
@@ -352,7 +362,7 @@ export class Line {
 			if ((this.#shown.get(row.seq)?.kind ?? "locked") === "locked")
 				this.#shown.set(row.seq, await this.#openRow(row));
 		const there = new Set(this.#rows.map(({ id }) => id));
-		this.#sending = this.#sending.filter(({ id }) => !there.has(id));
+		if (this.#out.list.some(({ id }) => there.has(id))) this.#put(this.#out.list.filter(({ id }) => !there.has(id)));
 	}
 
 	async #openRow(row: Said): Promise<Shown> {
@@ -387,44 +397,53 @@ export class Line {
 		if (text.length > TEXT_MAX) throw new Error("talk: the message is too long");
 		if (pictures.some(({ bytes }) => bytes.length > PICTURE_MAX)) throw new Error("talk: a picture is too large");
 		const sending: Sending = { id: crypto.randomUUID(), at: Date.now(), text, pictures, failed: false };
-		this.#sending = [...this.#sending, sending];
-		this.#set({ sending: this.#sending });
+		this.#put([...this.#out.list, sending]);
 		await this.#inTurn(sending);
 	}
 
 	/** Sends one that failed again, or drops it. */
 	async again(id: string, drop = false): Promise<void> {
-		const found = this.#sending.find((each) => each.id === id && each.failed);
+		const found = this.#out.list.find((each) => each.id === id && each.failed);
 		if (found === undefined) return;
-		if (drop) this.#sending = this.#sending.filter((each) => each !== found);
+		if (drop) this.#put(this.#out.list.filter((each) => each !== found));
 		else this.#mark(id, false);
-		this.#set({ sending: this.#sending });
 		if (!drop) await this.#inTurn(found);
 	}
 
 	#mark(id: string, failed: boolean): void {
-		this.#sending = this.#sending.map((each) => (each.id === id ? { ...each, failed } : each));
+		this.#put(this.#out.list.map((each) => (each.id === id ? { ...each, failed } : each)));
+	}
+
+	/** `list` is on its way or not sent from now on, as every open line shows. */
+	#put(list: readonly Sending[]): void {
+		this.#out.list = list;
+		for (const line of this.#out.lines) line.#set({ sending: list });
 	}
 
 	#inTurn(sending: Sending): Promise<void> {
-		this.#sent = this.#sent.then(() => this.#post(sending));
-		return this.#sent;
+		this.#out.sent = this.#out.sent.then(() => this.#post(sending));
+		return this.#out.sent;
 	}
 
 	async #post({ id, text, pictures }: Sending): Promise<void> {
 		try {
 			// Refused: another page made a key first, or a sign-in ended while a picture went up. Sealed anew.
 			for (let tries = 0; tries < 4; tries++) {
-				await this.settled();
-				const turns = this.#turns;
-				if (await this.#say(id, text, pictures)) return;
-				await this.#next(turns);
+				// By the line open now: one that was left hears nothing new.
+				const line = [...this.#out.lines].at(-1) ?? this;
+				await line.settled();
+				const turns = line.#turns;
+				if (await line.#say(id, text, pictures)) {
+					// With none open no row comes to take its place.
+					if (this.#out.lines.size === 0) this.#put(this.#out.list.filter((each) => each.id !== id));
+					return;
+				}
+				await line.#next(turns);
 			}
 		} catch {
 			// The row says so.
 		}
 		this.#mark(id, true);
-		this.#set({ sending: this.#sending });
 	}
 
 	/** Sends the message under the newest key; `false`: the server shows something else by now. */
