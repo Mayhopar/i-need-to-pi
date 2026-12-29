@@ -16,14 +16,14 @@ A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what
 2. Paste this:
 
 ```text
-git:github.com/Mayhopar/i-need-to-pi
+git:github.com/forktheseguys/i-need-to-pi
 ```
 
 3. Press **Cmd+R** (Ctrl+R on Windows and Linux).
 
 That's it. Needs Pi Roam 1.10 or later.
 
-**Says "installing its dependencies failed"?** Pi needs [Node.js](https://nodejs.org) to install from GitHub. Install it, restart Pi and try again. Or skip Node.js: [download the ZIP](https://github.com/Mayhopar/i-need-to-pi/archive/refs/heads/main.zip), unzip it somewhere it can stay, and paste that folder's path in step 2 instead.
+**Says "installing its dependencies failed"?** Pi needs [Node.js](https://nodejs.org) to install from GitHub. Install it, restart Pi and try again. Or skip Node.js: [download the ZIP](https://github.com/forktheseguys/i-need-to-pi/archive/refs/heads/main.zip), unzip it somewhere it can stay, and paste that folder's path in step 2 instead.
 
 Don't like it? Turn it off on the **Plugins** page and you have the usual Pi back.
 

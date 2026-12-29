@@ -28,7 +28,7 @@ import manifest from "./plugin.json" with { type: "json" };
 import styles from "./version.module.css";
 
 const THREAD = "https://discord.com/channels/1456806362351669492/1585415875241054210";
-const REPOSITORY = "https://github.com/Mayhopar/i-need-to-pi";
+const REPOSITORY = "https://github.com/forktheseguys/i-need-to-pi";
 const CHANGES = `${REPOSITORY}/blob/main/version/CHANGELOG.md`;
 const ZIP = `${REPOSITORY}/archive/refs/heads/main.zip`;
 

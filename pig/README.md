@@ -14,7 +14,7 @@ Needs [Pi Roam](https://github.com/earendil-works/pi) 1.10 or later.
 2. **Look up**, then **Install**. Press **Cmd+R** (Ctrl+R on Windows and Linux).
 3. Open a chat in a project. Press **+** above it, pick **Pig**.
 
-Also part of [I need to Pi](https://github.com/Mayhopar/i-need-to-pi), from 0.0.4. Install one, not both.
+Also part of [I need to Pi](https://github.com/forktheseguys/i-need-to-pi), from 0.0.4. Install one, not both.
 
 ## Use it to
 

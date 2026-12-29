@@ -21,7 +21,7 @@ import { versionPlugin } from "./plugin.ts";
 import { newer, releaseOf } from "./release.ts";
 
 /** The bundle's changelog as it is on GitHub now. */
-const CHANGELOG = "https://raw.githubusercontent.com/Mayhopar/i-need-to-pi/main/version/CHANGELOG.md";
+const CHANGELOG = "https://raw.githubusercontent.com/forktheseguys/i-need-to-pi/main/version/CHANGELOG.md";
 const TIMEOUT_MS = 10_000;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;

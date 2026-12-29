@@ -30,7 +30,7 @@ import {
 import manifest from "../plugin.json" with { type: "json" };
 
 const BUNDLE = join(import.meta.dirname, "../..");
-const REPOSITORY = "https://github.com/Mayhopar/i-need-to-pi";
+const REPOSITORY = "https://github.com/forktheseguys/i-need-to-pi";
 const RUNNING = "[data-version-running]";
 const CARD = "[data-version-card]";
 const FOOT = "[data-coding-rail-foot]";
@@ -60,7 +60,7 @@ const realFetch = globalThis.fetch;
 function standIn(): void {
 	globalThis.fetch = (async (input, init) => {
 		const url = String(input instanceof Request ? input.url : input);
-		if (!url.startsWith("https://raw.githubusercontent.com/Mayhopar/i-need-to-pi/")) return realFetch(input, init);
+		if (!url.startsWith("https://raw.githubusercontent.com/forktheseguys/i-need-to-pi/")) return realFetch(input, init);
 		asked += 1;
 		if (github === undefined) throw new TypeError("fetch failed");
 		return new Response(github, { status: github.startsWith("404") ? 404 : 200 });
@@ -146,11 +146,11 @@ describe("a new version", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await exists("[data-version-update]"), false);
 		assert.equal(
 			await href("[data-version-download]"),
-			"https://github.com/Mayhopar/i-need-to-pi/archive/refs/heads/main.zip",
+			"https://github.com/forktheseguys/i-need-to-pi/archive/refs/heads/main.zip",
 		);
 		assert.equal(
 			await href("[data-version-changes]"),
-			"https://github.com/Mayhopar/i-need-to-pi/blob/main/version/CHANGELOG.md",
+			"https://github.com/forktheseguys/i-need-to-pi/blob/main/version/CHANGELOG.md",
 		);
 		// An open tab's height, and the card's own acts end at its right.
 		const box = (selector: string) =>
