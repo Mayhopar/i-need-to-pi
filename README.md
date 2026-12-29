@@ -126,7 +126,7 @@ A quiet panel right of the chat, in the free space next to it. It takes no room 
 
 <img src="docs/pipeline-list.png" width="339" align="right" alt="The Worktrees row unfolded: every worktree, by run">
 
-It is for runs of a multi-agent pipeline that plans a change, builds it in git worktrees and reviews it, and keeps its runs in the checkout's `.pipeline/runs/`. After you start one, the chat goes quiet for a long time. The panel answers what you'd otherwise have to dig for:
+It is for runs of [our `/pipeline` skill](https://github.com/forktheseguys/pipeline): agents plan a change, build it in git worktrees and review it. The skill is [a separate install](https://github.com/forktheseguys/pipeline#install); its runs are in the checkout's `.pipeline/runs/`. After you start one, the chat goes quiet for a long time. The panel answers what you'd otherwise have to dig for:
 
 - **How many agents are at work,** by role, and for how long.
 - **Whether anything is stuck:** a run nobody ticks, a worker gone quiet, a worker that is gone.

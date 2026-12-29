@@ -1,6 +1,6 @@
 # Pipeline
 
-A quiet panel right of the chat in [Pi Roam](https://github.com/earendil-works/pi) that says what a pipeline run is doing: how many agents are at work, whether one of them or the whole run is stuck, which worktrees it made and what is still unmerged. It is for the long stretch after `/pipeline` starts, when the chat says nothing.
+A quiet panel right of the chat in [Pi Roam](https://github.com/earendil-works/pi) that says what a pipeline run is doing: how many agents are at work, whether one of them or the whole run is stuck, which worktrees it made and what is still unmerged. It is for the long stretch after [`/pipeline`](https://github.com/forktheseguys/pipeline) starts, when the chat says nothing. That skill is [a separate install](https://github.com/forktheseguys/pipeline#install).
 
 ![The panel right of a chat that started a pipeline run](../docs/pipeline.png)
 
