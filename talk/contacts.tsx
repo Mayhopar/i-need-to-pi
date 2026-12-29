@@ -7,12 +7,11 @@ import { ErrorLine, Menu, SheetFrame, useAction, useHeld, usePopup, useSheet } f
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useState } from "react";
 import { AddContact, InviteLink } from "./add.tsx";
-import { Digits, OwnAsk, OwnDevices, TheirDevices } from "./devices.tsx";
+import { OwnAsk } from "./devices.tsx";
 import { ContactDrop, dragContact } from "./drag.tsx";
-import { type Held, ownActs, useOwnStanding, useTalk } from "./hold.tsx";
+import { type Held, useOwnStanding, useTalk } from "./hold.tsx";
 import { MoreIcon, PlusIcon } from "./icons.tsx";
 import { type Contact, Contacts, ConversationKind, THING_NAME } from "./own.ts";
-import { useUnsaved } from "./recovery.tsx";
 import { Remove } from "./remove.tsx";
 import { Initial, PickChat } from "./share.tsx";
 import styles from "./talk.module.css";
@@ -26,10 +25,7 @@ export function ContactsSection({ model }: { readonly root: WorkspaceId; readonl
 
 function Section({ model, talk }: { readonly model: RailModel; readonly talk: Held }) {
 	const own = useOwnStanding(talk);
-	const unsaved = useUnsaved(talk.me.person);
-	const renewing = useAction();
 	const sheet = useSheet();
-	const menu = usePopup();
 	return (
 		<div data-talk-contacts="">
 			<div className={styles.head}>
@@ -37,56 +33,21 @@ function Section({ model, talk }: { readonly model: RailModel; readonly talk: He
 					Contacts
 				</Heading>
 				{talk.me.owner ? (
-					<Menu.Root popup={menu}>
-						<Menu.Trigger
-							render={
-								<IconButton aria-label="Add a contact, your devices" data-talk-plus="" hierarchy="tertiary">
-									<PlusIcon />
-								</IconButton>
-							}
-						/>
-						<Menu.Portal>
-							<Menu.Positioner align="end">
-								<Menu.Popup>
-									<Menu.Item data-talk-add="" onClick={() => sheet.open("add")}>
-										Add contact…
-									</Menu.Item>
-									<Menu.Item data-talk-own="" onClick={() => sheet.open("own")}>
-										Your devices…
-									</Menu.Item>
-								</Menu.Popup>
-							</Menu.Positioner>
-						</Menu.Portal>
-					</Menu.Root>
+					<IconButton
+						aria-label="Add contact"
+						data-talk-add=""
+						hierarchy="tertiary"
+						onClick={() => sheet.open("add")}
+						title="Add contact…"
+					>
+						<PlusIcon />
+					</IconButton>
 				) : null}
 			</div>
-			{unsaved && own.kind === "in" && own.standing !== undefined ? (
-				<div className={styles.ask} data-talk-unsaved="">
-					<span>You closed your recovery code without saying you saved it.</span>
-					<div className={styles.buttons}>
-						<Button
-							hierarchy="secondary"
-							onClick={() => void renewing.run(() => ownActs(talk).renew(own.standing!))}
-							pending={renewing.pending}
-						>
-							Make a new one
-						</Button>
-					</div>
-					<ErrorLine text={renewing.error} />
-				</div>
-			) : null}
 			{own.kind === "in"
-				? own.standing?.waiting.map((device) => (
-						<div className={styles.ask} data-talk-own-ask={device.id} key={device.id}>
-							<span>
-								You are on a new device: {device.name}. Allow it only if it shows{" "}
-								<Digits>{own.numbers[device.id]}</Digits>.
-							</span>
-							<div className={styles.buttons}>
-								<OwnAsk device={device} talk={talk} />
-							</div>
-						</div>
-					))
+				? talk.own
+						.filter(({ asked }) => asked > 0)
+						.map((device) => <OwnAsk device={device} key={device.id} talk={talk} />)
 				: null}
 			<ul className={styles.list}>
 				{talk.rows.map((contact) => (
@@ -97,11 +58,6 @@ function Section({ model, talk }: { readonly model: RailModel; readonly talk: He
 			{sheet.isOpen("add") ? (
 				<SheetFrame onClose={sheet.close} title="Add contact">
 					<AddContact onDone={sheet.close} own={own} talk={talk} />
-				</SheetFrame>
-			) : null}
-			{sheet.isOpen("own") ? (
-				<SheetFrame onClose={sheet.close} title="Your devices">
-					<OwnDevices own={own} talk={talk} />
 				</SheetFrame>
 			) : null}
 		</div>
@@ -116,20 +72,19 @@ const railRow = ({ thing, place }: Contact): RailRow => ({
 });
 
 function ContactRow({ contact, model, talk }: { contact: Contact; model: RailModel; talk: Held }) {
-	const { thing, name, host, person, unread, waiting } = contact;
+	const { thing, name, host, person, unread } = contact;
 	const [row] = useState(() => railRow(contact));
 	const selected = model.state.useSelected(row);
 	const sheet = useSheet();
 	const menu = usePopup();
 	const [sharing, setSharing] = useState(false);
 	const invited = person === undefined;
-	const mark = unread || waiting > 0;
 	return (
 		<li className={styles.row} data-talk-contact={thing}>
 			<Initial name={name} />
 			<a
 				aria-current={selected ? "page" : undefined}
-				aria-description={invited ? "Invited" : mark ? "Unread" : undefined}
+				aria-description={invited ? "Invited" : unread ? "Unread" : undefined}
 				className={styles.name}
 				href={model.linkOf(row)}
 				onDragStart={
@@ -139,8 +94,8 @@ function ContactRow({ contact, model, talk }: { contact: Contact; model: RailMod
 				{name}
 			</a>
 			<div className={styles.end}>
-				{mark ? <span className={`${styles.dot} ${styles.mark}`} data-talk-unread="" /> : null}
-				{!mark && invited ? <span className={styles.mark}>Invited</span> : null}
+				{unread ? <span className={`${styles.dot} ${styles.mark}`} data-talk-unread="" /> : null}
+				{!unread && invited ? <span className={styles.mark}>Invited</span> : null}
 				{host ? (
 					<Menu.Root popup={menu}>
 						<Menu.Trigger
@@ -162,12 +117,9 @@ function ContactRow({ contact, model, talk }: { contact: Contact; model: RailMod
 									{invited ? (
 										<Menu.Item onClick={() => sheet.open("link")}>Invite link…</Menu.Item>
 									) : (
-										<>
-											<Menu.Item data-talk-share-a-chat="" onClick={() => setSharing(true)}>
-												Share a chat…
-											</Menu.Item>
-											<Menu.Item onClick={() => sheet.open("devices")}>Devices…</Menu.Item>
-										</>
+										<Menu.Item data-talk-share-a-chat="" onClick={() => setSharing(true)}>
+											Share a chat…
+										</Menu.Item>
 									)}
 									<Menu.Separator />
 									<Menu.Item data-talk-remove="" onClick={() => sheet.open("remove")}>
@@ -182,11 +134,6 @@ function ContactRow({ contact, model, talk }: { contact: Contact; model: RailMod
 			{sheet.isOpen("link") ? (
 				<SheetFrame onClose={sheet.close} title={`Invite ${name}`}>
 					<LinkAgain name={name} onDone={sheet.close} thing={thing} />
-				</SheetFrame>
-			) : null}
-			{sheet.isOpen("devices") ? (
-				<SheetFrame onClose={sheet.close} title={`${name}'s devices`}>
-					<TheirDevices me={talk.me.person} name={name} thing={thing} />
 				</SheetFrame>
 			) : null}
 			{sharing && person !== undefined ? (

@@ -1,22 +1,26 @@
-// Adding a contact: someone who is on this Pi already, or someone new, by a link. Before the first one, this device and
-// its recovery code (devices.tsx).
+// Adding a contact: someone who is on this Pi already, or someone new, by a link.
 
 import { Button, CopyButton, Field, Form, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, isLoopback } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useAllPeople } from "@earendil-works/pi-roam/v1/web/kit";
 import { PublicAddressPartsAt } from "@earendil-works/pi-roam/v1/web/things";
-import { useState } from "react";
-import { Begin, NotLetIn } from "./devices.tsx";
+import { useEffect, useState } from "react";
+import { NotIn } from "./devices.tsx";
 import type { Held, OwnStanding } from "./hold.tsx";
-import { noteAdded } from "./line.ts";
 import styles from "./talk.module.css";
-import { vaultOf } from "./vault.ts";
 
 export function AddContact({ talk, own, onDone }: { talk: Held; own: OwnStanding; onDone: () => void }) {
-	if (own.kind === "none") return <Begin talk={talk} />;
-	if (own.kind === "loading") return null;
-	if (own.kind !== "in") return <NotLetIn own={own} talk={talk} />;
+	const { enter, me } = talk;
+	// The person has devices, and this browser is none of them yet: whether it may count shows once it came.
+	const comes = own.kind === "new" && talk.own.some(({ counts }) => counts);
+	const action = useAction();
+	const { run } = action;
+	useEffect(() => {
+		if (comes) void run(() => enter(me.person));
+	}, [comes, run, enter, me.person]);
+	if (comes) return <ErrorLine text={action.error} />;
+	if (own.kind !== "in" && own.kind !== "new") return <NotIn own={own} talk={talk} />;
 	return <Who onDone={onDone} talk={talk} />;
 }
 
@@ -29,9 +33,8 @@ function Who({ talk, onDone }: { readonly talk: Held; readonly onDone: () => voi
 	const known = new Set([talk.me.person, ...talk.rows.flatMap(({ person }) => person ?? [])]);
 	const there = people.kind === "ready" ? people.rows.filter(({ person }) => !known.has(person)) : [];
 	const add = async (args: Parameters<Held["plain"]["add"]>[0], ctx: Context) => {
-		const added = await talk.plain.add(args, ctx);
-		await noteAdded(vaultOf(talk.me.person), added.thing);
-		return added;
+		await talk.enter(talk.me.person);
+		return talk.plain.add(args, ctx);
 	};
 	const invite = async () => {
 		const given = name.trim();

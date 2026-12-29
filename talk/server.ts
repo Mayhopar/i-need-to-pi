@@ -1,7 +1,6 @@
 // Who may do what in Talk. Everything here runs on the server, which can read nothing people say: it knows who the two
-// people of a conversation are, admits them alone, and passes on what their devices sealed and signed. It refuses a
-// device that is not in as the one that lets another in, writes or makes a key; whether the signatures hold, the
-// devices check themselves (devices.ts, line.ts).
+// people of a conversation are, admits them alone, and passes on what their devices sealed. Whose device is calling, and
+// whether it counts, it takes from Pi's sign-ins (devices.ts), never from what a caller says.
 
 import {
 	allow,
@@ -16,10 +15,9 @@ import {
 	invalid,
 	PersonId,
 	type PiRoamPrincipal,
-	type Reference,
 	reportError,
-	type Static,
 	sessionOf,
+	str,
 	type ThingId,
 	Workspace,
 	withTicks,
@@ -36,35 +34,18 @@ import {
 	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { checked } from "./crypto.ts";
-import {
-	boxStatement,
-	type Device,
-	guestDevices,
-	guestList,
-	hostDevices,
-	hostList,
-	lettingIn,
-	type Standing,
-	takingOut,
-} from "./devices.ts";
+import { deviceId, fromText, random, seal, toText, utf8 } from "./crypto.ts";
+import { counting, type Device, enterAbout, isThere } from "./devices.ts";
 import { messages } from "./messages.ts";
-import {
-	type Box,
-	Contacts,
-	Conversation,
-	ConversationKind,
-	type DeviceRow,
-	type NewDevice,
-	THING_NAME,
-} from "./own.ts";
+import { type Box, Contacts, Conversation, ConversationKind, THING_NAME } from "./own.ts";
 import { talkPlugin } from "./plugin.ts";
 import { CONVERSATIONS_MAX, type Pair, serveStore, TalkStore } from "./store.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
-type Row = Static<typeof DeviceRow>;
-type Marking = { readonly device: string; readonly by: string; readonly signature: string };
+/** More than a Pi ever has: people times their browsers. */
+const SIGN_INS_MAX = 20_000;
 
 const NOT_YOURS = deny("talk: not your conversation");
 const NO_PERSON = deny("talk: for people only");
@@ -76,62 +57,51 @@ function personOf(ctx: Call): PersonId {
 	return principal.person;
 }
 
-const rowOf = ({ id, sign, seal, name, kind, root }: Static<typeof NewDevice>): Row => ({
-	...{ id, sign, seal, name, kind, ...(root === undefined ? {} : { root }) },
-	at: Date.now(),
+/** Whether one of `devices` lacks one of the keys in `boxes`. */
+function lacking(boxes: readonly Box[], devices: readonly Device[]) {
+	const has = new Set(boxes.map(({ n, device }) => `${n} ${device}`));
+	const keys = [...new Set(boxes.map(({ n }) => n))];
+	return devices.some(({ id }) => keys.some((n) => !has.has(`${n} ${id}`)));
+}
+
+/** What every page's objects share: who has this Pi open, once however many tabs, and the sign-ins there are. */
+const Here = talkPlugin.local("here", {
+	version: 1,
+	params: {},
+	members: { people: arr(PersonId), signIns: arr(str()) },
 });
 
-const notIn = () => forbidden("talk: this device is not let in", { message: messages.message("notIn") });
-
-/** The device of that name that is one of `standing`'s; refused for another. */
-function mustBeIn(standing: Standing, device: string): Device {
-	const found = standing.in.find(({ id }) => id === device);
-	if (found === undefined) throw notIn();
+/** The sign-ins there are now of `persons`, by their id; read anew, since a call may come just as one ended. */
+async function signInsOf(persons: readonly string[], ctx: Call): Promise<Map<string, string>> {
+	const { rows } = await ctx.get(SignIns, {});
+	const found = new Map<string, string>();
+	for (const person of persons as readonly PersonId[])
+		for (let after: string | undefined, more = person !== ""; more; more = after !== undefined) {
+			const page = await rows.ofPersonByLastUse.page({ person }, 500, ctx, after === undefined ? {} : { after });
+			for (const { signIn, provider } of page.items) found.set(signIn, provider);
+			after = page.next;
+		}
 	return found;
 }
 
-/** Refuses what `by` did not sign: the devices check it too, and would go by nothing it says. */
-async function mustSign(by: Device, statement: string, signature: string): Promise<void> {
-	if (!(await checked(by, statement, signature))) throw invalid("args", "talk: the signature does not hold");
+/** Who calls, by which sign-in, and the sign-ins of `persons`: what the store judges a device by. */
+async function callerOf(ctx: Call, persons: readonly string[] = [personOf(ctx)]) {
+	const principal = ctx.principal;
+	if (principal?.kind !== "person" || principal.signIn === undefined) throw forbidden("talk: for a person's sign-in");
+	const known = await signInsOf(persons, ctx);
+	const { person, signIn } = principal;
+	return { caller: { person, signIn, signIns: [...known.keys()] }, provider: known.get(signIn) ?? "" };
 }
-
-/** Marks device `device` of `list` as let in or taken out by `by`, which has to be in and to have signed it. */
-async function markDevice(
-	store: Pick<Reference<typeof TalkStore>, "listed" | "mark">,
-	list: string,
-	inside: Standing,
-	{ device, by, signature }: { device: string; by: string; signature: string },
-	as: "letIn" | "takenOut",
-	ctx: Call,
-): Promise<null> {
-	const signer = mustBeIn(inside, by);
-	const row = (await store.listed({ list }, ctx)).find(({ id }) => id === device);
-	if (row === undefined) throw invalid("args", "talk: no such device in this list");
-	await mustSign(signer, (as === "letIn" ? lettingIn : takingOut)(list, row), signature);
-	return store.mark({ list, device, [as]: { by, signature } }, ctx);
-}
-
-/** Whether a device of `standing`s lacks one of the keys in `boxes`. */
-function lacking(boxes: readonly Box[], ...standings: readonly { readonly in: readonly Pick<Device, "id">[] }[]) {
-	const has = new Set(boxes.map(({ n, device }) => `${n} ${device}`));
-	const keys = new Set(boxes.map(({ n }) => n));
-	return standings.some((standing) => standing.in.some(({ id }) => [...keys].some((n) => !has.has(`${n} ${id}`))));
-}
-
-/** The devices that are in by their rows, unchecked: what the sidebar goes by. */
-const claimed = (rows: readonly Row[]) => ({
-	in: rows.filter(
-		(row, at) => row.takenOut === undefined && row.refused !== true && (row.letIn !== undefined || at === 0),
-	),
-});
-
-/** The people who have this Pi open: everyone holding `Contacts`, once however many tabs. */
-const Here = talkPlugin.local("here", { version: 1, params: {}, members: { people: arr(PersonId) } });
 
 export default defineFacet((host) => {
 	serveStore(host);
 	// An object of its own: `Contacts` can't wait for who holds it to go live itself.
 	host.serve(Here, (_params, self) => ({
+		// Their ids alone: when one was last used changes all the time.
+		signIns: self.derive(
+			[self.liveQuery(self.get(SignIns, {}).rows.all, {}, { first: SIGN_INS_MAX })],
+			([{ rows }]) => rows.map(({ signIn }) => signIn as string).sort(),
+		),
 		people: self.derive([host.references(Contacts)], ([held]) =>
 			[...new Set(held.flatMap(({ principal }) => (principal?.kind === "person" ? [principal.person] : [])))].sort(),
 		),
@@ -179,27 +149,19 @@ export default defineFacet((host) => {
 				].sort() as PersonId[],
 			}));
 			const names = self.liveQuery(self.get(People, {}).persons.ofIds, people, { first: CONVERSATIONS_MAX * 2 });
-			const lists = self.derive([mine], ([pairs]) => ({
-				lists: [hostList(me), ...pairs.map(({ thing }) => guestList(thing))],
-			}));
-			const devices = self.liveQuery(store.devices.of, lists, { first: 10_000 });
-			const hosted = self.derive([mine], ([pairs]) => ({
-				things: pairs.filter((pair) => pair.host === me).map(({ thing }) => thing),
-			}));
-			const boxes = self.liveQuery(store.boxes.of, hosted, { first: 20_000 });
-			const own = self.derive([devices], ([{ rows }]) => listOf(rows, hostList(me)));
-			const present = self.get(Here, {}).people;
+			const devices = self.liveQuery(store.devices.of, people, { first: 10_000 });
+			const things = self.derive([mine], ([pairs]) => ({ things: pairs.map(({ thing }) => thing) }));
+			const boxes = self.liveQuery(store.boxes.of, things, { first: 20_000 });
+			const { people: present, signIns } = self.get(Here, {});
 			const runtime = self.registry(ServerRuntime);
+			/** What a browser has to open to go on as a device that is there, by its sign-in and that device. */
+			const secrets = new Map<string, string>();
 			const mustOwn = async (thing: ThingId, ctx: Call): Promise<Pair> => {
 				const pair = await store.pair({ thing }, ctx);
 				if (pair === null || pair.host !== personOf(ctx))
 					throw forbidden("talk: not your contact", { message: messages.message("notYours") });
 				return pair;
 			};
-			/** The person's own devices as they stand by their signatures. */
-			const standing = async (ctx: Call) => hostDevices(me, await store.listed({ list: hostList(me) }, ctx), {});
-			const marked = async (args: Marking, as: "letIn" | "takenOut", ctx: Call) =>
-				markDevice(store, hostList(me), await standing(ctx), args, as, ctx);
 			/** Global, as the person calling holds Share there. */
 			const share = async (ctx: Call) => {
 				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
@@ -221,14 +183,14 @@ export default defineFacet((host) => {
 					name: rows.find(({ person }) => person === me)?.name ?? principal.name,
 					owner: isOwner,
 				})),
-				rows: self.derive([mine, names, devices, boxes, own, present], (values) => {
-					const [pairs, { rows: called }, { rows: listed }, { rows: sealed }, mineIn, here] = values;
+				rows: self.derive([mine, names, devices, boxes, signIns, present], (values) => {
+					const [pairs, { rows: called }, { rows: all }, { rows: sealed }, there, here] = values;
+					const counted = counting(all, new Set(there));
 					const nameOf = (person: string) => called.find((each) => each.person === person)?.name;
 					return pairs
 						.map((pair) => {
 							const byMe = pair.host === me;
 							const other = byMe ? pair.guest : pair.host;
-							const theirs = listOf(listed, guestList(pair.thing));
 							const keys = sealed.filter(({ thing }) => thing === pair.thing).map(({ box }) => box);
 							return {
 								thing: pair.thing,
@@ -238,22 +200,25 @@ export default defineFacet((host) => {
 								...(other === "" ? {} : { person: other as PersonId }),
 								here: other !== "" && here.includes(other as PersonId),
 								unread: byMe ? pair.guestLast > pair.hostSeen : pair.hostLast > pair.guestSeen,
-								// Also one that a device of a list before this one let in: the host started over.
-								waiting: !byMe
-									? 0
-									: theirs.filter(
-											({ letIn, refused, takenOut }) =>
-												refused !== true &&
-												takenOut === undefined &&
-												!mineIn.some(({ id }) => id === letIn?.by),
-										).length,
-								lacks: byMe ? lacking(keys, claimed(mineIn), claimed(theirs)) : theirs.length === 0,
+								lacks: lacking(
+									keys,
+									counted.filter(({ person }) => person === pair.host || person === pair.guest),
+								),
 								at: pair.lastAt,
 							};
 						})
 						.sort((a, b) => b.at - a.at || (a.thing < b.thing ? -1 : 1));
 				}),
-				own,
+				own: self.derive([devices, signIns], ([{ rows }, ids]) => {
+					const there = new Set(ids);
+					const own = rows.filter(({ person }) => person === me).sort(byAge);
+					const counted = counting(own, there);
+					return own.map((device) => {
+						const { id, name, at, signIn } = device;
+						const counts = counted.includes(device);
+						return { id, name, at, signIn, counts, asked: isThere(device, there) && !counts ? device.asked : 0 };
+					});
+				}),
 				add: async (args, ctx) => {
 					if (owner.value !== true)
 						throw forbidden("talk: only an owner adds contacts", { message: messages.message("notOwner") });
@@ -309,26 +274,25 @@ export default defineFacet((host) => {
 					await (await ctx.get(Things, {})).remove({ thing }, ctx);
 					return null;
 				},
-				enter: async ({ device, letIn }, ctx) => {
-					const row = { ...rowOf(device), ...(letIn === undefined ? {} : { letIn }) };
-					// The recovery code's pair is let in as it is made, by a device that is in; a browser asks.
-					if (letIn !== undefined)
-						await mustSign(
-							mustBeIn(await standing(ctx), letIn.by),
-							lettingIn(hostList(me), row),
-							letIn.signature,
-						);
-					else if (row.kind === "code") throw notIn();
-					await store.enter({ list: hostList(me), row }, ctx);
-					return null;
+				enter: async ({ seal: to, name, proof }, ctx) => {
+					const { caller, provider } = await callerOf(ctx);
+					const id = await deviceId(to);
+					const by = `${caller.signIn} ${id}`;
+					const isProven = proof !== undefined && proof === secrets.get(by);
+					if (await store.enter({ caller, provider, id, seal: to, name, isProven }, ctx)) {
+						secrets.delete(by);
+						return null;
+					}
+					// The same for each who asks until one has shown it: two tabs come in at once.
+					const secret = secrets.get(by) ?? toText(random(32));
+					secrets.set(by, secret);
+					return toText(await seal(fromText(to), utf8(enterAbout(id)), fromText(secret)));
 				},
-				let: (args, ctx) => marked(args, "letIn", ctx),
-				takeOut: (args, ctx) => marked(args, "takenOut", ctx),
-				refuse: async ({ device }, ctx) => {
-					// Only one that asks: a device that is in is taken out by a signature.
-					if (!(await standing(ctx)).waiting.some(({ id }) => id === device)) throw notIn();
-					return store.mark({ list: hostList(me), device, refused: true }, ctx);
-				},
+				ask: async ({ device }, ctx) => store.ask({ caller: (await callerOf(ctx)).caller, device }, ctx),
+				allow: async ({ device }, ctx) =>
+					store.answer({ caller: (await callerOf(ctx)).caller, device, allow: true }, ctx),
+				refuse: async ({ device }, ctx) =>
+					store.answer({ caller: (await callerOf(ctx)).caller, device, allow: false }, ctx),
 				pass: async ({ chat, text, requestId }, ctx) => {
 					const author = ctx.principal;
 					if (author?.kind !== "person") throw forbidden("talk: for people only");
@@ -342,10 +306,6 @@ export default defineFacet((host) => {
 						const by = { kind: "person", person: author.person, name: author.name } as const;
 						await control.send({ text, author: by, requestId: `talk:${requestId}` }, root);
 					}, ctx);
-					return null;
-				},
-				startOver: async ({ device }, ctx) => {
-					await store.enter({ list: hostList(me), row: { ...rowOf(device), kind: "browser" }, only: true }, ctx);
 					return null;
 				},
 			};
@@ -366,10 +326,15 @@ export default defineFacet((host) => {
 					: [rows[0].host, rows[0].guest].filter((each) => each !== "")) as PersonId[],
 			}));
 			const names = self.liveQuery(self.get(People, {}).persons.ofIds, persons, { first: 2 });
-			const lists = self.derive([one], ([{ rows }]) => ({
-				lists: rows[0] === undefined ? [] : [hostList(rows[0].host), guestList(thing)],
-			}));
-			const devices = self.liveQuery(store.devices.of, lists, { first: 200 });
+			const rows = self.liveQuery(store.devices.of, persons, { first: 200 });
+			const { signIns } = self.get(Here, {});
+			const devices = self.derive([rows, one, signIns], ([{ rows: all }, { rows: pairs }, there]) => {
+				const counted = counting(all, new Set(there));
+				return counted.sort(byAge).map(({ id, person, seal, name, at }) => ({
+					...{ id, seal, name, at, by: person === pairs[0]?.host ? ("host" as const) : ("guest" as const) },
+					first: !all.some((other) => other.person === person && byAge(other, { id, at }) < 0),
+				}));
+			});
 			const boxes = self.liveQuery(store.boxes.of, { things: [thing] }, { first: 10_000 });
 			const mustHave = async (ctx: Call): Promise<Pair> => {
 				const pair = await store.pair({ thing }, ctx);
@@ -377,30 +342,10 @@ export default defineFacet((host) => {
 					throw forbidden("talk: not your conversation", { message: messages.message("notYours") });
 				return pair;
 			};
-			const mustHost = async (ctx: Call): Promise<Pair> => {
-				const pair = await mustHave(ctx);
-				if (pair.host !== me)
-					throw forbidden("talk: the other lets devices in", { message: messages.message("notYours") });
-				return pair;
-			};
-			const standings = async ({ host: by }: Pair, ctx: Call) => {
-				const own = await hostDevices(by, await store.listed({ list: hostList(by) }, ctx), {});
-				const rows = await store.listed({ list: guestList(thing) }, ctx);
-				return { own, guest: await guestDevices(thing, rows, own, {}, "any") };
-			};
-			/** The caller's own device of that name, which has to be in. */
-			const mustBeMine = async (pair: Pair, device: string, ctx: Call): Promise<Device> => {
-				const { own, guest } = await standings(pair, ctx);
-				return mustBeIn(pair.host === me ? own : guest, device);
-			};
-			const marked = async (args: Marking, as: "letIn" | "takenOut", ctx: Call) =>
-				markDevice(store, guestList(thing), (await standings(await mustHost(ctx), ctx)).own, args, as, ctx);
-			/** Refuses boxes the caller's own device did not sign. */
-			const mustSeal = async (pair: Pair, sealed: readonly Box[], ctx: Call) => {
-				const by = sealed[0]!.by;
-				if (sealed.some((box) => box.by !== by)) throw invalid("args", "talk: one device seals the keys of a call");
-				const signer = await mustBeMine(pair, by, ctx);
-				for (const box of sealed) await mustSign(signer, boxStatement(thing, box), box.signature);
+			/** Who calls and who of both is signed in, for a caller who is one of the two. */
+			const callerHere = async (ctx: Call) => {
+				const { host: by, guest } = await mustHave(ctx);
+				return (await callerOf(ctx, [by, guest])).caller;
 			};
 			return {
 				about: self.derive([one, names], ([{ rows }, { rows: called }]) => {
@@ -412,42 +357,16 @@ export default defineFacet((host) => {
 						names: { host: nameOf(pair?.host ?? "") ?? "", guest: nameOf(pair?.guest ?? "") ?? pair?.name ?? "" },
 					};
 				}),
-				devices: self.derive([devices, one], ([{ rows }, { rows: pair }]) => ({
-					host: listOf(rows, hostList(pair[0]?.host ?? "")),
-					guest: listOf(rows, guestList(thing)),
-				})),
-				boxes: self.derive([boxes], ([{ rows }]) => rows.map(({ box }) => box)),
+				devices,
+				boxes: self.derive([boxes], ([{ rows: all }]) => all.map(({ box }) => box)),
 				last: self.derive([one], ([{ rows }]) => rows[0]?.last ?? 0),
-				enter: async ({ device }, ctx) => {
-					const pair = await mustHave(ctx);
-					// The host's devices are in a list of their own (`Contacts.enter`).
-					if (pair.guest !== me || device.kind !== "browser") throw notIn();
-					await store.enter({ list: guestList(thing), row: rowOf(device) }, ctx);
-					return null;
-				},
-				let: (args, ctx) => marked(args, "letIn", ctx),
-				takeOut: (args, ctx) => marked(args, "takenOut", ctx),
-				refuse: async ({ device }, ctx) => {
-					const { guest } = await standings(await mustHost(ctx), ctx);
-					if (!guest.waiting.some(({ id }) => id === device)) throw notIn();
-					return store.mark({ list: guestList(thing), device, refused: true }, ctx);
-				},
 				putKey: async ({ n, boxes: sealed }, ctx) => {
-					const pair = await mustHave(ctx);
 					if (sealed.some((box) => box.n !== n)) throw invalid("args", "talk: a key's boxes are of one key");
-					await mustSeal(pair, sealed, ctx);
-					return store.putKey({ thing, n, boxes: sealed }, ctx);
+					return store.putKey({ caller: await callerHere(ctx), thing, n, boxes: sealed }, ctx);
 				},
-				putBoxes: async ({ boxes: sealed }, ctx) => {
-					const pair = await mustHave(ctx);
-					await mustSeal(pair, sealed, ctx);
-					return store.putBoxes({ thing, boxes: sealed }, ctx);
-				},
-				say: async (message, ctx) => {
-					const pair = await mustHave(ctx);
-					await mustBeMine(pair, message.device, ctx);
-					return store.say({ thing, host: pair.host === me, ...message }, ctx);
-				},
+				putBoxes: async ({ boxes: sealed }, ctx) =>
+					store.putBoxes({ caller: await callerHere(ctx), thing, boxes: sealed }, ctx),
+				say: async (message, ctx) => store.say({ caller: await callerHere(ctx), thing, ...message }, ctx),
 				page: async (range, ctx) => {
 					await mustHave(ctx);
 					return store.page({ thing, ...range }, ctx);
@@ -487,14 +406,10 @@ export default defineFacet((host) => {
 		self.contribute(Http, { csp: { "img-src": ["blob:"] } });
 		self.contribute(PersonsRemoved, async (persons, ctx) => {
 			for (const thing of await store.of({ persons: [...persons] }, ctx)) await things.remove({ thing }, ctx);
-			await store.forget({ lists: persons.map(hostList) }, ctx);
+			await store.forget({ persons: [...persons] }, ctx);
 		});
 	});
 });
 
-/** The rows of `list`, the oldest first. */
-const listOf = (rows: readonly { readonly list: string; readonly row: Row }[], list: string): Row[] =>
-	rows
-		.filter((each) => each.list === list)
-		.map(({ row }) => row)
-		.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+/** The oldest first. */
+const byAge = (a: Pick<Device, "id" | "at">, b: Pick<Device, "id" | "at">) => a.at - b.at || (a.id < b.id ? -1 : 1);

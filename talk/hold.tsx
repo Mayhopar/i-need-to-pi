@@ -1,30 +1,12 @@
 // How the page's components hold Talk: the contacts, a conversation's line for as long as something shows it, and the
-// two things a page does with nothing on screen: this device asks to be let in where the person has others, and keys a
-// device lacks are sealed for it.
+// two things a page does with nothing on screen: this browser comes into the person's devices, and keys a device lacks are
+// sealed for it.
 
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { type Action, useAction, useHeld, useLinks, useRolePlaces } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { type Device, hostList, numberOf, type Standing } from "./devices.ts";
-import {
-	addCode,
-	begin,
-	type Helper,
-	isAsked,
-	Line,
-	type LineState,
-	markOwn,
-	noteAllowed,
-	noteAsked,
-	type OwnWire,
-	useCode as openWithCode,
-	ownStanding,
-	type Sending,
-	thisDevice,
-	type Wire,
-} from "./line.ts";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { enter, Line, type LineState, type Sending, thisDevice, type Wire } from "./line.ts";
 import { type Contact, Contacts, Conversation } from "./own.ts";
-import { RecoverySheet, showCode } from "./recovery.tsx";
 import { deviceName, vaultOf } from "./vault.ts";
 
 /** A call's answer or its refusal, in the reader's words: for code that needs the one or the other. */
@@ -43,14 +25,8 @@ function useNewest<T>(value: T): RefObject<T> {
 	return newest;
 }
 
-/** A recovery code's keys, typed on this page: gone with it. By person. */
-const helpers = new Map<string, Helper>();
-
-export type Talk = {
-	readonly me: { readonly person: string; readonly name: string; readonly owner: boolean };
-	readonly rows: readonly Contact[];
-	readonly own: readonly Device[];
-};
+/** The persons this page came into the devices of, or is about to: once is enough, however many parts of it ask. */
+const entered = new Map<string, Promise<unknown>>();
 
 /** The person's contacts, their own devices, and what is asked of them; `undefined` until they are there. */
 export function useTalk() {
@@ -58,132 +34,51 @@ export function useTalk() {
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const plain = useNewest(held?.plain);
 	const { overlap } = useAction(held?.plain);
-	const wire = useMemo((): OwnWire & Pick<NonNullable<typeof held>["plain"], never> => {
-		const ask = <A,>(call: (args: A, ctx: Parameters<Parameters<Action["overlap"]>[0]>[0]) => Promise<unknown>) => {
-			return (args: A) => answered(overlap((ctx) => call(args, ctx)));
-		};
-		return {
-			enter: ask((args, ctx) => plain.current!.enter(args, ctx)),
-			let: ask((args, ctx) => plain.current!.let(args, ctx)),
-			takeOut: ask((args, ctx) => plain.current!.takeOut(args, ctx)),
-			startOver: ask((args, ctx) => plain.current!.startOver(args, ctx)),
-		};
-	}, [overlap, plain]);
-	return held === undefined ? undefined : { ...(held.data as Talk), plain: held.plain, wire };
+	/** Makes this browser one of the person's devices, or says which sign-in it uses now. */
+	const comeIn = useCallback(
+		(person: string): Promise<unknown> => {
+			const there = entered.get(person);
+			if (there !== undefined) return there;
+			const made = enter(vaultOf(person), deviceName(), (device) =>
+				answered(overlap(async (ctx) => plain.current!.enter(device, ctx))),
+			);
+			entered.set(person, made);
+			made.catch(() => entered.delete(person));
+			return made;
+		},
+		[overlap, plain],
+	);
+	return held === undefined ? undefined : { ...held.data, plain: held.plain, enter: comeIn };
 }
 export type Held = NonNullable<ReturnType<typeof useTalk>>;
 
-/** How this browser stands among the person's own devices. */
+/**
+ * How this browser stands among the person's own devices: `new` (not one of them yet), `waits` (opened by the machine's
+ * link, and not allowed), `in`.
+ */
 export type OwnStanding = {
-	readonly kind: "loading" | "unsupported" | "none" | "in" | "asks" | "confirm" | "refused" | "changed";
+	readonly kind: "loading" | "unsupported" | "new" | "waits" | "in";
 	readonly id: string | undefined;
-	readonly standing: Standing | undefined;
-	/** The number each device that asks shows, by its id; this browser's own while it asks. */
-	readonly numbers: Readonly<Record<string, string>>;
 };
 
-const NOT_YET: OwnStanding = { kind: "loading", id: undefined, standing: undefined, numbers: {} };
-
-/** Told when the person said something of their own devices that no row says (`confirm`). */
-const confirmed = new Set<() => void>();
-export const tellConfirmed = () => {
-	for (const each of confirmed) each();
-};
-
-export function useOwnStanding(talk: Pick<Talk, "me" | "own"> | undefined): OwnStanding {
-	const [round, again] = useReducer((before: number) => before + 1, 0);
-	useEffect(() => {
-		confirmed.add(again);
-		return () => void confirmed.delete(again);
-	}, []);
-	const [own, setOwn] = useState(NOT_YET);
+export function useOwnStanding(talk: Held | undefined): OwnStanding {
+	/** By person; `null`: this browser keeps no keys. */
+	const [self, setSelf] = useState<{ readonly person: string; readonly id: string | null }>();
 	const person = talk?.me.person;
-	const rows = talk?.own;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `round` looks again
 	useEffect(() => {
-		if (person === undefined || rows === undefined) return;
+		if (person === undefined) return;
 		let gone = false;
-		void (async () => {
-			const vault = vaultOf(person);
-			const self = await thisDevice(vault, deviceName());
-			const standing = await ownStanding(vault, person, rows);
-			if (gone) return;
-			const id = self?.id;
-			const kind =
-				id === undefined
-					? "unsupported"
-					: standing.broken
-						? "changed"
-						: rows.length === 0
-							? "none"
-							: standing.in.some((each) => each.id === id)
-								? (await isAsked(vault, hostList(person)))
-									? "confirm"
-									: "in"
-								: rows.find((each) => each.id === id)?.refused === true ||
-										standing.out.some((each) => each.id === id)
-									? "refused"
-									: "asks";
-			const list = hostList(person);
-			if (kind === "asks") await noteAsked(vault, list);
-			const own = (kind === "asks" || kind === "confirm") && id !== undefined ? [id] : [];
-			const asking = [...standing.waiting.map((each) => each.id), ...own];
-			const first = standing.first?.id ?? "";
-			const numbers = Object.fromEntries(
-				await Promise.all(asking.map(async (each) => [each, await numberOf(list, each, first)] as const)),
-			);
-			if (!gone) setOwn({ kind, id, standing, numbers });
-		})().catch(() => {
-			if (!gone) setOwn({ ...NOT_YET, kind: "unsupported" });
+		void thisDevice(vaultOf(person)).then((device) => {
+			if (!gone) setSelf({ person, id: device?.id ?? null });
 		});
 		return () => {
 			gone = true;
 		};
-	}, [person, rows, round]);
-	return own;
-}
-
-/** What a person does with their own devices, from this one. */
-export function ownActs(talk: Held) {
-	const { person } = talk.me;
-	const vault = vaultOf(person);
-	const name = deviceName();
-	const self = async () => {
-		const device = await thisDevice(vault, name);
-		if (device === undefined) throw new Error("This browser keeps no keys.");
-		return device;
-	};
-	return {
-		/** Begins the person's list, or begins it over, and shows the recovery code. */
-		begin: async (over: boolean) => {
-			await showCode(person, await begin({ vault, wire: talk.wire, person, name, over }));
-		},
-		/** A new recovery code in place of the ones there are, shown. */
-		renew: async (standing: Standing) => {
-			const { keys, id } = await self();
-			const first = standing.first!.id;
-			const next = await addCode({ wire: talk.wire, person, keys, by: id, first });
-			await showCode(person, next);
-			for (const device of standing.in)
-				if (device.kind === "code") await markOwn({ wire: talk.wire, person, keys, by: id, device, as: "takeOut" });
-		},
-		mark: async (device: Device, as: "let" | "takeOut") => {
-			const { keys, id } = await self();
-			await markOwn({ wire: talk.wire, person, keys, by: id, device, as });
-		},
-		/** The person's word that they allowed this browser on another device. */
-		confirm: async () => {
-			await noteAllowed(vault, hostList(person));
-			tellConfirmed();
-		},
-		/** Lets this device in by a typed code; whether it was the code. */
-		code: async (code: string): Promise<boolean> => {
-			const helper = await openWithCode({ vault, wire: talk.wire, person, name, rows: talk.own, code });
-			if (helper !== undefined) helpers.set(person, helper);
-			return helper !== undefined;
-		},
-		self,
-	};
+	}, [person]);
+	if (talk === undefined || self === undefined || self.person !== person) return { kind: "loading", id: undefined };
+	if (self.id === null) return { kind: "unsupported", id: undefined };
+	const row = talk.own.find(({ id }) => id === self.id);
+	return { kind: row === undefined ? "new" : row.counts ? "in" : "waits", id: self.id };
 }
 
 const READ = ["about", "devices", "boxes", "last"] as const;
@@ -211,10 +106,6 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 			return (args: A) => answered<never>(overlap((ctx) => call(args, ctx)));
 		};
 		const wire: Wire = {
-			enter: ask((args, ctx) => plain.current!.enter(args, ctx)),
-			let: ask((args, ctx) => plain.current!.let(args, ctx)),
-			takeOut: ask((args, ctx) => plain.current!.takeOut(args, ctx)),
-			refuse: ask((args, ctx) => plain.current!.refuse(args, ctx)),
 			putKey: ask((args, ctx) => plain.current!.putKey(args, ctx)),
 			putBoxes: ask((args, ctx) => plain.current!.putBoxes(args, ctx)),
 			say: ask((args, ctx) => plain.current!.say(args, ctx)),
@@ -223,7 +114,7 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 			getPiece: ask((args, ctx) => plain.current!.getPiece(args, ctx)),
 		};
 		const made = new Line({
-			...{ thing, me, reads, wire, name: deviceName(), vault: vaultOf(me), helper: helpers.get(me) },
+			...{ thing, me, reads, wire, vault: vaultOf(me) },
 			...(reads ? { unsent: unsent.get(thing) ?? [] } : {}),
 			onChange: () => {
 				if (reads) unsent.set(thing, made.state.sending);
@@ -233,10 +124,7 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 			onError: (error) => setTrouble(error instanceof Error ? error.message : String(error)),
 		});
 		setLine(made);
-		const look = () => made.look();
-		confirmed.add(look);
 		return () => {
-			confirmed.delete(look);
 			made.close();
 			setLine(undefined);
 			setState(undefined);
@@ -257,31 +145,27 @@ export function useLine(thing: ThingId | undefined, me: string | undefined, read
 export function Keeper() {
 	const talk = useTalk();
 	const own = useOwnStanding(talk);
-	const asked = useRef(false);
-	const wire = talk?.wire;
+	const comeIn = talk?.enter;
 	const person = talk?.me.person;
-	// The person has devices, and this browser is none of them yet: it asks, once.
-	const asks = own.kind === "asks" && !talk?.own.some(({ id }) => id === own.id);
+	const [failed, setFailed] = useState(0);
+	// Who has neither a contact nor a device has no use for one yet. With devices it may be one that signed in anew: whether
+	// it counts, and may add a contact, shows only once it came.
+	const comes = talk !== undefined && talk.rows.length + talk.own.length > 0;
 	useEffect(() => {
-		if (!asks || asked.current || wire === undefined || person === undefined) return;
-		asked.current = true;
-		void (async () => {
-			const self = await thisDevice(vaultOf(person), deviceName());
-			if (self === undefined) return;
-			const { keys: _keys, ...device } = self;
-			await wire.enter({ device });
-		})().catch(() => {
-			asked.current = false;
+		if (!comes || comeIn === undefined || person === undefined) return;
+		let later: ReturnType<typeof setTimeout> | undefined;
+		comeIn(person).catch(() => {
+			later = setTimeout(() => setFailed(failed + 1), Math.min(60_000, 1000 * 2 ** failed));
 		});
-	}, [asks, wire, person]);
+		return () => clearTimeout(later);
+	}, [comes, comeIn, person, failed]);
 	if (talk === undefined) return null;
 	return (
 		<>
-			<RecoverySheet />
 			{!talk.me.owner && talk.rows.length > 0 ? <Landing rows={talk.rows} /> : null}
 			{talk.rows
-				// The host's seal keys, once this browser is one of theirs; the guest's comes into the conversation.
-				.filter(({ lacks, host }) => lacks && (!host || own.kind === "in"))
+				// Only a device that counts has a key to seal.
+				.filter(({ lacks }) => lacks && own.kind === "in")
 				.map(({ thing }) => (
 					<Mender key={thing} me={talk.me.person} thing={thing} />
 				))}

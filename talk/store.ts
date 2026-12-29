@@ -8,6 +8,7 @@ import {
 	bytes,
 	eq,
 	type FacetHost,
+	forbidden,
 	gt,
 	inArray,
 	int,
@@ -16,7 +17,9 @@ import {
 	lt,
 	method,
 	nul,
+	num,
 	obj,
+	oneOf,
 	opt,
 	PersonId,
 	type PiRoamPrincipal,
@@ -29,11 +32,12 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { counting, type Device, isThere } from "./devices.ts";
 import { messages } from "./messages.ts";
-import { Box, DeviceRow, PAGE, PICTURE_MAX, PIECE, Said } from "./own.ts";
+import { Box, PAGE, PICTURE_MAX, PIECE, Said } from "./own.ts";
 import { talkPlugin } from "./plugin.ts";
 
-/** At most this many conversations and, in one, this many devices of one person: what a page follows whole. */
+/** At most this many conversations, and devices of one person: what a page follows whole. */
 export const CONVERSATIONS_MAX = 500;
 const DEVICES_MAX = 50;
 /** A picture sent up with no message naming it goes after a day. */
@@ -58,51 +62,59 @@ export const Pair = obj({
 });
 export type Pair = Static<typeof Pair>;
 
-const Listed = obj({ list: str(), row: DeviceRow });
+const DeviceRow = obj({
+	person: PersonId,
+	id: str(),
+	seal: str(),
+	name: str(),
+	at: num(),
+	signIn: str(),
+	provider: str(),
+	allowed: bool(),
+	asked: num(),
+});
 const OfThing = obj({ thing: ThingId });
-const Mark = obj({ by: str(), signature: str() });
+/** Who calls, by which sign-in, and the sign-ins there are now of everyone the call is about: which devices count. */
+const Caller = obj({ person: PersonId, signIn: str(), signIns: arr(str()) });
+type Caller = Static<typeof Caller>;
 
 export const TalkStore = talkPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
 		pairs: queries(Pair, { all: obj({}), one: OfThing }),
-		devices: queries(Listed, { of: obj({ lists: arr(str()) }) }),
+		devices: queries(DeviceRow, { of: obj({ persons: arr(PersonId) }) }),
 		boxes: queries(obj({ thing: ThingId, box: Box }), { of: obj({ things: arr(ThingId) }) }),
 		pair: method(OfThing, union([Pair, nul()])),
 		between: method(obj({ a: PersonId, b: PersonId }), union([Pair, nul()])),
 		/** The conversations of `persons`. */
 		of: method(obj({ persons: arr(str()) }), arr(ThingId)),
-		listed: method(obj({ list: str() }), arr(DeviceRow)),
 		make: method(obj({ thing: ThingId, place: WorkspaceId, host: PersonId, guest: str(), name: str() })),
 		invited: method(obj({ thing: ThingId, invite: str() })),
 		/** The conversation's second person, once and for good; nothing where there is one. */
 		join: method(obj({ thing: ThingId, person: PersonId })),
 		drop: method(OfThing),
-		/** Forgets the devices of lists nobody has any more. */
-		forget: method(obj({ lists: arr(str()) })),
-		/** Adds a device to a list; one that is there keeps its row. With `only`, the list begins with it. */
-		enter: method(obj({ list: str(), row: DeviceRow, only: opt(bool()) })),
-		mark: method(
-			obj({
-				list: str(),
-				device: str(),
-				letIn: opt(Mark),
-				takenOut: opt(Mark),
-				refused: opt(bool()),
-			}),
+		/** Forgets the devices of persons who are gone. */
+		forget: method(obj({ persons: arr(PersonId) })),
+		/**
+		 * The caller's browser is a device of theirs; one that is there keeps what it was given. `false`: it is there with
+		 * another sign-in, and the caller has not proven to have its key.
+		 */
+		enter: method(
+			obj({ caller: Caller, id: str(), seal: str(), name: str(), provider: str(), isProven: bool() }),
+			bool(),
 		),
-		putKey: method(obj({ thing: ThingId, n: int(), boxes: arr(Box) }), bool()),
-		putBoxes: method(obj({ thing: ThingId, boxes: arr(Box) })),
+		ask: method(obj({ caller: Caller, device: str() })),
+		answer: method(obj({ caller: Caller, device: str(), allow: bool() })),
+		putKey: method(obj({ caller: Caller, thing: ThingId, n: int(), boxes: arr(Box) }), bool()),
+		putBoxes: method(obj({ caller: Caller, thing: ThingId, boxes: arr(Box) })),
 		say: method(
 			obj({
+				caller: Caller,
 				thing: ThingId,
-				host: bool(),
 				id: str(),
 				n: int(),
-				device: str(),
 				body: str(),
-				signature: str(),
 				pictures: arr(str()),
 			}),
 			union([obj({ seq: int(), at: int() }), nul()]),
@@ -142,13 +154,23 @@ const Pairs = talkPlugin.table("conversations", {
 
 const Devices = talkPlugin.table("devices", {
 	version: 1,
-	columns: { list: str(), id: str(), row: json(DeviceRow, { version: 1 }) },
-	key: ["list", "id"],
+	columns: {
+		person: PersonId,
+		id: str(),
+		seal: str(),
+		name: str(),
+		at: int(),
+		signIn: str(),
+		provider: str(),
+		allowed: bool(),
+		asked: int(),
+	},
+	key: ["person", "id"],
 });
 
 const Boxes = talkPlugin.table("boxes", {
 	version: 1,
-	columns: { thing: ThingId, n: int(), device: str(), box: str(), by: str(), signature: str() },
+	columns: { thing: ThingId, n: int(), device: str(), box: str() },
 	key: ["thing", "n", "device"],
 });
 
@@ -160,9 +182,8 @@ const Messages = talkPlugin.table("messages", {
 		id: str(),
 		at: int(),
 		n: int(),
-		device: str(),
+		by: json(oneOf("host", "guest"), { version: 1 }),
 		body: str(),
-		signature: str(),
 	},
 	key: ["thing", "seq"],
 	indexes: { by_id: ["thing", "id"] },
@@ -194,6 +215,26 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			for await (const row of rows) found.push(row);
 			return found;
 		};
+
+		const devicesOf = (tx: Tx, persons: readonly string[]) =>
+			all(
+				tx.rows(
+					devices,
+					query(Devices).where((row) => inArray(row.person, persons as PersonId[])),
+				),
+			);
+		/** Refuses a caller whose sign-in is none of a device in `counted`: read as the write is made. */
+		const mustCount = (counted: readonly Device[], { person, signIn }: Caller) => {
+			if (!counted.some((device) => device.person === person && device.signIn === signIn)) throw notIn();
+		};
+		/** The conversation, and the devices of its two that count; the caller's has to be one. */
+		const counted = async (tx: Tx, thing: ThingId, caller: Caller) => {
+			const pair = await mustHave(tx, thing);
+			const rows = counting(await devicesOf(tx, [pair.host, pair.guest]), new Set(caller.signIns));
+			mustCount(rows, caller);
+			return { pair, ids: new Set(rows.map(({ id }) => id)) };
+		};
+		const newestOf = async (tx: Tx, thing: ThingId) => (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
 
 		return {
 			pairs: self.queries(
@@ -251,16 +292,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			),
 			devices: self.queries(
 				devices,
-				{ map: ({ list, row }) => ({ list, row }), reads: ["list", "row"] },
 				{
-					of: ({ lists }: { lists: string[] }) => query(Devices).where((row) => inArray(row.list, lists)),
+					map: ({ person, id, seal, name, at, signIn, provider, allowed, asked }) => ({
+						...{ person, id, seal, name, at, signIn, provider, allowed, asked },
+					}),
+					reads: ["person", "id", "seal", "name", "at", "signIn", "provider", "allowed", "asked"],
+				},
+				{
+					of: ({ persons }: { persons: PersonId[] }) =>
+						query(Devices).where((row) => inArray(row.person, persons)),
 				},
 			),
 			boxes: self.queries(
 				boxes,
 				{
 					map: ({ thing, ...box }) => ({ thing, box }),
-					reads: ["thing", "n", "device", "box", "by", "signature"],
+					reads: ["thing", "n", "device", "box"],
 				},
 				{ of: ({ things }: { things: ThingId[] }) => query(Boxes).where((row) => inArray(row.thing, things)) },
 			),
@@ -278,19 +325,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						(await all(tx.rows(pairs, query(Pairs))))
 							.filter(({ host, guest }) => persons.includes(host) || persons.includes(guest))
 							.map(({ thing }) => thing),
-					ctx,
-				),
-			listed: ({ list }, ctx) =>
-				self.tx(
-					async (tx) =>
-						(
-							await all(
-								tx.rows(
-									devices,
-									query(Devices).where((row) => eq(row.list, list)),
-								),
-							)
-						).map(({ row }) => row),
 					ctx,
 				),
 			make: ({ thing, place, host, guest, name }, ctx) =>
@@ -326,72 +360,86 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(boxes, (row) => eq(row.thing, thing));
 					tx.deleteWhere(said, (row) => eq(row.thing, thing));
 					tx.deleteWhere(pieces, (row) => eq(row.thing, thing));
-					tx.deleteWhere(devices, (row) => eq(row.list, `in:${thing}`));
 					return null;
 				}, ctx),
-			forget: ({ lists }, ctx) =>
+			forget: ({ persons }, ctx) =>
 				self.tx((tx) => {
-					tx.deleteWhere(devices, (row) => inArray(row.list, lists));
+					tx.deleteWhere(devices, (row) => inArray(row.person, persons));
 					return null;
 				}, ctx),
-			enter: ({ list, row, only }, ctx) =>
+			enter: ({ caller: { person, signIn, signIns }, id, seal, name, provider, isProven }, ctx) =>
 				self.tx(async (tx) => {
-					if (only === true) tx.deleteWhere(devices, (each) => eq(each.list, list));
-					else {
-						const there = await all(
-							tx.rows(
-								devices,
-								query(Devices).where((each) => eq(each.list, list)),
-							),
-						);
-						if (there.some(({ id }) => id === row.id)) return null;
-						if (there.length >= DEVICES_MAX) throw invalid("args", "talk: too many devices in this list");
+					const now = new Set(signIns);
+					const rows = await devicesOf(tx, [person]);
+					const known = rows.find((row) => row.id === id);
+					if (known?.signIn === signIn && known.name === name && known.provider === provider) return true;
+					if (known !== undefined && known.signIn !== signIn && !isProven) return false;
+					// A sign-in is one browser's: another device with it is this one before its storage was cleared.
+					const others = rows.filter((row) => row.id !== id && row.signIn !== signIn);
+					for (const row of rows)
+						if (row.id !== id && row.signIn === signIn) tx.delete(devices, { person, id: row.id });
+					const counts = counting(others, now);
+					if (known === undefined && others.length >= DEVICES_MAX) {
+						// Those without a sign-in go first, then those that wait; never one that counts.
+						const [gone] = others
+							.filter((row) => !counts.includes(row))
+							.sort((a, b) => Number(isThere(a, now)) - Number(isThere(b, now)) || a.at - b.at);
+						if (gone === undefined) throw invalid("args", "talk: too many devices");
+						tx.delete(devices, { person, id: gone.id });
 					}
-					tx.put(devices, { list, id: row.id, row });
+					const came = known ?? { at: Date.now(), allowed: counts.length === 0, asked: 0 };
+					tx.put(devices, { ...came, person, id, seal, name, signIn, provider });
+					return true;
+				}, ctx),
+			ask: ({ caller: { person, signIn, signIns }, device }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(devices, { person, id: device });
+					if (row === undefined || row.signIn !== signIn) throw notIn();
+					if (counting([row], new Set(signIns)).length === 0)
+						tx.update(devices, { person, id: device }, { asked: Date.now() });
 					return null;
 				}, ctx),
-			mark: ({ list, device, ...marks }, ctx) =>
+			answer: ({ caller, device, allow }, ctx) =>
 				self.tx(async (tx) => {
-					const there = await tx.get(devices, { list, id: device });
-					if (there === undefined) throw invalid("args", "talk: no such device in this list");
-					const given = Object.fromEntries(Object.entries(marks).filter(([, value]) => value !== undefined));
-					tx.put(devices, { ...there, row: { ...there.row, ...given } });
+					const { person } = caller;
+					const rows = await devicesOf(tx, [person]);
+					mustCount(counting(rows, new Set(caller.signIns)), caller);
+					if (!rows.some(({ id }) => id === device)) throw invalid("args", "talk: no such device");
+					tx.update(devices, { person, id: device }, { asked: 0, ...(allow ? { allowed: true } : {}) });
 					return null;
 				}, ctx),
-			putKey: ({ thing, n, boxes: sealed }, ctx) =>
+			putKey: ({ caller, thing, n, boxes: sealed }, ctx) =>
 				self.tx(async (tx) => {
-					await mustHave(tx, thing);
-					const newest = (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
-					if (n !== newest + 1) return false;
+					const { ids } = await counted(tx, thing, caller);
+					// Also where a device stopped counting meanwhile: the page looks again and makes another.
+					if (n !== (await newestOf(tx, thing)) + 1 || sealed.some(({ device }) => !ids.has(device))) return false;
 					for (const box of sealed) tx.put(boxes, { thing, ...box });
 					return true;
 				}, ctx),
-			putBoxes: ({ thing, boxes: sealed }, ctx) =>
+			putBoxes: ({ caller, thing, boxes: sealed }, ctx) =>
 				self.tx(async (tx) => {
-					await mustHave(tx, thing);
-					const newest = (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
+					const { ids } = await counted(tx, thing, caller);
+					const newest = await newestOf(tx, thing);
 					for (const box of sealed) {
 						// A box that is there stays: nobody seals a device's key anew over the one it reads with.
 						const { n, device } = box;
-						if (n <= newest && (await tx.get(boxes, { thing, n, device })) === undefined)
+						if (n <= newest && ids.has(device) && (await tx.get(boxes, { thing, n, device })) === undefined)
 							tx.put(boxes, { thing, ...box });
 					}
 					return null;
 				}, ctx),
-			say: ({ thing, host: byHost, pictures, ...message }, ctx) =>
+			say: ({ caller, thing, pictures, ...message }, ctx) =>
 				self.tx(async (tx) => {
-					const pair = await mustHave(tx, thing);
+					const { pair, ids } = await counted(tx, thing, caller);
+					const byHost = pair.host === caller.person;
 					// Sent again after an answer that got lost: the same message.
 					const sent = query(Messages).where((row) => and(eq(row.thing, thing), eq(row.id, message.id)));
 					const again = (await all(tx.rows(said, sent)))[0];
 					if (again !== undefined) return { seq: again.seq, at: again.at };
-					const newest = (await tx.page(boxes, newestKey(thing), 1)).items[0]?.n ?? 0;
+					const newest = await newestOf(tx, thing);
 					if (message.n !== newest) return null;
 					const holds = query(Boxes).where((row) => and(eq(row.thing, thing), eq(row.n, newest)));
-					const holders = new Set((await all(tx.rows(boxes, holds))).map(({ device }) => device));
-					const lists = query(Devices).where((row) => inArray(row.list, [`host:${pair.host}`, `in:${thing}`]));
-					for await (const { id, row } of tx.rows(devices, lists))
-						if (row.takenOut !== undefined && holders.has(id)) return null;
+					if ((await all(tx.rows(boxes, holds))).some(({ device }) => !ids.has(device))) return null;
 					for (const picture of pictures) {
 						const parts = query(Pieces).where((row) => and(eq(row.thing, thing), eq(row.picture, picture)));
 						const found = await all(tx.rows(pieces, parts));
@@ -401,7 +449,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const seq = pair.last + 1;
 					const at = Date.now();
-					tx.put(said, { thing, seq, at, ...message });
+					tx.put(said, { thing, seq, at, by: byHost ? "host" : "guest", ...message });
 					tx.update(
 						pairs,
 						{ thing },
@@ -466,6 +514,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 }
+
+const notIn = () => forbidden("talk: this device does not count", { message: messages.message("notIn") });
 
 const newestKey = (thing: ThingId) =>
 	query(Boxes)

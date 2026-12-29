@@ -1,6 +1,6 @@
 // What Talk's facets share: a conversation's thing, the two objects pages hold, and what goes over the wire. The server
 // gets nothing it could read: messages, pictures and keys are sealed on the device that sends them (crypto.ts), and
-// whose device it is rests on signatures (devices.ts). No session's worker is let in on either object.
+// whose device it is Pi's sign-ins say (devices.ts). No session's worker is let in on either object.
 
 import {
 	admin,
@@ -51,35 +51,35 @@ export const THING_NAME = "Conversation";
 const Id = str({ min: 1, max: 100 });
 const Sealed = str({ min: 1, max: 1000 });
 
-const Signed = obj({ by: Id, signature: Sealed });
-
-/** What a device says of itself as it asks to be let in. */
-export const NewDevice = obj({
-	id: Id,
-	sign: Sealed,
-	seal: Sealed,
-	name: str({ min: 1, max: 100 }),
-	kind: oneOf("browser", "code"),
-	/** A recovery code's signature of the list's first device. */
-	root: opt(Sealed),
-});
-
-/** A device's row (devices.ts's `Device`). */
-export const DeviceRow = obj({
+/** One of the person's own devices, as they see it. */
+const OwnDevice = obj({
 	id: str(),
-	sign: str(),
+	name: str(),
+	at: num(),
+	signIn: str(),
+	/** Keys are sealed for it (devices.ts's `counting`). */
+	counts: bool(),
+	/** When it asked to be allowed; 0: it doesn't, or its sign-in is gone. */
+	asked: num(),
+});
+export type OwnDevice = Static<typeof OwnDevice>;
+
+/** Who of a conversation's two: who added the contact, or the contact. */
+const By = oneOf("host", "guest");
+
+/** A device a conversation's keys are sealed for. */
+const Counting = obj({
+	id: str(),
+	by: By,
 	seal: str(),
 	name: str(),
-	kind: oneOf("browser", "code"),
 	at: num(),
-	letIn: opt(Signed),
-	takenOut: opt(Signed),
-	refused: opt(bool()),
-	root: opt(str()),
+	/** It is the first the person ever had here: nobody is told of it. */
+	first: bool(),
 });
 
-/** Conversation key `n`, sealed for `device` and signed by `by`. */
-export const Box = obj({ n: int({ min: 1 }), device: Id, box: Sealed, by: Id, signature: Sealed });
+/** Conversation key `n`, sealed for `device`. */
+export const Box = obj({ n: int({ min: 1 }), device: Id, box: Sealed });
 export type Box = Static<typeof Box>;
 
 /** At most this many boxes in one call. */
@@ -89,7 +89,7 @@ export const Contact = obj({
 	thing: ThingId,
 	/** Where the thing lives: part of its address. */
 	place: WorkspaceId,
-	/** Whether the reader added the other: lets in their devices, may remove the conversation. */
+	/** Whether the reader added the other: may remove the conversation. */
 	host: bool(),
 	/** The other's name, or the one they were invited by. */
 	name: str(),
@@ -98,12 +98,7 @@ export const Contact = obj({
 	/** The other has this Pi open. */
 	here: bool(),
 	unread: bool(),
-	/** Devices of the other's that ask to be let in; for the host alone. */
-	waiting: int(),
-	/**
-	 * There is something a page of the reader's does without them: for the host, a device that is in lacks a key; for the
-	 * guest, none of theirs has come into the conversation yet.
-	 */
+	/** A device of the two lacks a key: a page of theirs that has it seals it, with nothing on screen. */
 	lacks: bool(),
 	/** When something was last said, or the contact was made. */
 	at: num(),
@@ -113,11 +108,9 @@ export type Contact = Static<typeof Contact>;
 /** The longest text sent on to an agent chat. */
 export const PASS_MAX = 40_000;
 
-const LetIn = obj({ device: Id, by: Id, signature: Sealed });
-
 /**
- * This Pi's contacts as the person holding it has them, and their own devices as a host. For every signed-in person;
- * adding and removing are an owner's.
+ * This Pi's contacts as the person holding it has them, and their own devices. For every signed-in person; adding and
+ * removing are an owner's.
  */
 export const Contacts = talkPlugin.remote("contacts", {
 	version: 1,
@@ -128,8 +121,8 @@ export const Contacts = talkPlugin.remote("contacts", {
 		me: obj({ person: PersonId, name: str(), owner: bool() }),
 		/** The last talked to first. */
 		rows: arr(Contact),
-		/** The person's own devices, the same for every conversation they host. */
-		own: arr(DeviceRow),
+		/** The person's own devices, the same for all their conversations. */
+		own: arr(OwnDevice),
 	},
 	methods: {
 		/**
@@ -144,15 +137,22 @@ export const Contacts = talkPlugin.remote("contacts", {
 		link: method(obj({ thing: ThingId }), obj({ url: str() })),
 		/** Deletes the conversation for both, and takes the other out of `chats`. */
 		remove: method(obj({ thing: ThingId, chats: arr(WorkspaceId, { max: 500 }) })),
-		/** Adds a device to the person's own list: the first one, or one that asks. */
-		enter: method(obj({ device: NewDevice, letIn: opt(Signed) })),
-		let: method(LetIn),
-		takeOut: method(LetIn),
+		/**
+		 * This browser is a device of the caller's; whose, and by which sign-in, the server knows. A device that was there
+		 * with another sign-in is taken over only by who has its key, since everyone of the two sees `seal`: the answer is
+		 * a box to open, and what is in it the `proof` of a second call.
+		 */
+		enter: method(
+			obj({ seal: str({ min: 1, max: 100 }), name: str({ min: 1, max: 100 }), proof: opt(Sealed) }),
+			union([str(), nul()]),
+		),
+		/** The caller's own device, which doesn't count, asks to be allowed on one that does. */
+		ask: method(obj({ device: Id })),
+		/** From a device that counts: another of the person's counts from now on, or is told no. */
+		allow: method(obj({ device: Id })),
 		refuse: method(obj({ device: Id })),
 		/** Puts `text`, chosen and maybe changed by the person, into agent chat `chat` as their own message. */
 		pass: method(obj({ chat: WorkspaceId, text: str({ min: 1, max: PASS_MAX }), requestId: Id })),
-		/** Forgets the person's own devices and begins with `device`. */
-		startOver: method(obj({ device: NewDevice })),
 	},
 });
 
@@ -165,9 +165,8 @@ export const Said = obj({
 	id: str(),
 	at: num(),
 	n: int(),
-	device: str(),
+	by: By,
 	body: str(),
-	signature: str(),
 });
 export type Said = Static<typeof Said>;
 
@@ -177,7 +176,10 @@ export const PIECE = 384 * 1024;
 export const PICTURES_MAX = 10;
 export const PAGE = 50;
 
-/** One conversation, for its two people. `devices.guest` is its own list; `devices.host` the host's, as `Contacts.own`. */
+/**
+ * One conversation, for its two people. Its state is the same for all sign-ins of one person: also a browser that
+ * waits sees it, and can open nothing of it.
+ */
 export const Conversation = talkPlugin.remote("conversation-of", {
 	version: 1,
 	params: { thing: ThingId },
@@ -185,19 +187,14 @@ export const Conversation = talkPlugin.remote("conversation-of", {
 	admission: obj({}),
 	state: {
 		about: obj({ host: PersonId, guest: opt(PersonId), names: obj({ host: str(), guest: str() }) }),
-		devices: obj({ host: arr(DeviceRow), guest: arr(DeviceRow) }),
+		/** Those that count, of both. */
+		devices: arr(Counting),
 		boxes: arr(Box),
 		/** The newest message's number; 0: none. */
 		last: int(),
 	},
 	methods: {
-		/** The guest's device asks to be let in, or is the first. */
-		enter: method(obj({ device: NewDevice })),
-		/** The host's: lets a device of the guest's in, takes it out, or says it is not theirs. */
-		let: method(LetIn),
-		takeOut: method(LetIn),
-		refuse: method(obj({ device: Id })),
-		/** Key `n`, a new one, sealed for every device that is in; refused (`false`) where it is not the next. */
+		/** Key `n`, a new one, sealed for every device that counts; refused (`false`) where it is not the next. */
 		putKey: method(obj({ n: int({ min: 1 }), boxes: arr(Box, { min: 1, max: BOXES_MAX }) }), bool()),
 		/** Keys that are there, sealed for devices that lack them. */
 		putBoxes: method(obj({ boxes: arr(Box, { min: 1, max: BOXES_MAX }) })),
@@ -205,12 +202,10 @@ export const Conversation = talkPlugin.remote("conversation-of", {
 			obj({
 				id: Id,
 				n: int({ min: 1 }),
-				device: Id,
 				body: str({ min: 1, max: BODY_MAX }),
-				signature: Sealed,
 				pictures: arr(Id, { max: PICTURES_MAX }),
 			}),
-			// `null`: not under the newest key, or a taken out device has that one.
+			// `null`: not under the newest key, or a device that doesn't count has that one.
 			union([obj({ seq: int(), at: num() }), nul()]),
 		),
 		/** The newest messages before `before`, or the ones from `after` on; the oldest first. */

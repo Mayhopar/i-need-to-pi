@@ -11,8 +11,7 @@ import { tmpdir } from "node:os";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { type Device, hostList, numberOf } from "../devices.ts";
-import { begin, type Line, markOwn, thisDevice } from "../line.ts";
+import type { Line } from "../line.ts";
 import { devicesOn, kit, type Owned } from "./kit.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -135,27 +134,12 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await page?.close(context);
 		});
 
-		it("adds a contact: the recovery code once, then a link", async () => {
+		it("adds a contact at once, by a link", async () => {
 			const { browser } = page;
-			await browser.wait(`document.querySelector("[data-talk-plus]") !== null`);
+			await browser.wait(`document.querySelector("[data-talk-add]") !== null`);
 			await shot("1-no-contact");
-			await browser.click("[data-talk-plus]");
-			await browser.settled("[data-talk-add]");
 			await browser.click("[data-talk-add]");
-			await browser.wait(`document.querySelector("[data-talk-begin]") !== null`);
-			await shot("2-begin");
-			await browser.click("[data-talk-begin]");
-			await browser.wait(`document.querySelector("[data-talk-code]") !== null`);
-			assert.match(await browser.text("[data-talk-code]"), /^([0-9A-Z]{4}-){6}[0-9A-Z]{2}$/);
-			assert.equal(
-				await browser.evaluate(
-					`document.querySelector("[data-talk-continue]").disabled || document.querySelector("[data-talk-continue]").getAttribute("aria-disabled") === "true"`,
-				),
-				true,
-			);
-			await shot("3-code");
-			await browser.click("[data-talk-saved]");
-			await browser.click("[data-talk-continue]");
+			await browser.wait(`document.querySelector("[data-talk-name]") !== null`);
 			await browser.type("[data-talk-name]", "Kim");
 			await shot("4-who");
 			await browser.click("[data-talk-invite]");
@@ -261,60 +245,33 @@ for (const look of ["desktop-light", "desktop-dark"] as const) {
 			await shot("10-pictures");
 		});
 
-		it("lets a new device of hers in, and shows the code to check", async () => {
+		it("a new device is said in the conversation", async () => {
 			const { browser } = page;
-			const other = await people.device(kim.who, "Safari on iPhone");
-			const line = await other.line(thing);
+			// The first of each is not.
+			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-new-device]")`), null);
+			const phone = await people.device(kim.who, "Safari on iPhone", "radius");
 			await browser.wait(
-				`document.querySelector("[data-talk-ask]")?.textContent.includes("Safari on iPhone") === true`,
+				`${saying("[data-talk-new-device]", "Kim is on a new device: Safari on iPhone")} !== undefined`,
 			);
-			// The number it shows is the one to compare here.
-			await until("its number", () => line.state.number !== undefined);
+			const line = await phone.line(thing);
+			await until(
+				"the phone reading it all",
+				() => line.state.messages.length > 3 && line.state.messages.every(({ kind }) => kind === "read"),
+			);
+			await people.device(page.as, "Chrome on Windows", "radius");
 			await browser.wait(
-				`document.querySelector("[data-talk-ask] [data-talk-number]")?.textContent === ${JSON.stringify(line.state.number)}`,
+				`${saying("[data-talk-new-device]", "You are on a new device: Chrome on Windows")} !== undefined`,
 			);
-			await new Promise((resolve) => setTimeout(resolve, 400));
+			await line.send("from the phone");
+			await browser.wait(`${saying("[data-talk-message]", "from the phone")} !== undefined`);
+			// In its time: before what was said after it.
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-talk-new-device]").compareDocumentPosition(${saying("[data-talk-message]", "from the phone")}) & 4`,
+				),
+				4,
+			);
 			await shot("11-new-device");
-			await browser.click("[data-talk-ask] [data-talk-allow]");
-			await until("the phone let in", () => line.state.kind === "ready" && line.state.messages.length > 3);
-			await browser.wait(`document.querySelector("[data-talk-ask]") === null`);
-			await browser.click("[data-talk-top-more]");
-			await browser.settled("[data-talk-check]");
-			await browser.click("[data-talk-check]");
-			await browser.wait(`document.querySelector("[data-talk-digits]") !== null`);
-			assert.equal(await browser.text("[data-talk-digits]"), hers.state.digits);
-			await shot("12-check");
-			await browser.escape();
-			await browser.wait(`document.querySelector("[data-talk-digits]") === null`);
-		});
-
-		it("a device refused can be let in after all, and one can be taken out", async () => {
-			const { browser } = page;
-			const tablet = await (await people.device(kim.who, "Tablet")).line(thing);
-			await browser.wait(`document.querySelector("[data-talk-ask]")?.textContent.includes("Tablet") === true`);
-			await browser.click("[data-talk-ask] [data-talk-refuse]");
-			await until("it refused", () => tablet.state.kind === "refused");
-			await browser.click("[data-talk-top-more]");
-			await press('[role="menuitem"]', "Devices…");
-			const line = (name: string) => saying("[data-talk-device]", name);
-			await browser.wait(`${line("Tablet")} !== undefined`);
-			await browser.evaluate(
-				`${line("Tablet")}.querySelector("[data-talk-allow]").setAttribute("data-test-allow", "")`,
-			);
-			await browser.click("[data-test-allow]");
-			await until("it let in", () => tablet.state.kind === "ready");
-			await browser.wait(`${line("Tablet")}?.querySelector("[data-talk-take-out]") !== null`);
-			await shot("12b-devices");
-			await browser.evaluate(
-				`${line("Tablet")}.querySelector("[data-talk-take-out]").setAttribute("data-test-out", "")`,
-			);
-			await browser.click("[data-test-out]");
-			await browser.wait(`document.querySelector("[data-things-confirm-popover]") !== null`);
-			await press("[data-things-confirm-popover] button", "Remove");
-			await until("it out", () => tablet.state.kind === "out");
-			await browser.wait(`document.querySelector("[data-things-confirm-popover]") === null`);
-			await browser.escape();
-			await browser.wait(`document.querySelector("[data-talk-device]") === null`);
 		});
 
 		const roleIn = (chat: string) =>
@@ -509,7 +466,6 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await opened((server, ctx) => testing.person(server, { name: "Kim" }, ctx));
 			const { browser } = page;
 			const mac = await people.device(await testing.owner(page.server, context), "Chrome on Mac");
-			await begin(mac.self);
 			const leo = await testing.person(page.server, { name: "Leo" }, context);
 			await mac.add({ person: leo.person });
 			const { thing } = await mac.add({ invite: "Kim" });
@@ -530,154 +486,108 @@ for (const look of ["desktop-light", "phone-light", "phone-dark"] as const) {
 			await until("her answer", () => his.state.messages.at(-1)?.text === "hi");
 			await shot("20-contact");
 			assert.equal(await browser.evaluate(`document.body.innerText.includes("Leo")`), false);
-			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-plus]")`), null);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-add]")`), null);
 			if (!phone) assert.equal(await browser.evaluate(`document.querySelectorAll("[data-talk-contact]").length`), 1);
-
-			// The host starts over: she is told, and goes on when she says so.
-			his.close();
-			const fresh = await people.device(mac.who, "New Mac");
-			await begin({ ...fresh.self, over: true });
-			const again = await fresh.line(thing);
-			await browser.wait(`document.querySelector('[data-talk-state="changed"]') !== null`);
-			await shot("21-started-over");
-			await browser.click("[data-talk-go-on]");
-			await until("her ask", () => again.state.asking.length === 1);
-			await browser.wait(
-				`document.querySelector("[data-talk-number]")?.textContent === ${JSON.stringify("@@")}`.replace(
-					"@@",
-					again.state.asking[0]!.number,
-				),
-			);
-			await shot("21b-asks");
-			await again.allow(again.state.asking[0]!);
-			await until("him ready once more", () => again.state.kind === "ready");
-			await again.send("back again");
-			await browser.wait(`document.querySelectorAll("[data-talk-message]").length === 3`);
 		});
 
-		it("a new browser of the owner's waits, and his code lets it in", async () => {
+		// A phone's sidebar is behind its menu.
+		if (!phone)
+			it("a browser that signs in anew adds a contact, with none left", async () => {
+				await opened(testing.owner);
+				const { browser } = page;
+				const signsIn = async () => {
+					const { token, signIn } = await people.signsIn(page.as, "radius");
+					await browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
+					await page.open("/?app=pi.coding.app");
+					return signIn;
+				};
+				const adds = async (name: string) => {
+					await browser.wait(`document.querySelector("[data-talk-add]") !== null`);
+					await browser.click("[data-talk-add]");
+					await browser.wait(`document.querySelector("[data-talk-name]") !== null`);
+					await browser.type("[data-talk-name]", name);
+					await browser.click("[data-talk-invite]");
+					await browser.wait(`document.querySelector("[data-talk-link]") !== null`);
+					await browser.click("[data-talk-done]");
+					await browser.wait(`${saying("[data-talk-contact]", name)} !== undefined`);
+				};
+				const mac = await people.device(page.as, "Chrome on Mac");
+				/** The contact goes, and the browser's sign-in with it. */
+				const leaves = async (signIn: string) => {
+					await until("the contact", () => mac.contacts.rows.value?.length === 1);
+					await mac.contacts.remove({ thing: mac.contacts.rows.value![0]!.thing, chats: [] }, mac.ctx);
+					await until("no contact", () => mac.contacts.rows.value?.length === 0);
+					await people.endsSignIn(page.as, signIn);
+				};
+				const first = await signsIn();
+				await adds("Kim");
+				await leaves(first);
+				await signsIn();
+				await adds("Leo");
+				await until("it the same device, counting", () => {
+					const own = mac.contacts.own.value ?? [];
+					return own.length === 2 && own.every(({ counts }) => counts);
+				});
+			});
+
+		it("a browser opened by a link from the machine says so, asks, and is let in from the sidebar", async () => {
 			await opened(testing.owner);
 			const { browser } = page;
 			const mac = await people.device(page.as, "Chrome on Mac");
-			const code = await begin(mac.self);
 			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
 			const { thing } = await mac.add({ person: kim.who.person });
-			const hers = await kim.line(thing);
-			const his = await mac.line(thing);
+			const [hers, his] = [await kim.line(thing), await mac.line(thing)];
 			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
 			await hers.send("before this browser");
-			await until("his Mac reading it", () => his.state.messages.length === 1);
-			// From here on no other device of his is there to seal the keys: the code's own have to open them.
-			his.close();
+			const { token } = await people.signsIn(page.as, "owner");
+			await browser.evaluate(`localStorage.setItem("pi.sign-in", ${JSON.stringify(token)})`);
 			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
-			await browser.wait(`document.querySelector('[data-talk-not-in="asks"]') !== null`);
+			await browser.wait(
+				`document.querySelector("[data-talk-waits]")?.innerText.includes("opened with a link from the Pi's machine") === true`,
+			);
 			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-talk]").innerText.includes("before")`),
+				await browser.evaluate(`document.querySelector("[data-talk]").innerText.includes("before this browser")`),
 				false,
 			);
-			await shot("22-new-browser");
-			await until("it asking on his Mac", () => mac.contacts.own.value?.length === 3);
-			await browser.type("[data-talk-code-field]", "0000-0000-0000-0000-0000-0000-00");
-			await browser.click("[data-talk-code-enter]");
+			await shot("22-by-a-link");
+			if (!phone) {
+				// The same in place of Add contact.
+				await browser.click("[data-talk-add]");
+				await browser.wait(`document.querySelectorAll("[data-talk-waits]").length === 2`);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-talk-name]")`), null);
+				await browser.escape();
+				await browser.wait(`document.querySelectorAll("[data-talk-waits]").length === 1`);
+			}
+			await browser.click("[data-talk-ask]");
 			await browser.wait(
-				`document.querySelector("[data-talk-not-in]").innerText.includes("not your recovery code")`,
+				`document.querySelector('[data-talk-waits="asked"]')?.innerText.includes("Asked.") === true`,
 			);
-			await browser.evaluate(`(() => {
-				const field = document.querySelector("[data-talk-code-field]");
-				Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "");
-				field.dispatchEvent(new Event("input", { bubbles: true }));
-			})()`);
-			await browser.type("[data-talk-code-field]", code.toLowerCase());
-			await browser.click("[data-talk-code-enter]");
-			await browser.wait(
-				`document.querySelector("[data-talk-message]")?.textContent.includes("before this browser") === true`,
-			);
-			// It stays in: the code is not needed again.
-			await browser.reload();
-			await browser.wait(
-				`document.querySelector("[data-talk-message]")?.textContent.includes("before this browser") === true`,
-			);
+			await shot("23-asked");
+			const asks = () => mac.contacts.own.value?.find(({ asked }) => asked > 0);
+			await until("the ask", () => asks() !== undefined);
+			await mac.contacts.allow({ device: asks()!.id }, mac.ctx);
+			await browser.wait(`${saying("[data-talk-message]", "before this browser")} !== undefined`);
 			await browser.type('[data-talk] [role="textbox"]', "from here too");
 			await browser.enter();
 			await until("hers", () => hers.state.messages.at(-1)?.text === "from here too");
-		});
-
-		it("a new browser let in from his Mac asks him whether he did", async () => {
-			await opened(testing.owner);
-			const { browser } = page;
-			const mac = await people.device(page.as, "Chrome on Mac");
-			await begin(mac.self);
-			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
-			const { thing } = await mac.add({ person: kim.who.person });
-			const [hers, his] = [await kim.line(thing), await mac.line(thing)];
-			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
-			await hers.send("before this browser");
-			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
-			await browser.wait(
-				`document.querySelector('[data-talk-not-in="asks"] [data-talk-number]')?.textContent.length === 14`,
-			);
-			const number = await browser.text("[data-talk-not-in] [data-talk-number]");
-			const list = hostList(page.as.person);
-			await until("the ask", () => mac.contacts.own.value?.length === 3);
-			const rows = mac.contacts.own.value as readonly Device[];
-			const self = (await thisDevice(mac.vault, "x"))!;
-			const asks = rows.find(({ id, kind }) => kind === "browser" && id !== self.id)!;
-			assert.equal(await numberOf(list, asks.id, self.id), number);
-			await markOwn({ ...mac.self, keys: self.keys, by: self.id, device: asks, as: "let" });
-			await browser.wait(`document.querySelector('[data-talk-not-in="confirm"]') !== null`);
-			await shot("25-confirm");
-			assert.equal(await browser.evaluate(`document.querySelector("[data-talk-message]")`), null);
-			await browser.click("[data-talk-confirm]");
-			await browser.wait(
-				`document.querySelector("[data-talk-message]")?.textContent.includes("before this browser") === true`,
-			);
-		});
-
-		it("starting over shows a new code; closed unsaved, the sidebar says so", async () => {
-			await opened(testing.owner);
-			const { browser } = page;
-			const mac = await people.device(page.as, "Chrome on Mac");
-			await begin(mac.self);
-			const kim = await people.device(await testing.person(page.server, { name: "Kim" }, context), "Laptop");
-			const { thing } = await mac.add({ person: kim.who.person });
-			const [hers, his] = [await kim.line(thing), await mac.line(thing)];
-			await until("both ready", () => hers.state.kind === "ready" && his.state.kind === "ready");
-			his.close();
-			await page.open(`/w/${await people.pi()}/t/${thing}?app=pi.coding.app`);
-			await browser.wait(`document.querySelector("[data-talk-start-over]") !== null`);
-			await browser.click("[data-talk-start-over]");
-			await browser.wait(`document.querySelector("[data-things-confirm-popover]") !== null`);
-			await browser.evaluate(
-				`${saying("[data-things-confirm-popover] button", "Start over")}.setAttribute("data-test-over", "")`,
-			);
-			await browser.click("[data-test-over]");
-			await browser.wait(`document.querySelector("[data-talk-code]") !== null`);
-			await shot("23-new-code");
-			await browser.escape();
-			await browser.wait(`document.querySelector("[data-talk-code]") === null`);
-			await until("her told", () => hers.state.kind === "changed");
-			await hers.accept();
-			// Hers asks here with the number she sees, though nothing can be read yet.
-			await browser.wait(`document.querySelector("[data-talk-ask] [data-talk-allow]") !== null`);
-			await browser.click("[data-talk-ask] [data-talk-allow]");
-			await browser.wait(`document.querySelector('[data-talk="ready"]') !== null`);
-			await hers.send("new start");
-			await browser.wait(`${saying("[data-talk-message]", "new start")} !== undefined`);
 			if (phone) return;
-			await browser.wait(`document.querySelector("[data-talk-unsaved]") !== null`);
-			await shot("24-unsaved");
-			await press("[data-talk-unsaved] button", "Make a new one");
-			await browser.wait(`document.querySelector("[data-talk-code]") !== null`);
-			await browser.click("[data-talk-saved]");
-			await browser.click("[data-talk-continue]");
-			await browser.wait(`document.querySelector("[data-talk-unsaved]") === null`);
-		});
 
-		const press = async (selector: string, words: string) => {
-			const { browser } = page;
-			await browser.wait(`${saying(selector, words)} !== undefined`);
-			await browser.evaluate(`${saying(selector, words)}.setAttribute("data-test-press", "")`);
-			await browser.click("[data-test-press]");
-		};
+			// Now it counts, and is asked itself.
+			const other = await people.device(page.as, "Safari on Mac", "owner");
+			const line = await other.line(thing);
+			await until("it waiting", () => line.state.kind === "waits");
+			const asked = `document.querySelector("[data-talk-own-ask]")`;
+			await other.contacts.ask({ device: other.id }, other.ctx);
+			await browser.wait(`${asked}?.innerText.includes("Safari on Mac was opened with a link") === true`);
+			await shot("24-ask");
+			await browser.click("[data-talk-own-ask] [data-talk-refuse]");
+			await browser.wait(`${asked} === null`);
+			assert.equal(line.state.kind, "waits");
+			await other.contacts.ask({ device: other.id }, other.ctx);
+			await browser.wait(`${asked} !== null`);
+			await browser.click("[data-talk-own-ask] [data-talk-allow]");
+			await until("it reading", () => line.state.messages[0]?.text === "before this browser");
+			await browser.wait(`${asked} === null`);
+		});
 	});
 }

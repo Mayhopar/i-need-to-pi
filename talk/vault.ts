@@ -1,8 +1,7 @@
-// What this browser keeps for Talk: the device's own keys and what it has seen of others' devices, in a database of the
-// Pi's address, per person. The private halves can't be read out of it by the page's code either (crypto.ts makes them
-// so). A browser that keeps nothing (a private window, storage switched off) has no device here.
+// What this browser keeps for Talk: the device's own pair of keys, in a database of the Pi's address, per person. The
+// private half can't be read out of it by the page's code either (crypto.ts makes it so). A browser that keeps nothing (a private window, storage switched off) has no device here.
 
-import { type Keys, newKeys } from "./crypto.ts";
+import { newKeys } from "./crypto.ts";
 import type { Vault } from "./line.ts";
 
 const NAME = "local.talk";
@@ -41,9 +40,9 @@ const read = async (key: string): Promise<unknown> =>
 	done((await database()).transaction(STORE).objectStore(STORE).get(key));
 
 /** Writes `value` where nothing is yet, in one transaction: two tabs end up with one. Answers what is there. */
-async function first(key: string, value: Keys): Promise<Keys> {
+async function first(key: string, value: CryptoKeyPair): Promise<CryptoKeyPair> {
 	const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);
-	const there = (await done(store.get(key))) as Keys | undefined;
+	const there = (await done(store.get(key))) as CryptoKeyPair | undefined;
 	if (there !== undefined) return there;
 	await done(store.put(value, key));
 	return value;
@@ -55,17 +54,17 @@ const vaults = new Map<string, Vault>();
 export function vaultOf(person: string): Vault {
 	const there = vaults.get(person);
 	if (there !== undefined) return there;
-	let keys: Promise<Keys | undefined> | undefined;
-	const make = async (): Promise<Keys | undefined> => {
+	let keys: Promise<CryptoKeyPair | undefined> | undefined;
+	const make = async (): Promise<CryptoKeyPair | undefined> => {
 		try {
-			const kept = (await read(`keys ${person}`)) as Keys | undefined;
+			const kept = (await read(`keys ${person}`)) as CryptoKeyPair | undefined;
 			if (kept !== undefined) return kept;
 			const made = await first(`keys ${person}`, await newKeys());
 			// Asked of the browser, which may say no: a cleared one is a new device. Firefox would ask the person.
 			if (!navigator.userAgent.includes("Firefox")) void navigator.storage?.persist?.().catch(() => false);
 			return made;
 		} catch {
-			// No Ed25519 or X25519 in this browser, or nowhere to keep them.
+			// No X25519 in this browser, or nowhere to keep them.
 			return undefined;
 		}
 	};
@@ -73,25 +72,6 @@ export function vaultOf(person: string): Vault {
 		keys: () => {
 			keys ??= make();
 			return keys;
-		},
-		renew: () => {
-			keys = (async () => {
-				try {
-					const next = await newKeys();
-					const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);
-					await done(store.put(next, `keys ${person}`));
-					return next;
-				} catch {
-					return undefined;
-				}
-			})();
-			return keys;
-		},
-		recall: async (name) => (await read(`${name} ${person}`)) as string | undefined,
-		remember: async (name, value) => {
-			const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);
-			if (value === undefined) await done(store.delete(`${name} ${person}`));
-			else await done(store.put(value, `${name} ${person}`));
 		},
 	};
 	vaults.set(person, made);

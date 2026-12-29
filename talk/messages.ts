@@ -4,7 +4,6 @@ import { talkPlugin } from "./plugin.ts";
 
 export const messages = talkPlugin.messages({
 	en: {
-		contacts: "Contacts",
 		conversation: "Conversation",
 		tickOpen: "Open",
 		notOwner: "Only an owner of this Pi can add contacts.",
@@ -12,10 +11,9 @@ export const messages = talkPlugin.messages({
 		known: "This person is a contact already.",
 		yourself: "You can't add yourself.",
 		joined: "They have joined already.",
-		notIn: "This device is not let in.",
+		notIn: "This device is not one of yours yet.",
 		noSend: "You can't write in that chat.",
 		full: "This Pi keeps no more contacts.",
-		tooLong: "The message is too long.",
 		tooLarge: "The picture is larger than 10 MB.",
 		gone: "The picture is not there any more.",
 	},

@@ -360,19 +360,6 @@
 
 /* --- sheets --- */
 
-.recovery {
-	padding: var(--semantic-dimension-space-padding-medium);
-	border: 1px solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
-	font-size: 1rem;
-	line-height: 1.6;
-	overflow-wrap: anywhere;
-	text-align: center;
-	-webkit-user-select: all;
-	user-select: all;
-}
-
 .link {
 	overflow: hidden;
 	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
@@ -401,14 +388,6 @@
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-medium);
 	min-block-size: var(--semantic-dimension-size-large);
-}
-
-.digits {
-	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
-	font-size: 1.5rem;
-	letter-spacing: 0.04em;
-	line-height: 1.5;
-	text-align: center;
 }
 
 /* The conversations' things in Pi's own list of Global: the section above has them (own.ts). `CodingRailRows` gives such
@@ -536,10 +515,4 @@
 	.message:is(:hover, :focus-within) .pass {
 		opacity: 1;
 	}
-}
-
-.number {
-	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
-	font-weight: 600;
-	white-space: nowrap;
 }

@@ -1,13 +1,12 @@
 // A conversation in the main area: its messages, the composer, and in their place what stands in the way (an invite not
-// opened yet, a device not let in).
+// opened yet, a browser that doesn't count).
 
-import { Button, Composer, Heading, IconButton, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Composer, Heading, IconButton, Link, Text } from "@earendil-works/elanor-react";
 import type { PersonId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CloseIcon,
 	ErrorLine,
-	Menu,
 	NotAvailable,
 	SheetFrame,
 	type ThingViewProps,
@@ -16,18 +15,18 @@ import {
 	useNarrowViewport,
 	usePageSlot,
 	usePeople,
-	usePopup,
 	usePublicHref,
 	useSheet,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, Fragment, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useChats } from "./chats.ts";
 import { LinkAgain } from "./contacts.tsx";
-import { Digits, NotLetIn, TheirDevices } from "./devices.tsx";
+import { NotIn } from "./devices.tsx";
 import { type Held, useLine, useOwnStanding, useTalk } from "./hold.tsx";
-import { MoreIcon, PassIcon } from "./icons.tsx";
+import { PassIcon } from "./icons.tsx";
 import {
+	type Came,
 	type Line,
 	type LineState,
 	type NewPicture,
@@ -44,7 +43,6 @@ import styles from "./talk.module.css";
 import { type Part, partsOf, TEXT_MAX } from "./words.ts";
 
 const TIME = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const LIST = new Intl.ListFormat("en");
 const DATE = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" });
 /** Messages of one sender within this stand together, with one time. */
 const TOGETHER_MS = 5 * 60 * 1000;
@@ -79,8 +77,7 @@ export function ConversationView({ thing, held }: ThingViewProps<typeof Conversa
 
 function Conversation({ thing, contact, talk }: { thing: ThingId; contact: Contact; talk: Held }) {
 	const { line, state, seen, trouble } = useLine(thing, talk.me.person);
-	const sheet = useSheet();
-	const { name, host, here } = contact;
+	const { name, here } = contact;
 	return (
 		<div className={styles.talk} data-talk={state?.kind ?? "loading"}>
 			<header className={styles.top}>
@@ -90,184 +87,40 @@ function Conversation({ thing, contact, talk }: { thing: ThingId; contact: Conta
 				<span className={styles.quiet} data-talk-here={String(here)}>
 					{here ? "Here now" : ""}
 				</span>
-				<More
-					host={host}
-					onCheck={() => sheet.open("check")}
-					onDevices={() => sheet.open("devices")}
-					state={state}
-				/>
 			</header>
 			{state === undefined || line === undefined || state.kind === "loading" ? (
 				<div className={styles.scroller} />
 			) : state.kind === "ready" ? (
 				<Messages contact={contact} line={line} onSeen={seen} state={state} talk={talk} />
 			) : (
-				<>
-					<InTheWay contact={contact} line={line} state={state} talk={talk} />
-					<div className={styles.foot}>
-						<Asks line={line} name={name} state={state} />
-					</div>
-				</>
+				<InTheWay contact={contact} state={state} talk={talk} />
 			)}
-			{sheet.isOpen("check") && state?.digits !== undefined ? (
-				<SheetFrame onClose={sheet.close} title={`Check it's ${name}`}>
-					<Stack align="stretch" gap="medium">
-						<div className={styles.digits} data-talk-digits="">
-							{state.digits}
-						</div>
-						<Text>
-							{name} sees the same numbers under Check it's them, and the same devices. Go through both with them
-							in a way you trust, such as in person. If anything differs, someone is in between: don't write
-							anything private.
-						</Text>
-						<Their devices={state.theirs} title={`${name}'s devices`} />
-						<Their devices={state.yours} title="Your devices" />
-					</Stack>
-				</SheetFrame>
-			) : null}
-			{sheet.isOpen("devices") ? (
-				<SheetFrame onClose={sheet.close} title={`${name}'s devices`}>
-					<TheirDevices me={talk.me.person} name={name} thing={thing} />
-				</SheetFrame>
-			) : null}
 			{/* Something that keeps failing behind the page (a key that could not be passed on). */}
 			<ErrorLine text={trouble} />
 		</div>
 	);
 }
 
-function Their({ title, devices }: { readonly title: string; readonly devices: LineState["theirs"] }) {
-	return (
-		<div data-talk-devices="">
-			<Text className={styles.quiet}>{title}</Text>
-			{devices.map(({ id, name, at }) => (
-				<Text key={id}>
-					{name}, since {dayOf(at).toLowerCase()} {WHEN.format(at)}
-				</Text>
-			))}
-		</div>
-	);
-}
-
-function More({
-	state,
-	host,
-	onCheck,
-	onDevices,
-}: {
-	readonly state: LineState | undefined;
-	readonly host: boolean;
-	readonly onCheck: () => void;
-	readonly onDevices: () => void;
-}) {
-	const menu = usePopup();
-	if (state?.digits === undefined) return null;
-	return (
-		<Menu.Root popup={menu}>
-			<Menu.Trigger
-				render={
-					<IconButton aria-label="More" data-talk-top-more="" hierarchy="tertiary">
-						<MoreIcon />
-					</IconButton>
-				}
-			/>
-			<Menu.Portal>
-				<Menu.Positioner align="end">
-					<Menu.Popup>
-						<Menu.Item data-talk-check="" onClick={onCheck}>
-							Check it's them…
-						</Menu.Item>
-						{host ? <Menu.Item onClick={onDevices}>Devices…</Menu.Item> : null}
-					</Menu.Popup>
-				</Menu.Positioner>
-			</Menu.Portal>
-		</Menu.Root>
-	);
-}
-
 /** What stands in the messages' place while the conversation can't be read or written here. */
-function InTheWay({ contact, line, state, talk }: { contact: Contact; line: Line; state: LineState; talk: Held }) {
+function InTheWay({ contact, state, talk }: { contact: Contact; state: LineState; talk: Held }) {
 	const own = useOwnStanding(talk);
-	const action = useAction();
 	const { name, host, person, thing } = contact;
-	const said = (words: string, more?: ReactNode) => (
-		<div className={styles.state} data-talk-state={state.kind}>
-			<Text>{words}</Text>
-			{more}
-			<ErrorLine text={action.error} />
+	const isInvited = host && person === undefined;
+	return (
+		<div className={styles.state} data-talk-state={isInvited ? "invited" : state.kind}>
+			{own.kind !== "in" ? (
+				<NotIn own={own} talk={talk} />
+			) : isInvited ? (
+				<LinkAgain name={name} thing={thing} />
+			) : state.kind !== "alone" ? null : (
+				<Text>
+					{host
+						? `${name} hasn't opened this Pi since you added them. You can write once they do.`
+						: `${name} has to open this Pi once. You can write then.`}
+				</Text>
+			)}
 		</div>
 	);
-	if (host && person === undefined)
-		return (
-			<div className={styles.state} data-talk-state="invited">
-				<LinkAgain name={name} thing={thing} />
-			</div>
-		);
-	if (host && own.kind !== "in" && own.kind !== "loading" && own.kind !== "none")
-		return (
-			<div className={styles.state} data-talk-state={own.kind}>
-				<NotLetIn own={own} talk={talk} />
-			</div>
-		);
-	switch (state.kind) {
-		case "unsupported":
-			return said("This browser can't keep the keys Talk needs. Update it, or leave its private window.");
-		case "alone":
-			return said(
-				host
-					? `${name} hasn't opened this Pi since you added them. You can write once they do.`
-					: `${name} has to open this Pi once. You can write then.`,
-			);
-		case "asks":
-			return host
-				? said("Getting your messages from one of your other devices…")
-				: said(
-						`${name} has to let this device in. Tell them this number: they allow it if they see the same one.`,
-						<>
-							<Digits>{state.number}</Digits>
-							{state.before.length === 0 ? null : (
-								<Text className={styles.quiet} data-talk-before="">
-									Here as you already: {LIST.format(state.before.map((device) => device.name))}. If you don't
-									know {state.before.length === 1 ? "it" : "one of them"}, tell {name} before anything else:
-									someone may have opened your invite first.
-								</Text>
-							)}
-						</>,
-					);
-		case "confirm":
-			return said(
-				`This device was let in. Did ${name} tell you they allowed it, with this number? If not, don't go on: ask them.`,
-				<>
-					<Digits>{state.number}</Digits>
-					<Button
-						data-talk-confirm=""
-						onClick={() => void action.run(() => line.confirm())}
-						pending={action.pending}
-					>
-						Yes, they did
-					</Button>
-				</>,
-			);
-		case "refused":
-			return said(`${name} said this device is not yours, so it can't read the conversation.`);
-		case "out":
-			return said(`${name} took this device out of the conversation.`);
-		case "changed":
-			return said(
-				host
-					? `The devices ${name} had are not in this conversation any more. That happens if this Pi was restored; it can also be someone in between.`
-					: `${name} lost their devices and started over. If you doubt it, ask them another way first.`,
-				<Button data-talk-go-on="" onClick={() => void action.run(() => line.accept())} pending={action.pending}>
-					Continue
-				</Button>,
-			);
-		case "swapped":
-			return said(
-				`This conversation was between other people when this device saw it last. Only a change on the Pi's server does that. Don't write here, and tell ${name} another way.`,
-			);
-		default:
-			return null;
-	}
 }
 
 // --- messages --------------------------------------------------------------------------------------------------------
@@ -285,7 +138,15 @@ function Messages({
 	readonly state: LineState;
 	readonly onSeen: (seq: number) => void;
 }) {
-	const { messages, older, sending } = state;
+	const { messages, older, sending, came } = state;
+	const news = [...came].sort((a, b) => a.at - b.at);
+	/** The devices that came after message `at` and before the next. */
+	const cameAfter = (at: number) => {
+		const [from, to] = [messages[at]?.at ?? 0, messages[at + 1]?.at ?? Number.POSITIVE_INFINITY];
+		return news
+			.filter((device) => device.at >= from && device.at < to)
+			.map((device) => <NewDevice device={device} key={device.id} name={contact.name} />);
+	};
 	const newest = messages.at(-1)?.seq ?? 0;
 	useEffect(() => {
 		if (newest === 0) return;
@@ -342,18 +203,21 @@ function Messages({
 						</Text>
 					) : null}
 					<ol aria-label={`Conversation with ${contact.name}`} className={styles.messages}>
+						{cameAfter(-1)}
 						{messages.map((message, at) => (
-							<Message
-								after={messages[at + 1]}
-								bases={bases}
-								before={messages[at - 1]}
-								key={message.id}
-								line={line}
-								contact={contact}
-								message={message}
-								passes={passes}
-								talk={talk}
-							/>
+							<Fragment key={message.id}>
+								<Message
+									after={messages[at + 1]}
+									bases={bases}
+									before={messages[at - 1]}
+									contact={contact}
+									line={line}
+									message={message}
+									passes={passes}
+									talk={talk}
+								/>
+								{cameAfter(at)}
+							</Fragment>
 						))}
 						{sending.map((each) => (
 							<li
@@ -400,12 +264,6 @@ function Messages({
 			</section>
 			<Told messages={messages} name={contact.name} />
 			<div className={styles.foot}>
-				{state.number === undefined ? null : (
-					<Text className={styles.quiet}>
-						If {contact.name} is asked whether this is you, your number is <Digits>{state.number}</Digits>.
-					</Text>
-				)}
-				<Asks line={line} name={contact.name} state={state} />
 				<Write field={field} line={line} name={contact.name} thing={contact.thing} />
 			</div>
 		</>
@@ -416,7 +274,7 @@ function Messages({
 function Told({ messages, name }: { readonly messages: readonly Shown[]; readonly name: string }) {
 	const newest = messages.at(-1);
 	const [since] = useState(newest?.seq ?? 0);
-	const said = newest !== undefined && newest.seq > since && newest.mine !== true ? newest : undefined;
+	const said = newest !== undefined && newest.seq > since && !newest.mine ? newest : undefined;
 	return (
 		<div aria-live="polite" className={styles.hidden}>
 			{said === undefined
@@ -426,31 +284,12 @@ function Told({ messages, name }: { readonly messages: readonly Shown[]; readonl
 	);
 }
 
-const WHEN = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
-function Asks({ state, line, name }: { readonly state: LineState; readonly line: Line; readonly name: string }) {
-	return state.asking.map((device) => <Ask device={device} key={device.id} line={line} name={name} />);
-}
-
-function Ask({ device, line, name }: { device: LineState["asking"][number]; line: Line; name: string }) {
-	const action = useAction();
+/** Said to both, where it came: a sign-in is Pi's word, and this is how one nobody made shows. */
+function NewDevice({ device, name }: { readonly device: Came; readonly name: string }) {
 	return (
-		<Notice.Root data-talk-ask={device.id}>
-			<Notice.Icon />
-			<Notice.Title>
-				{name} is on a new device: {device.name}, {dayOf(device.at).toLowerCase()} {WHEN.format(device.at)}. Allow
-				it only if they see <Digits>{device.number}</Digits> on it: ask them.
-				{action.error === undefined ? "" : ` ${action.error}`}
-			</Notice.Title>
-			<Notice.Actions>
-				<Notice.Action data-talk-allow="" onClick={() => void action.run(() => line.allow(device))}>
-					Allow
-				</Notice.Action>
-				<Notice.Action data-talk-refuse="" onClick={() => void action.run(() => line.refuse(device))}>
-					Not them
-				</Notice.Action>
-			</Notice.Actions>
-		</Notice.Root>
+		<li className={styles.day} data-talk-new-device={device.id}>
+			{device.mine ? "You are" : `${name} is`} on a new device: {device.name}
+		</li>
 	);
 }
 
@@ -487,12 +326,12 @@ function Message({
 			{newDay ? <li className={styles.day}>{dayOf(at)}</li> : null}
 			<li
 				className={styles.message}
-				data-mine={mine === true ? "" : undefined}
+				data-mine={mine ? "" : undefined}
 				data-starts={together(before) ? undefined : ""}
 				data-talk-message={kind}
 			>
 				<span className={styles.hidden}>
-					{kind !== "read" ? "Someone" : mine === true ? "You" : name}, {TIME.format(at)}:
+					{mine ? "You" : name}, {TIME.format(at)}:
 				</span>
 				{pictures.length === 0 ? null : (
 					<div className={styles.pictures}>
@@ -522,12 +361,7 @@ function Message({
 							) : null}
 							{sheet.isOpen("pass") ? (
 								<SheetFrame onClose={sheet.close} title="Send to Pi">
-									<SendToPi
-										from={mine === true ? talk.me.name : name}
-										onDone={sheet.close}
-										said={text}
-										talk={talk}
-									/>
+									<SendToPi from={mine ? talk.me.name : name} onDone={sheet.close} said={text} talk={talk} />
 								</SheetFrame>
 							) : null}
 						</div>
@@ -535,13 +369,13 @@ function Message({
 				) : (
 					<div className={`${styles.bubble} ${styles.waiting} ${styles.quiet}`}>
 						{kind === "locked"
-							? "This message is from before this device was let in, and can't be read on it."
-							: "This message could not be checked, so it is not shown. It may not be from either of you."}
+							? `Can't be read here yet. It will be once you or ${name} open Pi on a device that was here before.`
+							: "This message is broken: it was changed after it was sent, so it is not shown."}
 					</div>
 				)}
 				{together(after) ? null : (
 					<time className={styles.time} dateTime={new Date(at).toISOString()}>
-						{message.moved ? `Sent ${dayOf(at)} ${TIME.format(at)}, by their device's clock` : TIME.format(at)}
+						{TIME.format(at)}
 					</time>
 				)}
 			</li>
@@ -665,7 +499,7 @@ function Shot({ line, message, picture, name }: { line: Line; message: Shown; pi
 			if (made !== undefined) URL.revokeObjectURL(made);
 		};
 	}, [line, message.n, picture, tries]);
-	const label = `Picture from ${message.mine === true ? "you" : name}`;
+	const label = `Picture from ${message.mine ? "you" : name}`;
 	const room = { aspectRatio: `${picture.width} / ${picture.height}`, inlineSize: Math.min(picture.width, 480) };
 	if (failed)
 		return (
