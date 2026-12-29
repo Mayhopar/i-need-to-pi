@@ -1,0 +1,518 @@
+/* Talk's part of the sidebar, a conversation, and its sheets. Pi's tokens only. The sidebar's rows stand on the rail's
+ * own grid (32 px, 40 on a phone), so a contact lines up with the chats above it. */
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0px) 0;
+}
+
+.title {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.row:has([aria-current="page"]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.name {
+	justify-self: start;
+	max-inline-size: 100%;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.name[aria-current="page"] {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* The whole row opens the conversation, under the row's own button. */
+.name::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	content: "";
+}
+
+.name:focus-visible {
+	outline: none;
+}
+
+.row:has(.name:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.end {
+	display: grid;
+	align-items: center;
+	justify-items: end;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary, var(--semantic-typography-ui-secondary));
+}
+
+.end > * {
+	grid-area: 1 / 1;
+}
+
+.dot {
+	inline-size: 8px;
+	block-size: 8px;
+	margin-inline-end: 6px;
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-information, var(--semantic-color-text-link));
+}
+
+.more {
+	position: relative;
+	z-index: 1;
+}
+
+@media (hover: hover) {
+	.row:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.row:has([aria-current="page"]):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-active);
+	}
+
+	.more {
+		opacity: 0;
+	}
+
+	.row:is(:hover, :focus-within) .more,
+	.more:is(:focus-visible, [data-popup-open]) {
+		opacity: 1;
+	}
+
+	.row:is(:hover, :focus-within):has(.more) .mark {
+		visibility: hidden;
+	}
+}
+
+/* With nothing to point with, the button always shows: beside the mark, not over it. */
+@media (hover: none) {
+	.end {
+		display: flex;
+		align-items: center;
+	}
+}
+
+@media (width < 48rem) {
+	.row {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.ask {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--rail-row-end, 0px)
+		var(--semantic-dimension-space-padding-x-small) var(--rail-row-start, 0px);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* --- a conversation --- */
+
+.talk {
+	box-sizing: border-box;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	inline-size: 100%;
+	max-inline-size: 48rem;
+	block-size: 100%;
+	min-block-size: 0;
+	margin-inline: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary, var(--semantic-typography-ui-secondary));
+}
+
+.top {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.top > :nth-child(2) {
+	margin-inline-end: auto;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* From the end up, so it stays at the newest message as they come and as older ones load above. */
+.scroller {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.messages {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) 0;
+	list-style: none;
+}
+
+.day {
+	align-self: center;
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.start {
+	align-self: center;
+	max-inline-size: 28rem;
+	margin-inline: auto;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+	text-wrap: balance;
+}
+
+/* For a screen reader alone. */
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.message {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	align-self: flex-start;
+	max-inline-size: min(85%, 38rem);
+}
+
+.message[data-mine] {
+	align-items: flex-end;
+	align-self: flex-end;
+}
+
+.message[data-starts] {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.bubble {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	padding: 0.4375rem 0.75rem;
+	border-radius: 1rem;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	/* Pi's page selects nothing by itself. */
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+[data-mine] > .bubble {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.time {
+	padding: 2px 0.75rem 0;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.75rem;
+	line-height: 1rem;
+}
+
+.code {
+	padding: 0.1em 0.3em;
+	border-radius: 4px;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-size: 0.9em;
+}
+
+.block {
+	margin: var(--semantic-dimension-space-gap-x-small) 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-size: 0.8125rem;
+	line-height: 1.5;
+	overflow-x: auto;
+	overflow-wrap: normal;
+	white-space: pre;
+}
+
+.picture {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 24rem;
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	object-fit: contain;
+}
+
+.pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block-end: 2px;
+}
+
+.waiting {
+	border: 1px dashed var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.foot {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+}
+
+.drafts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.draft {
+	position: relative;
+}
+
+.draft > img {
+	display: block;
+	inline-size: 4rem;
+	block-size: 4rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	object-fit: cover;
+}
+
+.draft > button {
+	position: absolute;
+	inset-block-start: 2px;
+	inset-inline-end: 2px;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* What stands where the messages would be: waiting, refused, invited. */
+.state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-inline-size: 28rem;
+	margin: auto;
+	text-align: center;
+	text-wrap: balance;
+}
+
+/* --- sheets --- */
+
+.link {
+	overflow: hidden;
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-size: 0.8125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.device {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+/* The conversations' things in Pi's own list of Global: the section above has them (own.ts). `CodingRailRows` gives such
+ * a row an icon that is this mark. */
+[data-coding-item]:has([data-talk-door]),
+[data-coding-group-item="local.talk.conversation"] {
+	display: none;
+}
+
+.press {
+	display: block;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: zoom-in;
+}
+
+.whole {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 75vh;
+	margin: auto;
+	object-fit: contain;
+}
+
+.controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+/* As Framelift's account at the sidebar's foot: a letter in a circle, an icon's size in a row. */
+.initial {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.625rem;
+	font-weight: 600;
+	line-height: 1;
+}
+
+.who {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.choice {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	cursor: pointer;
+}
+
+.choice > span:last-child {
+	display: flex;
+	flex-direction: column;
+}
+
+.pick {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+.pick > .name {
+	color: var(--semantic-color-text-primary);
+}
+
+.pick > .name::after {
+	content: none;
+}
+
+.pick:hover,
+.pick:focus-visible {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.frame {
+	position: fixed;
+	z-index: 100;
+	box-sizing: border-box;
+	border: 2px solid var(--semantic-color-focus-halo);
+	border-radius: var(--semantic-dimension-radius-small);
+	pointer-events: none;
+}
+
+.said {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: 100%;
+}
+
+[data-mine] > .said {
+	flex-direction: row-reverse;
+}
+
+[data-mine] > .said > .bubble {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (hover: hover) {
+	.pass {
+		opacity: 0;
+	}
+
+	.message:is(:hover, :focus-within) .pass {
+		opacity: 1;
+	}
+}

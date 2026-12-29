@@ -1,7 +1,10 @@
 # Talk: design
 
-A ninth plugin in this bundle, `local.talk` in `talk/`, title "Talk", with its own switch: contacts in the sidebar, a
+A tenth plugin in this bundle, `local.talk` in `talk/`, title "Talk", with its own switch: contacts in the sidebar, a
 private conversation with each, and voice calls.
+
+**Decided on 2026-12-29 by the owner:** Pi's sign-in says whose device it is. Whoever sets out to change Pi's store, its files or
+Talk's code is not kept out; the README says so. "New devices", "What it protects, and what not" and "Keys" are written for that.
 
 ## Intent
 
@@ -13,12 +16,12 @@ chat mode goes to the agent and its model with the next message; Talk is what th
 
 - People the owner works with stand in the sidebar, whether or not they are in any agent chat.
 - Bringing one into an agent chat is a drag and a confirmation.
-- Messages and calls that agents, model providers, backups and Radius cannot read or hear.
+- Messages and calls that agents, model providers, backups and Radius get only sealed.
 - A call that goes on while both move around Pi, from a conversation or from a shared agent chat.
 
 ## Must never happen
 
-- An agent reads a conversation, through a tool, Pi's store or a backup.
+- An agent reads a conversation, through a tool, or by looking in Pi's store or a backup.
 - A contact sees an agent chat nobody shared with them, or the owner's list of contacts.
 - A drop shares something before the person confirmed it.
 - Talk claims more privacy than it has ("What it protects, and what not").
@@ -46,14 +49,14 @@ chat mode goes to the agent and its model with the next message; Talk is what th
 - **A section "Contacts" in the sidebar, under the chats,** the last talked to first. A dot marks unread messages, as on
   a chat. A press opens the conversation in the main area, where agent chats open.
 - **Only the Pi's owners add contacts** (the +). Another owner can be a contact too. "The owner" below is whoever added the
-  contact: they let in its devices and remove it. Two people have one conversation, whoever adds the other second.
+  contact: they can remove it. Two people have one conversation, whoever adds the other second.
 - **The + lists** the people already on this Pi, then **Invite someone new**: a name, and a link to send, good for one person
   and seven days. The link opens that one conversation and nothing else on the Pi. Until the person opens it the contact says
   "Invited", and the conversation offers the link again, or a new one once it ran out or the inviter used it up by opening it.
 - **A contact sees** the owner under their own Contacts, that one conversation, and the agent chats shared with them.
   Contacts don't see each other in Talk. In an agent chat shared with several, they see each other as in Pi today. With no
   chat shared, opening the Pi opens the conversation, not a start screen they can't use.
-- **A contact's ⋯ menu** (owner): Call, Share a chat…, Devices, Copy invite link (while invited), Remove contact….
+- **A contact's ⋯ menu** (owner): Call, Share a chat… (Invite link… while invited), Remove contact….
 - **Removing a contact** deletes the conversation for both and ends their access to it. The question names the agent
   chats shared with them directly and offers, ticked, to take them out of those too.
 
@@ -84,33 +87,42 @@ chat mode goes to the agent and its model with the next message; Talk is what th
 ### A conversation
 
 - **Text, code blocks, pasted or dropped screenshots, and links to agent chats.** Enter sends, Shift+Enter makes a line.
-  Markdown's code (inline and fenced) is drawn as code; everything else is plain text.
+  Markdown's code (inline and fenced) is drawn as code, a web address as a link; everything else is plain text.
 - **A link to an agent chat** is drawn with the chat's name for a reader who may open it, and opens it in Pi. For one who may
   not, it says "A chat not shared with you"; for a sender who may share it, it offers **Share with Kim…** (the popup above).
 - **Send to Pi…** on a message: pick a chat you may write in, change the text, send it as your own message. Only that text
   goes.
-- **Here now** in the header while the other has this Pi open, so one knows whether a call will ring.
+- **Here now** in the header while the other has this Pi open on a device that counts, so one knows whether a call will ring.
 - Days are divided, times shown as in Pi's transcript. Older messages load on scrolling up.
 
 ### New devices
 
-A device is one browser at one address of the Pi, or the Mac app.
+A device is one browser at one address of the Pi, or the Mac app. A person has one list of them, for all their conversations.
 
 - **A contact is expected to have a Radius account,** which is how Pi knows them again on another device; on a Pi with its own
   address, Pi's **Sign in another device** does the same. The invite's popup and the contact's first page say so. Someone without
   one can join too, but is known only by the browser they joined in: once that is lost, the owner removes them and invites them
   again, and their old messages are gone.
-- **A contact's first device** is let in as it joins. **Every later one waits:** it says "Oleg has to let this device in", and
-  the owner's conversation says "Kim is on a new device: Chrome on Windows, today 14:02", with **Allow** and
-  **Not them**. Allow brings back every old message. Until then nothing can be read or written there.
-- **The owner's own new device** is allowed the same way from one of theirs, or by the **recovery code**.
-- **The recovery code** is shown once, before the first contact is added, with Copy; the owner confirms having saved it. A new
-  one can be made in Devices from an allowed device and ends the old one.
-- **Every device and the code lost:** Start over. The owner's old messages are gone for them; each contact is told so, and
-  must press Continue before anything is sent to the new device.
-- **Devices** (contact's menu, and one's own from the + menu) lists them with Remove. A removed device gets nothing sent after.
-- **Check it's them** in the conversation's menu shows a short code, five groups of five digits, the same on both sides, to
-  read out on a call.
+- **A contact's new device, and the owner's through the account:** nothing to press. Both see a line in the conversation, at its
+  time: "Kim is on a new device: Chrome on Windows". The time is when it first counted: for a browser that waited, when it was
+  allowed or taken into use. The line stays after its sign-in ended. Not for a person's first device, nor for one that counted before
+  the conversation was made.
+- **What a new device reads:** what is new at once; the old messages as soon as a device of either of the two that has the key
+  opens Pi. Until then each says it can't be read here yet, and stays unread.
+- **The owner's browser opened with a link waits.** Any program on the Pi's machine can make such a link. In place of the messages, and of
+  Add contact, it says so, with **Ask my other devices**; the owner's devices that count then show **Allow** and **Not me** in the
+  sidebar. Once allowed it stays so; refused, it may ask again. The owner's **Sign in another device** link is taken for the same,
+  since a browser the machine's link opened can make one.
+- **Only a person's very first browser comes in by itself** however it was opened, and only as they add a contact on it. One that merely
+  opens Pi or a conversation with a link waits: another owner can add someone who never used Talk, and an agent's browser would else be
+  that person's first. One opened with a link when there were others waits, whatever becomes of those, refused or not, reloaded or not.
+- **While none of the owner's devices counts** there is nobody to ask. The waiting browser says that, with **Use this browser**: a press
+  there lets it in, and the server takes it only while none counts. Signed in with Radius it counts without a press. A program signed in
+  as the owner by such a link could end the sign-ins of all devices and press the button: it sets out to, and is not kept out. The
+  owner is then signed out everywhere, and the new device is named in the conversations.
+- **At most 50 devices of a person count.** The next is refused, and says which sign-ins to look at.
+- **A lost device:** its sign-in is ended in Pi (Your settings → Sign-ins and security → Sign-ins). It gets nothing written afterwards.
+- **No device with the key left on either side:** the old messages are gone.
 
 ### Calls
 
@@ -151,21 +163,23 @@ from, a test, and what it costs as Cloudflare says (free up to 1,000 GB, then $0
 
 | From | Messages and screenshots | Calls |
 | --- | --- | --- |
-| Agents (tools, Pi's store and files) and model providers | Cannot read them, nor add a device or write as someone unnoticed | Cannot hear them |
+| Agents (tools, a look in Pi's store and files) and model providers | Get only what they cannot read | Cannot hear them |
 | Backups, Radius, Cloudflare | Cannot read them | Cannot hear them |
 | Another owner of the same Pi | Sees that the conversation exists, not what is in it | Cannot hear them |
-| **Whoever changes the page's code:** this Pi's owner, an installed plugin, an agent let to edit plugins | **Not protected** | **Not protected** |
+| **Whoever sets out to change Pi's store, its files or Talk's code:** an agent, an installed plugin, this Pi's owner | **Not protected** | **Not protected** |
 | **A program that takes over the browser** or its stored profile on someone's computer | **Not protected** | **Not protected** |
 
-An agent made Admin of Global, or one with a shell on the Pi's own machine, can take an invite link before the person opens it, or
-end a contact's access. It cannot join a conversation that has its two people, and the short code shows a wrong first one.
+A browser opened with a link is signed in as the owner. While it waits it gets no key, but a program there can end the owner's other
+sign-ins and press **Use this browser** ("New devices"), take an invite link before the person opens it, or delete a conversation. Whoever opens an invite link
+first is the contact. It cannot join a conversation that has its two people.
 
-Pi's server still knows who talks to whom, when, how much, the devices' names, and who is on a call. Browsers ask Cloudflare's
+Pi's server still knows who talks to whom, when, how much, the devices' names, and who is on a call, and could leave out, delay or
+reorder messages. Browsers ask Cloudflare's
 free address service (STUN) for their own address when a call starts, so Cloudflare sees that address, and the people on a call
 see each other's. The README says all of this in these words, and that the design has had no outside audit. Messages typed inside
 an agent chat reach the agent as before; the call's bar and the conversation never suggest otherwise.
 
-There is no fresh key per message (what Signal does): a device let in later must read the old messages, which is what the owner
+There is no fresh key per message (what Signal does): a device that comes later must read the old messages, which is what the owner
 chose, so a stolen device's key opens what that device could read.
 
 ## How it maps onto Pi Roam
@@ -186,8 +200,8 @@ is part of their section, so Contacts stands below it there.
 | Rooms | One object per conversation or session with who is on it and one event for connection messages. A conversation's admits its two people. A session's admits whom `SessionAccess` lets in, people only, and ends with their access. |
 | The call | The connection and the sound live in an object outside the page's components; a `pageHold` draws the bar and the card on every page, for guests too. Pi mounts the page's components anew when any plugin's page code changes. |
 | The mark on a chat with a call | A stylesheet rule on the chat's row (`[data-coding-row]`): the row's look belongs to Coding, and Framelift replaces its view. |
-| Send to Pi | The person's own message into the chat, checked by their Send on it. |
-| Screenshots | Encrypted before they leave the page, at most 10 MB each, through the plugin's routes at one-time addresses (`SignIns.urlToken`, as Files does), the body's limit raised from 1 MiB. Never through a method: a message over 1 MiB closes the page's link. Radius's own limit is not known. |
+| Send to Pi | The person's own message, put into the chat by the server (`SessionControl`), once `SessionAccess` says they may send there. |
+| Screenshots | Encrypted before they leave the page, at most 10 MB each, in pieces of 384 KiB through the conversation's own object. Built so instead of by routes at one-time addresses: the same admission as a message, no address to hand out, and no limit of a relay's to find out. A message from a page above 1 MiB would close its link. |
 | The page's rules | Talk adds `blob:` to the images Pi's page may show. The ring is made with Web Audio, since a sound from a `blob:` address is blocked. |
 | The relay's secret | Pi's `Secrets`, on a seeded settings thing. The server asks Cloudflare for credentials that last as long as a call may (12 hours) and gives them to people who join one. |
 
@@ -195,26 +209,22 @@ is part of their section, so Contacts stands below it there.
 
 ### Keys
 
-- Each device makes a signing pair (Ed25519) and a sealing pair (X25519) with the browser's own cryptography, not extractable,
-  kept in IndexedDB. The Mac app's kind of web view has both (checked on macOS 27). Chrome has them only since 2025, so Talk
-  tries both at the start.
-- A conversation has a random 256-bit key, sealed to every allowed device (HPKE, RFC 9180, written on the browser's
-  cryptography and tested with the RFC's published vectors). A message or screenshot is encrypted with it (AES-256-GCM), bound
-  to its conversation, key number, sender and id, and signed by the sending device. A page shows nothing whose signature fails;
-  it says a message could not be checked.
-- **Whose device it is** rests on signatures, never on the server's word. The owner's devices are a chain from their first: each new
-  one is signed by an allowed one. The contact's page keeps the owner's first key from the moment it joined and follows the chain. The
-  contact's later devices are signed by the owner's (Allow). The contact's first is signed by the owner's page when it next opens;
-  until then it can already write, since it makes the conversation's first key itself. Nothing but the invite link vouches for that
-  first device: whoever opens the link first is the contact, which is what the short code is there to check.
-- **The recovery code** is 128 random bits as text; the pairs made from it are one more device in the owner's chain.
-- **Removing a device** makes a new conversation key, sealed to those left. Allowing one seals every key so far to it.
-- **The short code** is made from both sides' first keys; a server that swapped either would show different digits.
-- **Calls** use WebRTC, which encrypts between the browsers. The connection messages, with each side's fingerprint, are signed by the
-  device and, in a conversation, encrypted with its key. In an agent chat's call, someone the owner's signatures don't cover (shared
-  with through Pi, no contact, or the contact of another owner) is on this Pi's word alone, and their name says "Not checked".
-- **Let in per conversation:** a browser has one pair of keys, and each conversation its own list of devices let in. Someone who is the
-  contact of two owners is let in by each.
+- Each device makes one pair (X25519) with the browser's own cryptography, not extractable, kept in IndexedDB. Chrome has X25519 only
+  since 2025: a browser without it, or one that keeps nothing, says so.
+- **Whose device it is** the server takes from Pi's sign-ins, never from a caller. A device counts while its sign-in is there and
+  that sign-in is one through the account, or the device was allowed: it came as the person's very first and to add a contact, one
+  that counts allowed it, or its own press did while none counted. A sign-in counts as the account's unless it came by the machine's link, or by a device link of the
+  Pi's owner; a device whose sign-in Pi doesn't know any more keeps what it was judged by. A device that comes for the first
+  time, or back with another sign-in, shows that it has the key it names: it opens a secret the server sealed for that key.
+- A conversation has keys 1, 2, 3 …, each 256 random bits, sealed for every device that counts of both people (HPKE, RFC 9180,
+  written on the browser's cryptography and tested with the RFC's published vectors). A message or screenshot is encrypted with one
+  (AES-256-GCM), bound to its conversation, key number and id, a message also to which of the two says it. One that doesn't open is
+  shown as broken.
+- **A new device:** the open pages of both people seal the keys they have for it, also with the conversation not on screen.
+- **A sign-in that ended:** the next message goes under a new key, sealed for those that count then. The server takes no message under
+  a key that is not the newest, or that a device which doesn't count has. A key is made only when something is sent.
+- **Calls** use WebRTC, which encrypts between the browsers. In a conversation the connection messages, with each side's fingerprint,
+  are encrypted with its key. In an agent chat's call who someone is, is Pi's word.
 
 ## Checked so far
 
