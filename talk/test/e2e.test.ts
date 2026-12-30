@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { newKeys, sealOf } from "../crypto.ts";
 import { enter, type Line } from "../line.ts";
 import { devicesOn, kit, type Owned, type Person, type Server, texts, vault } from "./kit.ts";
 
@@ -283,7 +284,7 @@ describe("Talk on a server", { skip: kit === null ? "Pi Roam and its Node are ne
 		// No key at all, one of the wrong length, one that seals for everybody.
 		for (const seal of ["!!", "AAAA", "A".repeat(43)]) await assert.rejects(ask(seal), /key/);
 		// A key like any other, that this browser doesn't have.
-		const box = await ask(`${"B".repeat(42)}A`);
+		const box = await ask(await sealOf(await newKeys()));
 		assert.equal(typeof box, "string");
 		assert.equal(ownRow(laptop)?.name, "Firefox on Linux");
 		assert.equal(laptop.contacts.own.value!.length, 1);

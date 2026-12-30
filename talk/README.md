@@ -36,9 +36,9 @@ Messages and pictures are encrypted on your device and opened on your contact's.
 
 Pi's server knows who talks to whom, when and how much, and what the devices call themselves. It could leave out, delay or reorder messages.
 
-There is no new key for every message, as Signal has: a device that comes later has to read the old ones. Whoever steals a device with its keys can read what it could read. The encryption is made of standard parts (HPKE, X25519, AES-256-GCM) with what the browser has, but the design is this plugin's own and **nobody outside has audited it**. What you write in an agent's chat still goes to the agent, as ever.
+There is no new key for every message, as Signal has: a device that comes later has to read the old ones. Whoever steals a device with its keys can read what it could read. The encryption is made of standard parts (HPKE, P-256, AES-256-GCM) with what the browser has, but the design is this plugin's own and **nobody outside has audited it**. What you write in an agent's chat still goes to the agent, as ever.
 
-It needs a browser of 2025 or later, and one that keeps data: not a private window.
+It needs a browser that keeps data: not a private window.
 
 ## License
 

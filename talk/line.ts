@@ -116,7 +116,7 @@ export type Sending = {
 };
 
 /**
- * Where the device stands: `unsupported` (the browser lacks the cryptography or keeps nothing), `waits` (it doesn't
+ * Where the device stands: `unsupported` (the browser keeps no keys), `waits` (it doesn't
  * count), `alone` (nothing was said, and the other has no device that counts yet), `ready`.
  */
 type Standpoint = "loading" | "unsupported" | "waits" | "alone" | "ready";

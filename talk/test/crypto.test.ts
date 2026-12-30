@@ -18,18 +18,24 @@ import {
 const hex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (each) => Number.parseInt(each, 16));
 
 describe("sealing for a device", () => {
-	it("opens the published vector of HPKE's suite (base mode, X25519, SHA-256, AES-256-GCM)", async () => {
-		// cfrg/draft-irtf-cfrg-hpke, test-vectors.json: mode 0, kem 32, kdf 1, aead 2, its first encryption.
-		const secret = hex("497b4502664cfea5d5af0b39934dac72242a74f8480451e1aee7d6a53320333d");
-		const pkcs8 = joined(hex("302e020100300506032b656e04220420"), secret);
-		const take = (extractable: boolean) =>
-			crypto.subtle.importKey("pkcs8", pkcs8, "X25519", extractable, ["deriveBits"]);
-		const jwk = await crypto.subtle.exportKey("jwk", await take(true));
-		const publicKey = await crypto.subtle.importKey("raw", fromText(jwk.x!), "X25519", true, []);
-		const pair = { privateKey: await take(false), publicKey };
+	it("opens the published vector of HPKE's suite (base mode, P-256, SHA-256, AES-256-GCM)", async () => {
+		// cfrg/draft-irtf-cfrg-hpke, test-vectors.json: mode 0, kem 16, kdf 1, aead 2, its first encryption.
+		const secret = hex("317f915db7bc629c48fe765587897e01e282d3e8445f79f27f65d031a88082b2");
+		const point = hex(
+			"04abc7e49a4c6b3566d77d0304addc6ed0e98512ffccf505e6a8e3eb25c685136f853148544876de76c0f2ef99cdc3a05ccf5ded7860c7c021238f9e2073d2356c",
+		);
+		const curve = { name: "ECDH", namedCurve: "P-256" };
+		const [x, y] = [toText(point.slice(1, 33)), toText(point.slice(33))];
+		const jwk = { kty: "EC", crv: "P-256", x, y, d: toText(secret) };
+		const pair = {
+			privateKey: await crypto.subtle.importKey("jwk", jwk, curve, false, ["deriveBits"]),
+			publicKey: await crypto.subtle.importKey("raw", point, curve, true, []),
+		};
 		const box = joined(
-			hex("6c93e09869df3402d7bf231bf540fadd35cd56be14f97178f0954db94b7fc256"),
-			hex("e5d84cd531cfb583096e7cfa9641bd3079cf3a91cda813c52deb5f512be9931980a41de125a925cdad859d5b7a"),
+			hex(
+				"04c06b4f6bebc7bb495cb797ab753f911aff80aefb86fd8b6fcc35525f3ab5f03e0b21bd31a86c6048af3cb2d98e0d3bf01da5cc4c39ff5370d331a4f1f7d5a4e0",
+			),
+			hex("58c61a45059d0c5704560e9d88b564a8b63f1364b8d1fcb3c4c6ddc1d291742465e902cd216f8908da49f8f96f"),
 		);
 		const plain = await open(pair, hex("4f6465206f6e2061204772656369616e2055726e"), box, hex("436f756e742d30"));
 		assert.equal(new TextDecoder().decode(plain), "Beauty is truth, truth beauty");
@@ -43,7 +49,7 @@ describe("sealing for a device", () => {
 		assert.deepEqual(await open(ann, utf8("one"), box), key);
 		await assert.rejects(open(bo, utf8("one"), box));
 		await assert.rejects(open(ann, utf8("two"), box));
-		for (const at of [0, 40, box.length - 1]) {
+		for (const at of [0, 40, 70, box.length - 1]) {
 			const changed = box.slice();
 			changed[at]! ^= 1;
 			await assert.rejects(open(ann, utf8("one"), changed));

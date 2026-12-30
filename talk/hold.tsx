@@ -68,9 +68,12 @@ export function useOwnStanding(talk: Held | undefined): OwnStanding {
 	useEffect(() => {
 		if (person === undefined) return;
 		let gone = false;
-		void thisDevice(vaultOf(person)).then((device) => {
-			if (!gone) setSelf({ person, id: device?.id ?? null });
-		});
+		void thisDevice(vaultOf(person))
+			// Whatever it was, this browser has no device: said, not left blank.
+			.catch(() => undefined)
+			.then((device) => {
+				if (!gone) setSelf({ person, id: device?.id ?? null });
+			});
 		return () => {
 			gone = true;
 		};
