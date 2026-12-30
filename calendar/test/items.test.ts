@@ -4,6 +4,7 @@ import { addDays, atMinutes, dayKey } from "../dates.ts";
 import {
 	type AutomationItem,
 	automationItem,
+	entriesOn,
 	frequentOn,
 	type Item,
 	menuOf,
@@ -199,6 +200,49 @@ it("has an automation that runs very often once a day apart, and its next run at
 		pieces(items, 1).filter(([title]) => title === "often"),
 		[],
 	);
+});
+
+/** The entries on the day `days` from today: whose, and whether they follow from the next run. */
+const entries = (items: readonly Item[], days = 0) =>
+	entriesOn(addDays(TODAY, days), items).map(({ item, computed, frequent }) => [titleOf(item), computed, frequent]);
+
+it("lists a day of a month with its tasks first, each kind by time, done tasks too", () => {
+	const items = [
+		automation("early", { nextAt: atMinutes(TODAY, 7 * HOUR), every: 0 }),
+		task("late", atMinutes(TODAY, 15 * HOUR)),
+		automation("earlier", { nextAt: atMinutes(TODAY, 6 * HOUR), every: 0 }),
+		task("done", atMinutes(TODAY, 14 * HOUR), { done: true }),
+		task("no plan"),
+		automation("paused", { phase: "paused", nextAt: atMinutes(TODAY, 9 * HOUR) }),
+	];
+	assert.deepEqual(entries(items), [
+		["done", false, false],
+		["late", false, false],
+		["earlier", false, false],
+		["early", false, false],
+	]);
+	assert.deepEqual([entries(items, -1), entries(items, 1)], [[], []]);
+});
+
+it("lists an automation once a day of a month, however often it runs, and on no day it does not start on", () => {
+	const items = [
+		automation("six", { nextAt: atMinutes(TODAY, 9 * HOUR), every: 360 }),
+		automation("often", { nextAt: atMinutes(TODAY, 10 * HOUR), every: 15 }),
+		automation("night", { nextAt: atMinutes(TODAY, 1425), every: 0 }),
+	];
+	assert.deepEqual(entries(items), [
+		["six", false, false],
+		["often", false, true],
+		["night", false, false],
+	]);
+	assert.deepEqual(entries(items, 1), [
+		["often", true, true],
+		["six", true, false],
+	]);
+	assert.deepEqual(entries(items, -1), []);
+	// A task goes on over midnight as on the hour grid.
+	const night = [task("train", 0, { plan: { start: atMinutes(TODAY, 1410), minutes: 60 } })];
+	assert.deepEqual([entries(night), entries(night, 1)], [[["train", false, false]], [["train", false, false]]]);
 });
 
 it("shows a task in the column it was moved to", () => {

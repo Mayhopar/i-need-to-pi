@@ -8,11 +8,12 @@ import { type Place, TimeGrid } from "./grid.tsx";
 import { Header } from "./header.tsx";
 import type { Item } from "./items.ts";
 import { messages } from "./messages.ts";
+import { Month } from "./month.tsx";
 import type { Navigation } from "./navigation.ts";
 import { titleOf } from "./views.ts";
 import { Weekdays } from "./weekdays.tsx";
 
-/** The calendar as `navigation` says; a month's days are empty so far. */
+/** The calendar as `navigation` says. */
 export function Calendar({
 	navigation,
 	items,
@@ -36,7 +37,16 @@ export function Calendar({
 			data-calendar-view={view}
 		>
 			<Header navigation={navigation} />
-			{view === "month" ? null : (
+			{view === "month" ? (
+				<Month
+					date={date}
+					days={days}
+					items={items}
+					marks={marks}
+					onDay={navigation.showAlone}
+					today={new Date(now)}
+				/>
+			) : (
 				<>
 					<Weekdays days={days} today={new Date(now)} weekNumbers={weekNumbers} />
 					<TimeGrid days={days} items={items} marks={marks} now={now} place={place} />

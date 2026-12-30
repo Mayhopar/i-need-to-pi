@@ -41,6 +41,7 @@ export const messages = calendarPlugin.messages({
 		unplan: "Take off the calendar",
 		create: "New automation",
 		more: "Show more",
+		moreItems: (count: number) => `+${count} more`,
 		empty: "Nothing planned yet",
 		noTasks: "Tasks can't be shown: the Tasks plugin has to be on.",
 		noAutomations:

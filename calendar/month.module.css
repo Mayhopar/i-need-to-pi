@@ -1,0 +1,137 @@
+/* The month (month.tsx). Sizes are those of `MonthGrid.tsx` of the owner's Calendar app; colours are named in
+ * calendar.module.css. An automation's tint is the one of the hour grid (grid.module.css). */
+
+/* Six even weeks under the weekdays. Where they would be too low for what is in them, in a narrow pane, a fuller week
+ * takes room from the others, and only what is still too much scrolls, under the weekdays. Their row is
+ * `min-content`: they cut what is too wide (`overflow`), and an `auto` row of such items shrinks when the weeks overflow. */
+.month {
+	display: grid;
+	flex: 1 1 0;
+	grid-template-rows: min-content repeat(6, minmax(min-content, 1fr));
+	min-block-size: 0;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	/* A focused day stops under the weekdays: their line, room and border. */
+	scroll-padding-block-start: calc(1lh + 17px);
+	font-size: 0.75rem;
+	line-height: 1.33;
+}
+
+.weekday {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	overflow: hidden;
+	padding-block: 8px;
+	border-block-end: 1px solid var(--calendar-border);
+	background: var(--calendar-canvas);
+	color: var(--calendar-muted);
+	font-weight: 500;
+	text-align: center;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.day {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: 2px;
+	box-sizing: border-box;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 4px;
+	border: 0;
+	border-block-end: 1px solid var(--calendar-border);
+	border-inline-start: 1px solid var(--calendar-border);
+	overflow: hidden;
+	background: none;
+	color: var(--calendar-text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	transition: background-color 150ms;
+}
+
+.day:hover {
+	background: var(--calendar-elevated);
+}
+
+.day:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.date {
+	flex: none;
+	align-self: flex-start;
+	font-size: 0.875rem;
+	line-height: 24px;
+}
+
+.other {
+	color: var(--calendar-muted);
+}
+
+.today {
+	inline-size: 24px;
+	border-radius: 50%;
+	/* biome-ignore lint/correctness/noUnknownProperty: newer than the linter's list. Framelift eases every corner. */
+	corner-shape: round;
+	background: var(--calendar-now);
+	font-weight: 600;
+	text-align: center;
+}
+
+.chip,
+.more {
+	flex: none;
+	overflow: hidden;
+	padding-inline: 4px;
+	border-radius: 4px;
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chip {
+	transition: background-color 150ms;
+}
+
+.task {
+	background: color-mix(in srgb, var(--calendar-accent) 20%, transparent);
+}
+
+.task[data-lit] {
+	background: color-mix(in srgb, var(--calendar-accent) 40%, transparent);
+}
+
+.chip[data-calendar-computed] {
+	opacity: 0.6;
+}
+
+.chip[data-calendar-done] {
+	opacity: 0.7;
+	text-decoration: line-through;
+}
+
+/* The hour grid's ring, for what was selected there. */
+.chip[data-calendar-selected] {
+	box-shadow:
+		0 0 0 1px var(--calendar-canvas),
+		0 0 0 3px var(--calendar-text);
+}
+
+/* Up to the day's edge: seven columns in a narrow pane leave its words no room to spare. */
+.more {
+	margin-inline-end: -4px;
+	padding-inline-end: 0;
+	color: var(--calendar-muted);
+}
+
+/* Lit as a row of the menu is; its day is hovered in the same colour, so the words say it too. */
+.more[data-lit] {
+	background: var(--calendar-elevated);
+	color: var(--calendar-text);
+}

@@ -131,6 +131,38 @@ export function frequentOn(day: Date, items: readonly Item[]): readonly Automati
 	);
 }
 
+/** An item on one day of a month. */
+export type Entry = {
+	readonly item: Item;
+	/** An automation's next run is on another day: those of this one follow from it. */
+	readonly computed: boolean;
+	/** It stands for more runs than a day shows one by one. */
+	readonly frequent: boolean;
+};
+
+/**
+ * What a month lists on `day`, each item once: the tasks with a plan, done ones too, then the automations that wait, on
+ * the days their runs start; both by time.
+ */
+export function entriesOn(day: Date, items: readonly Item[]): readonly Entry[] {
+	const tasks = piecesOn(
+		day,
+		items.filter(({ kind }) => kind === "task"),
+	).map(({ item }) => ({ item, computed: false, frequent: false }));
+	const automations = items.flatMap((item) => {
+		if (item.kind !== "automation" || item.phase !== "waiting") return [];
+		const {
+			timed: [first],
+			more,
+		} = runsOn(day, item);
+		if (first === undefined && more === 0) return [];
+		// With no run at its time there are so many that the first is soon after 00:00.
+		return [{ at: first?.at ?? day.getTime(), item, computed: first?.next !== true, frequent: more > 0 }];
+	});
+	automations.sort((a, b) => a.at - b.at);
+	return [...tasks, ...automations.map(({ at: _, ...entry }) => entry)];
+}
+
 /** The planned items of a day, or of all the days before today. */
 export type Group = { readonly heading: "earlier" | Date; readonly rows: readonly Item[] };
 

@@ -124,7 +124,8 @@ function openOf(item: Item): Open {
 		: ({ kind: "automation", workspace: item.workspace, thing: item.id } as Open);
 }
 
-const ON_CALENDAR = "[data-calendar-grid] [data-calendar-item]";
+/** What a press selects: a month's entries lead to their day instead. */
+const ON_CALENDAR = '[data-calendar-grid]:not([data-calendar-view="month"]) [data-calendar-item]';
 
 /**
  * The item selected on the calendar in `root`, by its key, and the keys for it: Escape lets go of it, Enter opens it,

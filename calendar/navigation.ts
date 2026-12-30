@@ -47,6 +47,8 @@ export type Navigation = Omit<Settings, "view"> & {
 	readonly today: () => void;
 	/** Shows `day`: by itself where the view leaves it out (a Saturday without weekends). */
 	readonly show: (day: Date) => void;
+	/** Shows `day` by itself. What was pressed for it goes away: the focus moves to the pane, for its keys. */
+	readonly showAlone: (day: Date) => void;
 };
 
 /** The calendar in the pane `pane`, at the shown day `date`. */
@@ -97,6 +99,11 @@ export function useNavigation(
 		show: (day) => {
 			setDate(day);
 			if (!shownDays(view, day, count, weekends).some((shown) => sameDay(shown, day))) choose("day");
+		},
+		showAlone: (day) => {
+			setDate(day);
+			choose("day");
+			pane.current?.focus({ preventScroll: true });
 		},
 		keys: { onKeyDown },
 	};
