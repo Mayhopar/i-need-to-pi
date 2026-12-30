@@ -2,7 +2,7 @@
 
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool, private chat with the people you build with and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a calendar, a live map of your agents, a design tool, private chat with the people you build with and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
 ![A tour of I need to Pi: the look, a chat marked as unread, the limits, the apps beside a chat, the task board, two areas made one, the agent graph and the pipeline's panel](docs/tour.gif)
 
@@ -37,7 +37,7 @@ Installed it before 0.0.3 (the numbers were 1.0.0 to 1.8.0 then)? There is no ca
 
 ## What's inside
 
-Ten plugins, each with its own switch:
+Eleven plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -45,6 +45,7 @@ Ten plugins, each with its own switch:
 | **[Framelift](framelift/README.md)** | The window's frame, the sidebar, the icons, and the apps beside a chat |
 | **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
+| **[Calendar](calendar/README.md)** | Your tasks and automations by day, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pig](pig/README.md)** | Mini Figma in Pi, for you and your agent. Short for Pigma |
 | **[Talk](talk/README.md)** | Private chat with the people you build with, under your agent chats |
@@ -98,6 +99,17 @@ One board for this Pi: Backlog, In progress, Blocked, Review, Done.
 It lives beside a chat: open it from the Apps list, or pin it and use its button in the top bar.
 
 ![The task board beside a chat](docs/tasks.png)
+
+## Calendar
+
+The board's tasks and your automations in one calendar: a day, a few days, a week or a month.
+
+- **Plan a task** by dragging it onto a time, from the calendar's own menu or from the board. Or set the time in the task's form, with a keyboard or on a phone.
+- **Move it, make it longer, tick it off** right there.
+- **Point at an item** in the menu and it lights up on the calendar, and the other way round.
+- **Nothing starts by itself:** a plan only says when you mean to do it.
+
+Automations need Mario Zechner's [Automation plugin](https://github.com/badlogic/pi-roam-automation); everything else works without it. [Everything it does](calendar/README.md).
 
 ## Agent Graph
 
@@ -177,6 +189,6 @@ Talk about it in the [thread on Discord](https://discord.com/channels/1456806362
 
 ## Credits
 
-The dark look comes from [Paradev](https://github.com/paradevai/paradev), the design tool is [plain](https://github.com/forktheseguys/plain), most icons are from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
+The dark look comes from [Paradev](https://github.com/paradevai/paradev), the design tool is [plain](https://github.com/forktheseguys/plain), Calendar is a port of the owner's own Calendar app and reads automations through the contract of Mario Zechner's [Automation](https://github.com/badlogic/pi-roam-automation), most icons are from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
 
 The pictures and the tour show a staged demo, not real work: `docs/shots/` works the bundle on Pi Roam's own test server, takes them there and draws the window around them.
