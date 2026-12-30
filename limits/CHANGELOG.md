@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4]
+
+- The rings show your limits again on Pi Roam 1.12.
+
 ## [0.1.3]
 
 - A ring is as big as the buttons beside it.

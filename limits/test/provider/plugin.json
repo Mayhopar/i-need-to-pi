@@ -1,0 +1,7 @@
+{
+	"name": "test.claude-account",
+	"version": "0.1.0",
+	"title": "Test Claude account",
+	"description": "A signed-in Claude subscription for tests: no sign-in, no models, a token that opens nothing.",
+	"requires": ["pi.providers"]
+}
