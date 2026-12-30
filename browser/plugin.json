@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "forktheseguys.browser",
+	"version": "0.1.0",
+	"title": "Browser",
+	"description": "The app you are building, beside the chat. Use it, point at what is wrong, and send that to Pi.",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript", "pi.files", "pi.environments"]
+}
