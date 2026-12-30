@@ -50,6 +50,8 @@ export type BrowserContext = Events<{ close: BrowserContext; page: Page }> & {
 export type Page = Events<{
 	close: Page;
 	crash: Page;
+	/** Any frame of the page has another address. */
+	framenavigated: unknown;
 	popup: Page;
 	request: Request;
 	requestfailed: Request;
@@ -113,6 +115,7 @@ export type ScreencastFrame = {
 
 export type CDPSession = {
 	on(event: "Page.screencastFrame", listener: (frame: ScreencastFrame) => void): unknown;
+	send(method: "Page.getLayoutMetrics"): Promise<{ cssVisualViewport: { pageX: number; pageY: number } }>;
 	send(method: "Page.captureScreenshot", params?: object): Promise<{ data: string }>;
 	send(method: string, params?: object): Promise<unknown>;
 	detach(): Promise<void>;

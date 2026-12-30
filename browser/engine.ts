@@ -1,0 +1,501 @@
+// The browser itself: one Chromium for each project, tabs for each conversation, who is in control, and the pictures of the
+// page for the panel.
+// From Pi Roam Browser (MIT, Roland Kákonyi), see THIRD-PARTY-NOTICES.md.
+
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { diagnostics, pageAction } from "./browser-page.ts";
+import type { BrowserContext, BrowserType, CDPSession, Page, ScreencastFrame } from "./playwright.ts";
+import type { BrowserState, Command, Point, Reply, Scope, Viewport } from "./protocol.ts";
+
+// Before a pane connects, agent-only tabs still need a deterministic viewport.
+const viewport = { width: 1280, height: 800 };
+const idleTimeout = 30 * 60 * 1000;
+/** How long a page shows nothing new before its picture is taken again, sharp. */
+const quietFor = 300;
+/** No sharp picture of a page wider or higher than this: it would be too large to send. */
+const stillMost = 2048;
+let revision = 0;
+
+class Tab {
+	readonly id = randomUUID();
+	readonly page: Page;
+	readonly logs: ReturnType<typeof diagnostics>;
+	session?: Promise<CDPSession>;
+	timer?: NodeJS.Timeout;
+	frame?: string;
+	revision = 0;
+	fitPane = true;
+	scroll?: Point;
+	/** Somebody asked to close it, so its going is no sign of a crash. */
+	asked = false;
+	/** The screencast's last picture: the same one again is no news. `frame` may be the sharp one of it. */
+	private shown?: string;
+	/** Sharp pictures by the screencast's, the last two: a blinking caret goes back and forth between them. */
+	private known: { shown: string; still: string }[] = [];
+	/** The last still, until the screencast shows that the page was the same after it. */
+	private unproven?: { shown: string; still: string };
+	private quiet?: NodeJS.Timeout;
+	private still?: Promise<void>;
+	private held = 0;
+
+	constructor(page: Page, paused: () => boolean) {
+		this.page = page;
+		this.logs = diagnostics(page, paused);
+	}
+
+	async resize({ width, height }: Viewport, signal?: AbortSignal) {
+		if (![width, height].every((size) => Number.isInteger(size) && size >= 100 && size <= 4096))
+			throw new Error("Viewport dimensions must be integers between 100 and 4096");
+		const current = this.page.viewportSize();
+		if (current?.width === width && current.height === height) return;
+		await this.hold(async () => {
+			await this.page.setViewportSize({ width, height });
+			const session = await this.session;
+			await session?.send("Emulation.setVisibleSize", { width, height });
+		}, signal);
+	}
+
+	// Only encode frames for panes that are actively watching. CDP can keep
+	// pushing a full stream even for a hidden, animated tab.
+	async watch() {
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => this.stop(), 3000).unref();
+		this.session ??= this.start();
+		await this.session;
+	}
+
+	private async start() {
+		const session = await this.page.context().newCDPSession(this.page);
+		// Chromium can clamp the backing window to 500 px while the page itself
+		// reports 390 px. Match the screencast surface to the input coordinate space.
+		await session.send("Emulation.setVisibleSize", this.page.viewportSize() ?? viewport);
+		session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+			void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+			const size = this.page.viewportSize();
+			// The native window can finish resizing after setVisibleSize and restore
+			// Chromium's minimum width. Correct the surface before showing that frame.
+			if (size && (metadata.deviceWidth !== size.width || metadata.deviceHeight !== size.height)) {
+				// While a still is taken the surface has its size, and goes back by itself.
+				if (!this.still) void session.send("Emulation.setVisibleSize", size).catch(() => {});
+				return;
+			}
+			this.show(data, metadata);
+		});
+		await session.send("Page.startScreencast", { format: "jpeg", quality: 80 });
+		return session;
+	}
+
+	private show(data: string, { scrollOffsetX: x, scrollOffsetY: y }: ScreencastFrame["metadata"]) {
+		const proven = this.unproven;
+		this.unproven = undefined;
+		if (proven?.shown === data) this.known = [proven, ...this.known].slice(0, 2);
+		// A still makes the screencast send its picture once more. Were that news, stills would never end.
+		if (data === this.shown && x === this.scroll?.x && y === this.scroll.y) return;
+		const still = this.known.find((known) => known.shown === data)?.still;
+		this.shown = data;
+		this.frame = still ?? data;
+		this.scroll = { x, y };
+		this.revision = ++revision;
+		clearTimeout(this.quiet);
+		if (!still) this.sharpenSoon();
+	}
+
+	private sharpenSoon() {
+		clearTimeout(this.quiet);
+		this.quiet = setTimeout(() => {
+			if (this.held || this.still || !this.session || this.frame !== this.shown) return;
+			const tried = this.shown;
+			this.still = this.sharpen(this.session)
+				.catch(() => {})
+				.finally(() => {
+					this.still = undefined;
+					// Something new came while the picture was taken, and its own turn passed.
+					if (this.session && this.shown !== tried) this.sharpenSoon();
+				});
+		}, quietFor).unref();
+	}
+
+	/**
+	 * The screencast has one pixel per CSS pixel, which looks soft on most screens. Takes one picture with two of a page
+	 * that holds still, unless the page, its size or its scroll changed meanwhile.
+	 */
+	private async sharpen(watching: Promise<CDPSession>) {
+		const { shown, revision: before } = this;
+		const size = this.page.viewportSize();
+		const url = this.page.url();
+		if (!shown || !size || Math.max(size.width, size.height) > stillMost) return;
+		const session = await watching;
+		const scroll = async () => {
+			const { cssVisualViewport } = await session.send("Page.getLayoutMetrics");
+			return { x: cssVisualViewport.pageX, y: cssVisualViewport.pageY };
+		};
+		const from = await scroll();
+		const { data } = await session.send("Page.captureScreenshot", {
+			format: "jpeg",
+			quality: 80,
+			clip: { ...from, ...size, scale: 2 },
+		});
+		const to = await scroll();
+		const now = this.page.viewportSize();
+		if (this.session !== watching || this.revision !== before || this.page.url() !== url) return;
+		if (now?.width !== size.width || now.height !== size.height || to.x !== from.x || to.y !== from.y) return;
+		this.unproven = { shown, still: data };
+		this.frame = data;
+		this.revision = ++revision;
+	}
+
+	/**
+	 * Runs what changes the page's surface itself, as a screenshot does: with a still at once, the page would see a resize.
+	 * Not if the owner took over during the wait for the still.
+	 */
+	async hold<Result>(run: () => Promise<Result>, signal?: AbortSignal): Promise<Result> {
+		this.held++;
+		try {
+			// A page whose script never ends answers no still either.
+			if (this.still) await Promise.race([this.still, sleep(1000, undefined, { ref: false })]);
+			signal?.throwIfAborted();
+			return await run();
+		} finally {
+			this.held--;
+			if (this.session) this.sharpenSoon();
+		}
+	}
+
+	stop() {
+		clearTimeout(this.timer);
+		clearTimeout(this.quiet);
+		void this.session?.then((session) => session.detach()).catch(() => {});
+		this.session = undefined;
+		this.frame = undefined;
+		this.shown = undefined;
+		this.known = [];
+		this.unproven = undefined;
+		this.scroll = undefined;
+		this.revision = 0;
+	}
+}
+
+type Group = {
+	conversation: string;
+	tabs: Tab[];
+	active?: Tab;
+	opening?: Promise<void>;
+	agents: number;
+	/** Whether it has tabs, also while a crash takes them away one after another. */
+	open: boolean;
+};
+
+// A persistent Chromium profile can only be opened once. Conversations have
+// independent tab groups, but share authentication and the human takeover gate.
+class Project {
+	private groups = new Map<string, Group>();
+	/**
+	 * Each conversation's last http(s) address in front, also after its tabs were closed. A tab that only came to the front
+	 * as others crashed doesn't change it.
+	 */
+	private addresses = new Map<string, string>();
+	/** The conversations whose tabs a crash or the idle time closed. Told to nobody but the owner. */
+	private ended = new Map<string, NonNullable<BrowserState["ended"]>>();
+	private context?: Promise<BrowserContext>;
+	private blank?: Page;
+	private timer?: NodeJS.Timeout;
+	private closing?: Promise<void>;
+	private expired = false;
+	/** Chromium is starting, which can take longer than the idle time: that is no idling. */
+	private launching = false;
+	private access = new AbortController();
+	private launch: () => Promise<BrowserContext>;
+	private idleMs: number;
+
+	constructor(launch: () => Promise<BrowserContext>, idleMs: number) {
+		this.launch = launch;
+		this.idleMs = idleMs;
+	}
+
+	private touch() {
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => {
+			if (this.launching) return this.touch();
+			for (const group of this.groups.values()) {
+				if (group.tabs.length === 0) continue;
+				this.remember(group);
+				this.end(group, "idle");
+			}
+			void this.close();
+		}, this.idleMs).unref();
+	}
+
+	async close() {
+		if (this.closing) return this.closing;
+		clearTimeout(this.timer);
+		this.expired = true;
+		this.blank = undefined;
+		this.groups.clear();
+		const context = this.context;
+		this.context = undefined;
+		if (context) {
+			this.closing = context.then((value) => value.close());
+			try {
+				await this.closing;
+			} finally {
+				this.closing = undefined;
+			}
+		}
+	}
+
+	private end({ conversation }: Group, why: "crash" | "idle") {
+		const url = this.addresses.get(conversation);
+		this.ended.set(conversation, url === undefined ? { why } : { why, url });
+	}
+
+	private remember(group: Group) {
+		// While all is closed, the tabs go one after another: none of them comes to the front.
+		if (this.groups.get(group.conversation) !== group) return;
+		const url = group.active?.page.url();
+		if (url && /^https?:/.test(url)) this.addresses.set(group.conversation, url);
+	}
+
+	/**
+	 * Remembers the tab that came to the front as another went by itself. Not at once: a crash can take both, one right
+	 * after the other, and then the first was the one in front. A page that still answers was not part of a crash.
+	 */
+	private async rememberNext(group: Group) {
+		const next = group.active;
+		if (!next) return;
+		// A page whose script is busy doesn't answer, but a crash would have taken it by then.
+		const late = () => sleep(1000, undefined, { ref: false });
+		await Promise.race([next.page.title().catch(late), late()]);
+		if (group.active === next) this.remember(group);
+	}
+
+	private track(group: Group, page: Page) {
+		const tab = new Tab(page, () => this.access.signal.aborted);
+		group.tabs.push(tab);
+		group.active = tab;
+		group.open = true;
+		this.remember(group);
+		const drop = () => {
+			tab.stop();
+			group.tabs = group.tabs.filter((other) => other !== tab);
+			if (group.active !== tab) return;
+			group.active = group.tabs.at(-1);
+			if (tab.asked) this.remember(group);
+			else void this.rememberNext(group);
+		};
+		page.on("popup", (popup) => this.track(group, popup));
+		page.on("framenavigated", () => {
+			if (group.active === tab) this.remember(group);
+		});
+		page.on("close", drop);
+		page.on("crash", () => {
+			if (group.active === tab) this.end(group, "crash");
+			drop();
+			void page.close().catch(() => {});
+		});
+	}
+
+	private launchContext() {
+		this.launching = true;
+		const launching = this.launch()
+			.finally(() => {
+				this.launching = false;
+				if (!this.expired) this.touch();
+			})
+			.then((context) => {
+				context.setDefaultTimeout(10_000);
+				context.setDefaultNavigationTimeout(30_000);
+				this.blank = context.pages()[0];
+				context.once("close", () => {
+					if (this.context !== launching) return;
+					this.context = undefined;
+					this.blank = undefined;
+					// Nobody asked for it: Chromium crashed. Its pages are closed by now.
+					for (const group of this.groups.values()) {
+						if (group.open) this.end(group, "crash");
+						group.open = false;
+					}
+				});
+				return context;
+			})
+			.catch((error) => {
+				if (this.context === launching) this.context = undefined;
+				throw error;
+			});
+		return launching;
+	}
+
+	private async create(group: Group) {
+		this.context ??= this.launchContext();
+		const context = await this.context;
+		const blank = this.blank;
+		this.blank = undefined;
+		this.track(group, blank ?? (await context.newPage()));
+	}
+
+	private async state(group: Group, since?: number, watch = false): Promise<BrowserState> {
+		const active = group.active;
+		const tabs = await Promise.all(
+			group.tabs.map(async (tab) => ({
+				id: tab.id,
+				title: await tab.page.title().catch(() => ""),
+				url: tab.page.url(),
+			})),
+		);
+		return {
+			tabs,
+			active: active?.id ?? "",
+			fitPane: active?.fitPane ?? true,
+			viewport: active?.page.viewportSize() ?? viewport,
+			control: this.access.signal.aborted ? "human" : group.agents ? "agent" : "idle",
+			revision: active?.revision ?? 0,
+			scroll: active?.scroll,
+			frame: watch && active?.revision !== since ? active?.frame : undefined,
+		};
+	}
+
+	/** What the owner's panel gets. Only here is said that the browser ended, and where it was. */
+	private async ownState(group: Group, since?: number, watch = false): Promise<Reply> {
+		// Before the wait: tabs that were still there don't go with an end that came after them.
+		const ended = this.ended.get(group.conversation);
+		return { state: { ...(await this.state(group, since, watch)), ended } };
+	}
+
+	async run(scope: Scope, command: Command): Promise<Reply> {
+		const { agent, conversation } = scope;
+		const { action } = command;
+		if (agent && ["state", "takeover", "resume", "install", "fit"].includes(action))
+			throw new Error("This action is reserved for the browser owner");
+		if (this.closing) await this.closing;
+		const signal = agent ? this.access.signal : undefined;
+		signal?.throwIfAborted();
+		const poll = !agent && (action === "state" || action === "diagnostics");
+		if (!poll) this.touch();
+		if (action === "resume") {
+			if (this.access.signal.aborted) {
+				const tabs = [...this.groups.values()].flatMap((group) => group.tabs);
+				await Promise.all(
+					tabs.map((tab) => tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {})),
+				);
+				for (const group of this.groups.values()) {
+					for (const tab of group.tabs) {
+						tab.stop();
+						tab.logs.clearPrivate();
+					}
+				}
+				this.access = new AbortController();
+			}
+			return {};
+		}
+		if (!agent && !poll && action !== "tabs")
+			this.access.abort(new Error("Browser under human control. Wait for the owner to resume."));
+		if (action === "takeover") return {};
+		const group: Group = this.groups.get(conversation) ?? { conversation, tabs: [], agents: 0, open: false };
+		if (this.expired && poll) return action === "state" ? this.ownState(group) : { result: [] };
+		this.expired = false;
+		if (agent) group.agents++;
+		try {
+			const first = !this.groups.has(conversation);
+			if (first) {
+				this.touch();
+				this.groups.set(conversation, group);
+				group.opening = this.create(group).catch((error) => {
+					this.groups.delete(conversation);
+					throw error;
+				});
+			}
+			await group.opening;
+			signal?.throwIfAborted();
+			if (!first && (action === "new" || (action === "navigate" && !group.active))) await this.create(group);
+			signal?.throwIfAborted();
+			if (action === "new" || action === "navigate") this.ended.delete(conversation);
+			return await this.act(group, command, scope.folder, signal);
+		} finally {
+			if (agent) group.agents--;
+			// Never deliver an answer (including an error containing page content)
+			// from an operation that was still in flight when the user took over.
+			signal?.throwIfAborted();
+		}
+	}
+
+	private async act(group: Group, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
+		if (command.action === "state") {
+			const tab = group.active;
+			try {
+				if (tab?.fitPane && command.pane) await tab.resize(command.pane);
+				await tab?.watch();
+			} catch (error) {
+				// It crashed or closed meanwhile. The answer says so.
+				if (group.active === tab) throw error;
+			}
+			return this.ownState(group, command.since, true);
+		}
+		if (command.action === "tabs") return { result: await this.state(group) };
+		if (command.action === "switch" || command.action === "close") {
+			const tab = group.tabs.find((tab) => tab.id === command.tab);
+			if (!tab) throw new Error("Tab not found in this conversation");
+			if (command.action === "close") {
+				tab.asked = true;
+				await tab.page.close();
+				group.open = group.tabs.length > 0;
+			} else {
+				group.active = tab;
+				this.remember(group);
+				this.ended.delete(group.conversation);
+			}
+			return { result: await this.state(group) };
+		}
+		const tab = group.active;
+		if (!tab) throw new Error("Open a new browser tab first");
+		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel) };
+		if (command.action === "fit") {
+			tab.fitPane = true;
+			return {};
+		}
+		if (command.action === "resize") {
+			await tab.resize(command, signal);
+			// Taken over halfway: the size still follows the owner's panel, which sets it again.
+			signal?.throwIfAborted();
+			tab.fitPane = false;
+			return { result: tab.page.viewportSize() };
+		}
+		const act = () => pageAction(tab.page, command, folder, signal);
+		return command.action === "screenshot" || command.action === "annotate" ? tab.hold(act, signal) : act();
+	}
+}
+
+export class BrowserEngine {
+	private projects = new Map<string, Project>();
+	private root: string;
+	private chromium: () => BrowserType | undefined;
+	private idleMs: number;
+	/** `chromium` is asked at each launch: it may be installed long after this is made. */
+	constructor(root: string, chromium: () => BrowserType | undefined, idleMs = idleTimeout) {
+		this.root = root;
+		this.chromium = chromium;
+		this.idleMs = idleMs;
+	}
+	async run(scope: Scope, command: Command): Promise<Reply> {
+		let project = this.projects.get(scope.project);
+		if (!project) {
+			const profile = join(this.root, createHash("sha256").update(scope.project).digest("hex"));
+			project = new Project(async () => {
+				const chromium = this.chromium();
+				if (!chromium) throw new Error("Chromium is not installed");
+				return chromium.launchPersistentContext(profile, {
+					channel: "chromium",
+					chromiumSandbox: true,
+					viewport,
+					headless: true,
+				});
+			}, this.idleMs);
+			this.projects.set(scope.project, project);
+		}
+		return project.run(scope, command);
+	}
+	async close() {
+		await Promise.all([...this.projects.values()].map((project) => project.close()));
+		this.projects.clear();
+	}
+}

@@ -1,11 +1,32 @@
-// What the tests share that need a real Playwright: one for the whole repository, fetched once by the plugin's own code.
+// What the tests share: the plugin's folder, and a real Playwright, one for the whole repository, fetched once by the
+// plugin's own code.
 
 import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { Installer } from "../install.ts";
-import { PLAYWRIGHT } from "../playwright.ts";
+import { type BrowserType, PLAYWRIGHT } from "../playwright.ts";
 import type { Installation } from "../protocol.ts";
+
+/** The plugin, as a test server loads it. */
+export const ROOT = join(import.meta.dirname, "..");
+/**
+ * A test server without the built-in plugins that listen on a socket in the temporary folder: a long path to that folder,
+ * as a checkout's own has, is too long for one. The browser only uses This device.
+ */
+export const localServer = { leaveOut: ["ssh", "radius"] };
+
+/**
+ * What went wrong on such a server. On Pi Roam 1.10 its backups wait for the Radius left out above, which is reported once
+ * they waited 5 s, as in a slow run: that one report says nothing about the browser.
+ */
+export function serverErrors(server: TestServer) {
+	return server.errors.filter((found) => {
+		if (found.kind !== "host" || found.error.kind !== "unbound_long") return true;
+		return found.error.waitingFor !== "registry pi.radius.access";
+	});
+}
 
 const SHARED = join(import.meta.dirname, "../../.pipeline-artifacts/playwright");
 const PACKAGE = `playwright-core-${PLAYWRIGHT.version}`;
@@ -30,6 +51,13 @@ export async function playwrightFolder(): Promise<string> {
 	const missing = await settled(installer);
 	if (missing) throw new Error(`No Playwright for the tests: ${JSON.stringify(missing)}`);
 	return SHARED;
+}
+
+/** That Playwright's browser type, for a test that needs no server. */
+export async function testChromium(): Promise<BrowserType> {
+	const chromium = new Installer(await playwrightFolder()).chromium();
+	if (!chromium) throw new Error("No Chromium for the tests");
+	return chromium;
 }
 
 /** Puts a copy of it into `folder`, a test server's data folder for the plugin (`<dataDir>/forktheseguys.browser`). */

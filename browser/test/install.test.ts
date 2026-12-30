@@ -331,8 +331,10 @@ test("stopping Chromium's download ends it and leaves nothing of it", async (t) 
 	try {
 		assert.equal((await left()).length, 2);
 		await it.stop();
-		assert.deepEqual(pids.map(alive), [false, false]);
 		assert.deepEqual(await left(), [PACKAGE]);
+		// Both closed their output by now. The system may take a moment more to forget a process that ended.
+		for (let look = 0; look < 50 && pids.some(alive); look++) await sleep(20);
+		assert.deepEqual(pids.map(alive), [false, false]);
 		assert.deepEqual(it.now(), { kind: "missing" });
 	} finally {
 		end(pids);
