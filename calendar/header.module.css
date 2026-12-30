@@ -1,0 +1,254 @@
+/* The header and its view menu (header.tsx), and the weekday heads (weekdays.tsx). Sizes are those of
+ * `CalendarHeader.tsx` and `WeekdayHeaders.tsx` of the owner's Calendar app; colours are named in calendar.module.css. */
+
+.header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	box-sizing: content-box;
+	block-size: 36px;
+	padding: 12px 16px 4px;
+}
+
+.title {
+	overflow: hidden;
+	min-inline-size: 0;
+	margin: 0;
+	color: var(--calendar-text);
+	font-size: 1.25rem;
+	font-weight: 700;
+	line-height: 1.4;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.controls {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+}
+
+.button,
+.arrow,
+.row {
+	box-sizing: border-box;
+	margin: 0;
+	border: 0;
+	background: none;
+	color: var(--calendar-text);
+	font: inherit;
+	font-size: 0.8125rem;
+	line-height: 1.43;
+	cursor: pointer;
+}
+
+.button {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 12px;
+	border: 1px solid var(--calendar-border);
+	border-radius: 8px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.arrow {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 32px;
+	block-size: 32px;
+	padding: 0;
+	border-radius: 8px;
+	font-size: 16px;
+}
+
+.button:hover,
+.arrow:hover,
+.row:hover {
+	background: var(--calendar-elevated);
+}
+
+.button:focus-visible,
+.arrow:focus-visible,
+.row:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* As on his phone: four arrows don't fit beside the title. */
+@container (max-width: 479.98px) {
+	.arrow[data-week] {
+		display: none;
+	}
+}
+
+.chevron,
+.tick {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 16px;
+	block-size: 16px;
+	font-size: 14px;
+}
+
+.chevron {
+	color: var(--calendar-muted);
+}
+
+.positioner {
+	z-index: var(--semantic-number-layer-floating);
+}
+
+.positioner .menu {
+	display: block;
+	min-inline-size: 208px;
+	padding: 4px;
+	border: 1px solid var(--calendar-border);
+	border-radius: 8px;
+	background: var(--calendar-surface);
+	color: var(--calendar-text);
+	transition: none;
+}
+
+/* Its submenus stand outside it. */
+.positioner .menu[data-beside] {
+	overflow: visible;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	inline-size: 100%;
+	padding: 6px 8px;
+	border-radius: 4px;
+	text-align: start;
+}
+
+.label {
+	flex: 1;
+	white-space: nowrap;
+}
+
+.hint {
+	color: var(--calendar-muted);
+	font-size: 0.75rem;
+	line-height: 1.33;
+	white-space: nowrap;
+}
+
+.line {
+	margin: 4px 0;
+	border: 0;
+	border-block-start: 1px solid var(--calendar-border);
+}
+
+.parent {
+	position: relative;
+}
+
+.submenu {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0 0 0 16px;
+	border: 0;
+}
+
+.submenu[data-beside] {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 100%;
+	box-sizing: border-box;
+	min-inline-size: 160px;
+	margin-inline-end: 4px;
+	padding: 4px;
+	border: 1px solid var(--calendar-border);
+	border-radius: 8px;
+	background: var(--calendar-surface);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+/* The pointer on its way to the submenu crosses the gap without leaving. */
+.submenu[data-beside]::after {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 100%;
+	inline-size: 5px;
+	content: "";
+}
+
+.heads {
+	display: flex;
+	flex: none;
+	border-block-end: 1px solid var(--calendar-border);
+}
+
+.gutter {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	box-sizing: border-box;
+	inline-size: 64px;
+	padding-block-end: 8px;
+	color: var(--calendar-muted);
+	font-size: 0.6875rem;
+	font-weight: 500;
+	line-height: 1.5;
+}
+
+.head {
+	flex: 1 1 0;
+	box-sizing: border-box;
+	container-type: inline-size;
+	min-inline-size: 0;
+	padding-block: 12px;
+	border-inline-start: 1px solid var(--calendar-border);
+	text-align: center;
+}
+
+.weekday {
+	overflow: hidden;
+	color: var(--calendar-muted);
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1.33;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.date {
+	margin-block-start: 4px;
+	color: var(--calendar-text);
+	font-size: 1.5rem;
+	font-weight: 600;
+	line-height: 1.33;
+}
+
+.today {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-inline-size: 36px;
+	padding: 2px 8px;
+	border-radius: 8px;
+	background: var(--calendar-now);
+}
+
+/* Nine days in a narrow pane. */
+@container (max-width: 48px) {
+	.today {
+		min-inline-size: 0;
+		inline-size: 100%;
+		padding-inline: 0;
+	}
+}

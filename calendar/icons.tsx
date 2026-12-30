@@ -1,6 +1,6 @@
 // The calendar's icons: Lucide's, drawn as the task board draws its own (thin outlines on a 24 grid).
 
-function Icon({ paths }: { readonly paths: readonly string[] }) {
+function Icon({ paths, stroke = 1.5 }: { readonly paths: readonly string[]; readonly stroke?: number }) {
 	return (
 		<svg
 			aria-hidden="true"
@@ -9,7 +9,7 @@ function Icon({ paths }: { readonly paths: readonly string[] }) {
 			stroke="currentColor"
 			strokeLinecap="round"
 			strokeLinejoin="round"
-			strokeWidth="1.5"
+			strokeWidth={stroke}
 			viewBox="0 0 24 24"
 			width="1em"
 		>
@@ -37,7 +37,26 @@ export const TaskIcon = () => (
 export const AutomationIcon = () => <Icon paths={["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z", "M12 6v6l4 2"]} />;
 
 /** Lucide's chevron-down. */
-export const ChevronIcon = () => <Icon paths={["m6 9 6 6 6-6"]} />;
+export const ChevronIcon = ({ stroke }: { readonly stroke?: number }) => (
+	<Icon paths={["m6 9 6 6 6-6"]} {...(stroke === undefined ? {} : { stroke })} />
+);
+
+// The header's, as heavy as in the owner's Calendar app.
+
+/** Lucide's chevron-left. */
+export const ChevronLeftIcon = () => <Icon paths={["m15 18-6-6 6-6"]} stroke={2} />;
+
+/** Lucide's chevron-right. */
+export const ChevronRightIcon = () => <Icon paths={["m9 18 6-6-6-6"]} stroke={2} />;
+
+/** Lucide's chevrons-left. */
+export const ChevronsLeftIcon = () => <Icon paths={["m11 17-5-5 5-5", "m18 17-5-5 5-5"]} stroke={2} />;
+
+/** Lucide's chevrons-right. */
+export const ChevronsRightIcon = () => <Icon paths={["m6 17 5-5-5-5", "m13 17 5-5-5-5"]} stroke={2} />;
+
+/** Lucide's check. */
+export const CheckIcon = () => <Icon paths={["M20 6 9 17l-5-5"]} stroke={2} />;
 
 /** Lucide's plus. */
 export const PlusIcon = () => <Icon paths={["M5 12h14", "M12 5v14"]} />;

@@ -16,6 +16,7 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic, useState } from "react";
 import { Board, type Card, type Plan, type TaskId } from "../tasks/contract.ts";
 import { TasksPane } from "../tasks/own.web.ts";
+import { inkOn } from "./contrast.ts";
 import { automationItem, type Item, replanned, taskItem } from "./items.ts";
 import { calendarPlugin } from "./plugin.ts";
 import { AutomationKind, type AutomationSummary, Automations } from "./vendor/automation/contract.ts";
@@ -157,4 +158,41 @@ export function useNow(): number {
 		return () => clearInterval(timer);
 	}, []);
 	return now;
+}
+
+/**
+ * The ink that reads on `fill` (a CSS colour) as it is painted now, read again when the theme changes. After
+ * `useCssVariable.ts` and `cssColor.ts` of the owner's Calendar app.
+ */
+export function useInk(fill: string): string {
+	const [ink, setInk] = useState(() => inkOn(paintedHex(fill)));
+	useEffect(() => {
+		const read = () => setInk(inkOn(paintedHex(fill)));
+		read();
+		const observer = new MutationObserver(read);
+		observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
+		const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+		scheme.addEventListener("change", read);
+		return () => {
+			observer.disconnect();
+			scheme.removeEventListener("change", read);
+		};
+	}, [fill]);
+	return ink;
+}
+
+/** `color` as "#rrggbb": an element says what its variables come to, a pixel what any notation of it does. */
+function paintedHex(color: string): string {
+	const probe = document.createElement("span");
+	probe.style.color = color;
+	document.documentElement.append(probe);
+	const computed = getComputedStyle(probe).color;
+	probe.remove();
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = 1;
+	const pixel = canvas.getContext("2d", { willReadFrequently: true });
+	if (pixel === null) return computed;
+	pixel.fillStyle = computed;
+	pixel.fillRect(0, 0, 1, 1);
+	return `#${[...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }

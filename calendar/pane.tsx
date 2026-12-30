@@ -10,16 +10,19 @@ import { Calendar } from "./calendar.tsx";
 import { useCalendarData, useNow } from "./data.tsx";
 import type { Item } from "./items.ts";
 import { Menu } from "./menu.tsx";
+import { useNavigation } from "./navigation.ts";
 import { OpenItem } from "./open.tsx";
 import type { Open } from "./route.ts";
 import { AutomationKind } from "./vendor/automation/contract.ts";
 
 export function CalendarPane({ session, route }: SidePartProps<Open | undefined>) {
 	const open = route.value;
+	// Kept while something is open: its way back leads to the same days.
+	const date = useState(() => new Date());
 	return (
-		<div className={styles.pane} data-calendar-pane="">
+		<div className={`${styles.colors} ${styles.pane}`} data-calendar-pane="">
 			{open === undefined ? (
-				<Overview onOpen={route.go} session={session} />
+				<Overview date={date} onOpen={route.go} session={session} />
 			) : (
 				<OpenItem
 					key={open.kind === "task" ? open.task : open.thing}
@@ -35,28 +38,32 @@ export function CalendarPane({ session, route }: SidePartProps<Open | undefined>
 const NEW = { kind: AutomationKind.name } as const;
 
 function Overview({
+	date,
 	session,
 	onOpen,
 }: {
+	readonly date: Parameters<typeof useNavigation>[1];
 	readonly session: SidePartProps<unknown>["session"];
 	readonly onOpen: (open: Open) => void;
 }) {
 	const data = useCalendarData();
 	const now = useNow();
-	const [date, setDate] = useState(() => new Date());
 	const [making, setMaking] = useState(false);
 	const { lit, ...hover } = useLit();
+	const { keys, ...navigation } = useNavigation(hover.ref, date);
 	return (
-		<div className={styles.overview} {...hover}>
-			<Calendar date={date} />
-			<Menu
-				data={data}
-				lit={lit}
-				now={now}
-				onCreate={() => setMaking(true)}
-				onDay={setDate}
-				onOpen={(item) => onOpen(openOf(item))}
-			/>
+		<>
+			<div className={styles.overview} {...hover} {...keys} tabIndex={-1}>
+				<Calendar navigation={navigation} now={now} />
+				<Menu
+					data={data}
+					lit={lit}
+					now={now}
+					onCreate={() => setMaking(true)}
+					onDay={navigation.show}
+					onOpen={(item) => onOpen(openOf(item))}
+				/>
+			</div>
 			{making ? (
 				<AddThing
 					onAdded={(added) => {
@@ -68,7 +75,7 @@ function Overview({
 					workspace={session}
 				/>
 			) : null}
-		</div>
+		</>
 	);
 }
 

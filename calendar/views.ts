@@ -49,7 +49,10 @@ export function titleOf(view: View, date: Date, locale?: string): string {
 /** What a key press shows: 1 or D a day, 0 or W a week, M a month, 2 to 9 that many days. */
 export function viewOfKey(
 	key: string,
-): { readonly view: "day" | "week" | "month" } | { readonly view: "days"; readonly count: number } | undefined {
+):
+	| { readonly view: "day" | "week" | "month" }
+	| { readonly view: "days"; readonly count: (typeof DAY_COUNTS)[number] }
+	| undefined {
 	switch (key.toLowerCase()) {
 		case "1":
 		case "d":
