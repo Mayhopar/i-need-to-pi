@@ -1,0 +1,6 @@
+{
+	"name": "local.tasks",
+	"version": "0.4.0",
+	"title": "Tasks",
+	"description": "The board's store as version 0.4.0 kept it: a fixture of plan.test.ts, no plugin to install."
+}

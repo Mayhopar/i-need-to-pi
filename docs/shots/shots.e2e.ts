@@ -50,7 +50,7 @@ import {
 	testModelProvider,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Board } from "../../tasks/own.ts";
+import { Board } from "../../tasks/contract.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/tmp/i-need-to-pi-shots/raw";
 const BUNDLE = join(import.meta.dirname, "../..");

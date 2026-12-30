@@ -25,8 +25,8 @@ import {
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, startTransition, useEffect, useEffectEvent, useOptimistic, useState } from "react";
 import { type Column, changed, columnsOf, PRIORITY_LABELS, SESSION_LABELS, sessionState } from "./cards.ts";
+import { Board, type Card, TASK_DRAG, type TaskId } from "./contract.ts";
 import { ColumnIcon, FlagIcon, PlayIcon } from "./icons.tsx";
-import { Board, type Card, type TaskId } from "./own.ts";
 import { Pick } from "./pick.tsx";
 import { type BoardCalls, COLUMN_OPTIONS, TaskForm } from "./task-sheet.tsx";
 import styles from "./tasks.module.css";
@@ -219,6 +219,8 @@ function CardView({
 			onDragEnd={onDragEnd}
 			onDragStart={(event) => {
 				event.dataTransfer.setData("text/plain", card.title);
+				// Which task it is, for a view beside the board that takes one (the calendar).
+				event.dataTransfer.setData(TASK_DRAG, card.id);
 				event.dataTransfer.effectAllowed = "move";
 				onDrag(card.id);
 			}}

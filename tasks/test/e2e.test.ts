@@ -14,7 +14,7 @@ const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),
 	import("@earendil-works/pi-roam/v1/testing"),
 	import("@earendil-works/pi-roam/v1/worker"),
-	import("../own.ts"),
+	import("../contract.ts"),
 	import("@earendil-works/pi-roam/v1/server"),
 	import("@earendil-works/pi-roam/v1/sessions"),
 	import("../own.server.ts"),
