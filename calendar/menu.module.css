@@ -107,6 +107,10 @@
 	background: var(--calendar-elevated);
 }
 
+.row[data-calendar-selected] {
+	background: color-mix(in srgb, var(--calendar-accent) 15%, transparent);
+}
+
 .row .open {
 	display: flex;
 	flex: 1;

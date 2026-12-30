@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { atMinutes, dayKey } from "../dates.ts";
+import { addDays, atMinutes, dayKey } from "../dates.ts";
 import {
 	type AutomationItem,
 	automationItem,
+	frequentOn,
 	type Item,
 	menuOf,
+	moved,
+	piecesOn,
 	replanned,
 	type TaskItem,
 	taskItem,
@@ -136,4 +139,72 @@ it("changes one card's plan and leaves the others as they are", () => {
 	assert.equal(b, cards[1]);
 	assert.deepEqual(replanned(cards, { task: "b", plan }), [cards[0], { id: "b", plan }]);
 	assert.deepEqual(replanned(cards, { task: "gone", plan }), cards);
+});
+
+/** The pieces on the day `days` from today: whose, from and to when, and whether they follow from the next run. */
+const pieces = (items: readonly Item[], days = 0) =>
+	piecesOn(addDays(TODAY, days), items).map(({ item, from, to, computed }) => [titleOf(item), from, to, computed]);
+
+it("draws tasks with a plan, done ones too, and the runs of automations that wait, by time", () => {
+	const items = [
+		task("late", atMinutes(TODAY, 15 * HOUR)),
+		task("done", atMinutes(TODAY, 14 * HOUR), { done: true }),
+		task("no plan"),
+		automation("six", { nextAt: atMinutes(TODAY, 9 * HOUR), every: 360 }),
+		automation("paused", { phase: "paused", nextAt: atMinutes(TODAY, 9 * HOUR), every: 360 }),
+		automation("unknown"),
+	];
+	assert.deepEqual(pieces(items), [
+		["six", 540, 570, false],
+		["done", 840, 870, false],
+		["late", 900, 930, false],
+		["six", 900, 930, true],
+		["six", 1260, 1290, true],
+	]);
+	assert.deepEqual(pieces(items, 1).length, 4);
+	assert.deepEqual(pieces(items, -1), []);
+});
+
+it("draws what goes over midnight on both days, a run too", () => {
+	const items = [
+		task("night", atMinutes(TODAY, 1410), { plan: { start: atMinutes(TODAY, 1410), minutes: 60 } }),
+		automation("run", { nextAt: atMinutes(TODAY, 1425), every: 1440 }),
+	];
+	assert.deepEqual(pieces(items), [
+		["night", 1410, 1440, false],
+		["run", 1425, 1440, false],
+	]);
+	assert.deepEqual(pieces(items, 1), [
+		["run", 0, 15, false],
+		["night", 0, 30, false],
+		["run", 1425, 1440, true],
+	]);
+	const keys = piecesOn(addDays(TODAY, 1), items).map(({ key }) => key);
+	assert.equal(new Set(keys).size, keys.length);
+});
+
+it("has an automation that runs very often once a day apart, and its next run at its time", () => {
+	const items = [
+		automation("often", { nextAt: atMinutes(TODAY, 10 * HOUR), every: 15 }),
+		automation("six", { nextAt: atMinutes(TODAY, 0), every: 360 }),
+		automation("paused", { phase: "paused", nextAt: atMinutes(TODAY, 0), every: 15 }),
+	];
+	const often = (days: number) => frequentOn(addDays(TODAY, days), items).map(titleOf);
+	assert.deepEqual([often(-1), often(0), often(1)], [[], ["often"], ["often"]]);
+	assert.deepEqual(
+		pieces(items).filter(([title]) => title === "often"),
+		[["often", 600, 630, false]],
+	);
+	assert.deepEqual(
+		pieces(items, 1).filter(([title]) => title === "often"),
+		[],
+	);
+});
+
+it("shows a task in the column it was moved to", () => {
+	const cards = [
+		{ id: "a", column: "review" },
+		{ id: "b", column: "review" },
+	];
+	assert.deepEqual(moved(cards, { task: "a", column: "done" }), [{ id: "a", column: "done" }, cards[1]]);
 });

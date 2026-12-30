@@ -28,6 +28,8 @@ export const messages = calendarPlugin.messages({
 		nextWeek: "Forward one week",
 		previousMonth: "Back one month",
 		nextMonth: "Forward one month",
+		allDay: "all-day",
+		markDone: "Mark done",
 		back: "Calendar",
 		menu: "Everything planned",
 		earlier: "Earlier",

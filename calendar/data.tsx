@@ -13,12 +13,12 @@ import {
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic } from "react";
 import { Board, type Card, type Plan, type TaskId } from "../tasks/contract.ts";
 import { TasksPane } from "../tasks/own.web.ts";
-import { inkOn } from "./contrast.ts";
-import { automationItem, type Item, replanned, taskItem } from "./items.ts";
+import { automationItem, type Item, moved, replanned, taskItem } from "./items.ts";
 import { calendarPlugin } from "./plugin.ts";
+import { tickedColumn } from "./tick.ts";
 import { AutomationKind, type AutomationSummary, Automations } from "./vendor/automation/contract.ts";
 
 /** What the calendar reads of the board. */
@@ -42,6 +42,8 @@ export type CalendarData = {
 	readonly more: { readonly load: () => void; readonly pending: boolean } | undefined;
 	/** Plans a task, or takes it off the calendar with `null`. */
 	readonly plan: (task: TaskId, plan: Plan | null) => void;
+	/** Moves a task to Done, or a done one back to where it was. */
+	readonly tick: (task: TaskId) => void;
 	/** Why the last change was refused. */
 	readonly error: string | undefined;
 };
@@ -56,6 +58,7 @@ export function useCalendarData(): CalendarData {
 		automations: automations.source,
 		more: automations.more,
 		plan: tasks.plan,
+		tick: tasks.tick,
 		error: tasks.error ?? automations.error,
 	};
 }
@@ -72,12 +75,24 @@ export function useBoard(asked = true): Hold<typeof Board, typeof CARDS> {
 	return parts?.every(({ part }) => part !== TasksPane.part) ? OFF : hold;
 }
 
+/** A change of a task as the person asked, shown until the board says the same. */
+type Change = { readonly task: TaskId } & ({ readonly plan: Plan | null } | { readonly column: Card["column"] });
+
+const changed = (cards: readonly Card[], change: Change): readonly Card[] =>
+	"plan" in change ? replanned(cards, change) : moved(cards, change);
+
+/** The column each task was last seen in while it was not done, for as long as the page is open. */
+const undone = new Map<TaskId, Card["column"]>();
+
 function useTasks() {
 	const hold = useBoard();
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const board = held?.plain;
 	const action = useAction(board);
-	const [cards, guess] = useOptimistic(held?.data.cards ?? NO_CARDS, replanned<Card>);
+	const [cards, guess] = useOptimistic(held?.data.cards ?? NO_CARDS, changed);
+	useEffect(() => {
+		for (const { id, column } of held?.data.cards ?? NO_CARDS) if (column !== "done") undone.set(id, column);
+	}, [held?.data.cards]);
 	const items = useMemo(() => cards.map(taskItem), [cards]);
 	const plan = (task: TaskId, plan: Plan | null) => {
 		if (board === undefined) return;
@@ -87,7 +102,16 @@ function useTasks() {
 			await action.overlap((ctx) => board.update({ task, plan }, ctx));
 		});
 	};
-	return { source: sourceOf(hold), items, plan, error: action.error };
+	const tick = (task: TaskId) => {
+		const card = cards.find(({ id }) => id === task);
+		if (board === undefined || card === undefined) return;
+		const column = tickedColumn(card.column, undone.get(task));
+		startTransition(async () => {
+			guess({ task, column });
+			await action.overlap((ctx) => board.move({ task, column }, ctx));
+		});
+	};
+	return { source: sourceOf(hold), items, plan, tick, error: action.error };
 }
 
 function useAutomations() {
@@ -148,51 +172,4 @@ function sourceOf(
 ): Source {
 	if (hold.kind === "failed") return hold;
 	return { kind: hold.kind === "unavailable" ? "missing" : hold.kind };
-}
-
-/** The time, half a minute at a time. */
-export function useNow(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 30_000);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
-}
-
-/**
- * The ink that reads on `fill` (a CSS colour) as it is painted now, read again when the theme changes. After
- * `useCssVariable.ts` and `cssColor.ts` of the owner's Calendar app.
- */
-export function useInk(fill: string): string {
-	const [ink, setInk] = useState(() => inkOn(paintedHex(fill)));
-	useEffect(() => {
-		const read = () => setInk(inkOn(paintedHex(fill)));
-		read();
-		const observer = new MutationObserver(read);
-		observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
-		const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-		scheme.addEventListener("change", read);
-		return () => {
-			observer.disconnect();
-			scheme.removeEventListener("change", read);
-		};
-	}, [fill]);
-	return ink;
-}
-
-/** `color` as "#rrggbb": an element says what its variables come to, a pixel what any notation of it does. */
-function paintedHex(color: string): string {
-	const probe = document.createElement("span");
-	probe.style.color = color;
-	document.documentElement.append(probe);
-	const computed = getComputedStyle(probe).color;
-	probe.remove();
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = 1;
-	const pixel = canvas.getContext("2d", { willReadFrequently: true });
-	if (pixel === null) return computed;
-	pixel.fillStyle = computed;
-	pixel.fillRect(0, 0, 1, 1);
-	return `#${[...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }

@@ -18,6 +18,8 @@ type MenuProps = {
 	readonly data: CalendarData;
 	/** The items hovered or focused, here or on the calendar. */
 	readonly lit: ReadonlySet<string>;
+	/** The item selected on the calendar, by its key. */
+	readonly selected: string | undefined;
 	readonly now: number;
 	readonly onOpen: (item: Item) => void;
 	/** A day's heading was pressed. */
@@ -25,7 +27,7 @@ type MenuProps = {
 	readonly onCreate: () => void;
 };
 
-export function Menu({ data, lit, now, onOpen, onDay, onCreate }: MenuProps) {
+export function Menu({ data, lit, selected, now, onOpen, onDay, onCreate }: MenuProps) {
 	const { t } = useMessages(messages);
 	const { planned, toPlan, quiet } = useMemo(() => menuOf(data.items, now), [data.items, now]);
 	const row = (item: Item, when?: string) => (
@@ -37,6 +39,7 @@ export function Menu({ data, lit, now, onOpen, onDay, onCreate }: MenuProps) {
 			onOpen={() => onOpen(item)}
 			// Cast: a task's id is the board's own.
 			onUnplan={() => data.plan(item.id as TaskId, null)}
+			selected={item.key === selected}
 			when={when}
 		/>
 	);
@@ -176,6 +179,7 @@ function Row({
 	when,
 	now,
 	lit,
+	selected,
 	onOpen,
 	onUnplan,
 }: {
@@ -184,13 +188,19 @@ function Row({
 	readonly when: string | undefined;
 	readonly now: number;
 	readonly lit: boolean;
+	readonly selected: boolean;
 	readonly onOpen: () => void;
 	readonly onUnplan: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const status = item.kind === "automation" ? statusOf(item, now) : "";
 	return (
-		<li className={styles.row} data-calendar-item={item.key} data-lit={lit ? "" : undefined}>
+		<li
+			className={styles.row}
+			data-calendar-item={item.key}
+			data-calendar-selected={selected ? "" : undefined}
+			data-lit={lit ? "" : undefined}
+		>
 			<button className={styles.open} onClick={onOpen} title={status || undefined} type="button">
 				<span className={styles.icon}>{item.kind === "task" ? <TaskIcon /> : <AutomationIcon />}</span>
 				<span className={styles.words}>

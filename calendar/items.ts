@@ -1,7 +1,8 @@
 // What the calendar holds, tasks and automations alike, and how its menu groups them, with nothing of Pi in it.
 
-import { dayKey, startOfDay } from "./dates.ts";
-import type { Plan } from "./geometry.ts";
+import { addDays, dayKey, startOfDay } from "./dates.ts";
+import { DEFAULT_MINUTES, type Plan, type Segment, segmentsOf } from "./geometry.ts";
+import { runsOn } from "./runs.ts";
 import type { Summary } from "./status.ts";
 
 export type TaskItem = {
@@ -75,6 +76,59 @@ export function replanned<Card extends { readonly id: string; readonly plan?: Pl
 	{ task, plan }: { readonly task: string; readonly plan: Plan | null },
 ): readonly Card[] {
 	return cards.map((card) => (card.id === task ? { ...card, plan: plan ?? undefined } : card));
+}
+
+/** `cards` with one task moved to `column`, until the board says the same. */
+export function moved<Card extends { readonly id: string; readonly column: string }>(
+	cards: readonly Card[],
+	{ task, column }: { readonly task: string; readonly column: Card["column"] },
+): readonly Card[] {
+	return cards.map((card) => (card.id === task ? { ...card, column } : card));
+}
+
+/** A part of an item on one day of the hour grid. */
+export type Piece = Segment & {
+	/** Its own among the pieces of its day. */
+	readonly key: string;
+	readonly item: Item;
+	/** When what it is a part of starts. */
+	readonly at: number;
+	/** A later run of an automation: it follows from the next one. */
+	readonly computed: boolean;
+};
+
+/** What stands on `day` at its time, the earliest first: tasks with a plan, done ones too, and the runs of automations. */
+export function piecesOn(day: Date, items: readonly Item[]): readonly Piece[] {
+	const pieces = items.flatMap((item): Piece[] => {
+		if (item.kind === "task") {
+			const { key, plan } = item;
+			return plan === undefined
+				? []
+				: segmentsOf(plan, [day]).map((part) => ({ ...part, key, item, at: plan.start, computed: false }));
+		}
+		if (item.phase !== "waiting") return [];
+		// The day before's last run may reach over midnight.
+		return [addDays(day, -1), day].flatMap((from) =>
+			runsOn(from, item).timed.flatMap(({ at, next }) =>
+				segmentsOf({ start: at, minutes: DEFAULT_MINUTES }, [day]).map((part) => ({
+					...part,
+					key: `${item.key}:${at}`,
+					item,
+					at,
+					computed: !next,
+				})),
+			),
+		);
+	});
+	return pieces.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+/** The automations that run too often on `day` to be shown run by run. */
+export function frequentOn(day: Date, items: readonly Item[]): readonly AutomationItem[] {
+	return items.filter(
+		(item): item is AutomationItem =>
+			item.kind === "automation" && item.phase === "waiting" && runsOn(day, item).more > 0,
+	);
 }
 
 /** The planned items of a day, or of all the days before today. */

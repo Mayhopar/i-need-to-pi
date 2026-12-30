@@ -73,7 +73,10 @@ export async function openWorld(options: WorldOptions = {}) {
 				filter: (from) => from === AUTOMATION || !LEFT_OUT.has(basename(from)),
 			});
 		}
-		page = await openPage({ plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme }, context);
+		page = await openPage(
+			{ plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme, idleMs: IDLE_MS },
+			context,
+		);
 	} catch (error) {
 		await rm(copies, { recursive: true, force: true });
 		throw error;
@@ -98,6 +101,15 @@ export async function openWorld(options: WorldOptions = {}) {
 		}, context);
 
 	const chat = await makeChat("Issues");
+
+	/** The box of `selector`, once it is on the page and has a size: a pane or a chat may still load. */
+	const boxOf = async (selector: string) => {
+		const at = JSON.stringify(selector);
+		await browser.wait(
+			`(() => { const r = document.querySelector(${at})?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0; })()`,
+		);
+		return browser.box(selector);
+	};
 
 	const world = {
 		page,
@@ -171,17 +183,19 @@ export async function openWorld(options: WorldOptions = {}) {
 		 * Drags natively (HTML5), as a card of the board is dragged. Chromium without a window drops `dragover`s, so the
 		 * pointer is moved to and fro until `shown` holds; then `held` runs, and the drop follows.
 		 */
-		dragNative: (selector: string, x: number, y: number, shown: string, held?: () => Promise<void>) =>
-			browser.drag(selector, x, y, async () => {
+		dragNative: async (selector: string, x: number, y: number, shown: string, held?: () => Promise<void>) => {
+			await boxOf(selector);
+			await browser.drag(selector, x, y, async () => {
 				for (let nudge = 1; !(await browser.evaluate<boolean>(`Boolean(${shown})`)); nudge++) {
 					assert.ok(nudge < 200, `the drag never showed ${shown}`);
 					await mouse("mouseMoved", x + (nudge % 2), y, 1);
 				}
 				await held?.();
-			}),
+			});
+		},
 		/** Drags with the pointer from `selector`'s centre: the press rests long enough to become a drag. */
 		dragPointer: async (selector: string, x: number, y: number, held?: () => Promise<void>) => {
-			const box = await browser.box(selector);
+			const box = await boxOf(selector);
 			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 			await mouse("mouseMoved", from.x, from.y, 0);
 			await mouse("mousePressed", from.x, from.y, 1);
@@ -191,8 +205,9 @@ export async function openWorld(options: WorldOptions = {}) {
 			await held?.();
 			await mouse("mouseReleased", x, y, 0);
 		},
-		/** Moves the mouse to the centre of `selector`, scrolled into view. */
+		/** Moves the mouse to the centre of `selector`, once it is there, scrolled into view. */
 		hover: async (selector: string) => {
+			await boxOf(selector);
 			await browser.evaluate(
 				`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "nearest", behavior: "instant" })`,
 			);
@@ -202,6 +217,15 @@ export async function openWorld(options: WorldOptions = {}) {
 		shot: async (name: string) => {
 			const { CALENDAR_SHOTS } = process.env;
 			if (CALENDAR_SHOTS) await browser.screenshot(join(CALENDAR_SHOTS, `${name}.png`));
+		},
+		/** A screenshot of the calendar's pane alone, as large as it is. */
+		shotOfPane: async (name: string) => {
+			const { CALENDAR_SHOTS } = process.env;
+			if (!CALENDAR_SHOTS) return;
+			const clip = { ...(await boxOf(PANE)), scale: 1 };
+			// Cast: what DevTools answers.
+			const { data } = (await browser.call("Page.captureScreenshot", { clip })) as { readonly data: string };
+			await writeFile(join(CALENDAR_SHOTS, `${name}.png`), Buffer.from(data, "base64"));
 		},
 		/** Neither the page nor the server reported anything. */
 		clean: () => {
@@ -230,6 +254,13 @@ export async function openWorld(options: WorldOptions = {}) {
 	await world.open();
 	return world;
 }
+
+/**
+ * How long a chat's worker stays without a page: longer than any file runs. After the 300 ms of Pi Roam's test server,
+ * each reload may end the worker and start another; on a busy machine its end outlasts the 3 s it gets, and the server
+ * then reports a worker that failed.
+ */
+const IDLE_MS = 30 * 60_000;
 
 const APP = "?app=pi.coding.app";
 /** In the page: whether the menu still loads. */

@@ -4,25 +4,38 @@
 
 import { AddThing } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FocusEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type FocusEvent,
+	type KeyboardEvent,
+	type PointerEvent,
+	type RefObject,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import type { TaskId } from "../tasks/contract.ts";
 import styles from "./calendar.module.css";
 import { Calendar } from "./calendar.tsx";
-import { useCalendarData, useNow } from "./data.tsx";
+import { type CalendarData, useCalendarData } from "./data.tsx";
+import type { Place } from "./grid.tsx";
 import type { Item } from "./items.ts";
 import { Menu } from "./menu.tsx";
-import { useNavigation } from "./navigation.ts";
+import { isTyping, useNavigation } from "./navigation.ts";
+import { useNow } from "./now.ts";
 import { OpenItem } from "./open.tsx";
 import type { Open } from "./route.ts";
 import { AutomationKind } from "./vendor/automation/contract.ts";
 
 export function CalendarPane({ session, route }: SidePartProps<Open | undefined>) {
 	const open = route.value;
-	// Kept while something is open: its way back leads to the same days.
+	// Kept while something is open: its way back leads to the same days and hours.
 	const date = useState(() => new Date());
+	const place: Place = useRef(undefined);
 	return (
 		<div className={`${styles.colors} ${styles.pane}`} data-calendar-pane="">
 			{open === undefined ? (
-				<Overview date={date} onOpen={route.go} session={session} />
+				<Overview date={date} onOpen={route.go} place={place} session={session} />
 			) : (
 				<OpenItem
 					key={open.kind === "task" ? open.task : open.thing}
@@ -39,10 +52,12 @@ const NEW = { kind: AutomationKind.name } as const;
 
 function Overview({
 	date,
+	place,
 	session,
 	onOpen,
 }: {
 	readonly date: Parameters<typeof useNavigation>[1];
+	readonly place: Place;
 	readonly session: SidePartProps<unknown>["session"];
 	readonly onOpen: (open: Open) => void;
 }) {
@@ -51,17 +66,40 @@ function Overview({
 	const [making, setMaking] = useState(false);
 	const { lit, ...hover } = useLit();
 	const { keys, ...navigation } = useNavigation(hover.ref, date);
+	const open = (item: Item) => onOpen(openOf(item));
+	const selection = useSelected(hover.ref, data, open);
+	const handlers = {
+		...hover,
+		onKeyDown: (event: KeyboardEvent) => {
+			selection.onKeyDown(event);
+			keys.onKeyDown(event);
+		},
+	};
 	return (
 		<>
-			<div className={styles.overview} {...hover} {...keys} tabIndex={-1}>
-				<Calendar navigation={navigation} now={now} />
+			<div className={styles.overview} {...handlers} tabIndex={-1}>
+				<Calendar
+					items={data.items}
+					marks={{
+						lit,
+						selected: selection.selected,
+						onSelect: selection.select,
+						onOpen: open,
+						// Cast: a task's id is the board's own.
+						onTick: ({ id }) => data.tick(id as TaskId),
+					}}
+					navigation={navigation}
+					now={now}
+					place={place}
+				/>
 				<Menu
 					data={data}
 					lit={lit}
 					now={now}
 					onCreate={() => setMaking(true)}
 					onDay={navigation.show}
-					onOpen={(item) => onOpen(openOf(item))}
+					onOpen={open}
+					selected={selection.selected}
 				/>
 			</div>
 			{making ? (
@@ -86,6 +124,52 @@ function openOf(item: Item): Open {
 		: ({ kind: "automation", workspace: item.workspace, thing: item.id } as Open);
 }
 
+const ON_CALENDAR = "[data-calendar-grid] [data-calendar-item]";
+
+/**
+ * The item selected on the calendar in `root`, by its key, and the keys for it: Escape lets go of it, Enter opens it,
+ * Delete and Backspace take a task off the calendar. A press elsewhere lets go of it too. After `useCalendarSelection.ts`
+ * and the keys of `TaskCalendar.tsx` of the owner's Calendar app, but that Delete deletes nothing.
+ */
+function useSelected(root: RefObject<HTMLElement | null>, data: CalendarData, open: (item: Item) => void) {
+	const [selected, setSelected] = useState<string>();
+	useEffect(() => {
+		if (selected === undefined) return;
+		const onClick = ({ target }: MouseEvent) => {
+			if (!(target instanceof Element && target.closest(ON_CALENDAR))) setSelected(undefined);
+		};
+		document.addEventListener("click", onClick, true);
+		return () => document.removeEventListener("click", onClick, true);
+	}, [selected]);
+
+	const onKeyDown = (event: KeyboardEvent) => {
+		const item = data.items.find(({ key }) => key === selected);
+		if (item === undefined || event.defaultPrevented || isTyping(event.target)) return;
+		switch (event.key) {
+			case "Escape":
+				break;
+			case "Enter":
+				// A button with the focus has its own.
+				if (event.target instanceof Element && event.target.closest("button")) return;
+				open(item);
+				break;
+			case "Delete":
+			case "Backspace":
+				if (item.kind !== "task") return;
+				// Cast: a task's id is the board's own.
+				data.plan(item.id as TaskId, null);
+				// The focus goes with the block: the keys go on working.
+				root.current?.focus({ preventScroll: true });
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		setSelected(undefined);
+	};
+	return { selected, select: (item: Item) => setSelected(item.key), onKeyDown };
+}
+
 /** An element that shows an item, and that item's key. */
 type Shown = { readonly element: Element; readonly item: string };
 
@@ -97,6 +181,11 @@ function useLit() {
 	const root = useRef<HTMLDivElement>(null);
 	const [hovered, setHovered] = useState<Shown>();
 	const [focused, setFocused] = useState<Shown>();
+	/**
+	 * While the mouse goes down: the focus it gives is no sign that the person looks there with the keyboard. A finger's
+	 * tap gives it with the `mousedown` that follows when it is lifted, long after its `pointerdown`.
+	 */
+	const pressing = useRef(false);
 
 	// An element that goes away under the pointer or with the focus in it says neither that it was left nor blurred.
 	useEffect(() => {
@@ -120,7 +209,13 @@ function useLit() {
 		ref: root,
 		onPointerOver: (event: PointerEvent) => setHovered(shownBy(event.target)),
 		onPointerLeave: () => setHovered(undefined),
-		onFocus: (event: FocusEvent) => setFocused(shownBy(event.target)),
+		onMouseDownCapture: () => {
+			pressing.current = true;
+			setTimeout(() => {
+				pressing.current = false;
+			});
+		},
+		onFocus: (event: FocusEvent) => setFocused(pressing.current ? undefined : shownBy(event.target)),
 		onBlur: () => setFocused(undefined),
 	};
 }
