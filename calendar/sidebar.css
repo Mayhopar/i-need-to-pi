@@ -1,0 +1,5 @@
+/* The Automation plugin's own section in the left sidebar: this app is in its place, and with this plugin off it is back.
+ * Named with its element, to weigh more than Pi's own rule for the box. */
+section[data-coding-section="badlogic.automation.automations"] {
+	display: none;
+}

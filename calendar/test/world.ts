@@ -1,0 +1,282 @@
+// The world of the calendar's page tests: a copy of the bundle on Pi Roam's own test server, the Automation plugin
+// beside it, a chat with the calendar open in a headless Chromium, and what it shows made through the server. A page
+// test is skipped unless asked for, as the task board's are:
+//
+//   PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=<a Chromium> \
+//     node --import @earendil-works/pi-roam/v1/testing/register --test calendar/test/app.test.ts
+//
+// The Automation plugin itself is for the tests alone: `AUTOMATION_HOW` puts it into node_modules, and without it they
+// are skipped. `CALENDAR_SHOTS` (a folder) keeps screenshots.
+
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, epochOf, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	owner,
+	TEST_MODEL_PROVIDER,
+} from "@earendil-works/pi-roam/v1/testing";
+import { Board, type Column, type Plan, type TaskId } from "../../tasks/contract.ts";
+import { addDays, atMinutes } from "../dates.ts";
+import { type AutomationId, AutomationKind } from "../vendor/automation/contract.ts";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const AUTOMATION = join(ROOT, "node_modules/badlogic-automation");
+const AUTOMATION_HOW =
+	"npm install --no-save --no-package-lock --ignore-scripts github:badlogic/pi-roam-automation#c67028500948c8c5cafb14057df8142e53a0e43c";
+
+/** Why the page tests are skipped here, or `false`. */
+export const SKIP: string | false =
+	BROWSER_SKIP ||
+	(existsSync(AUTOMATION) ? false : `node_modules/badlogic-automation is missing; to get it: ${AUTOMATION_HOW}`);
+
+export const PANE = "[data-calendar-pane]";
+export const MENU = "[data-calendar-menu]";
+
+export type WorldOptions = {
+	/**
+	 * The bundle's plugins that load: `calendar` alone (Tasks is off, its folder still there), with `tasks` (the
+	 * default), with the bundle's `looks` too, or `all` of them.
+	 */
+	readonly bundle?: "calendar" | "tasks" | "looks" | "all";
+	/** Whether the Automation plugin is there; it is by default. */
+	readonly automation?: boolean;
+	readonly viewport?: typeof DESKTOP;
+	readonly colorScheme?: "light" | "dark";
+	/** The page's time zone; the machine's by default. */
+	readonly zone?: string;
+};
+
+export type World = Awaited<ReturnType<typeof openWorld>>;
+
+/** The world with a chat named "Issues", its calendar open. */
+export async function openWorld(options: WorldOptions = {}) {
+	const { bundle = "tasks", automation = true, viewport = DESKTOP, colorScheme = "light", zone } = options;
+	const copies = await mkdtemp(join(tmpdir(), "calendar-"));
+	let page: OpenedPage;
+	try {
+		const plugins = [await copyBundle(join(copies, "bundle"), bundle)];
+		if (automation) {
+			plugins.push(join(copies, "automation"));
+			await cp(AUTOMATION, join(copies, "automation"), {
+				recursive: true,
+				dereference: true,
+				filter: (from) => from === AUTOMATION || !LEFT_OUT.has(basename(from)),
+			});
+		}
+		page = await openPage({ plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme }, context);
+	} catch (error) {
+		await rm(copies, { recursive: true, force: true });
+		throw error;
+	}
+	const { browser, server } = page;
+	const by = { kind: "person", person: page.as.person } as const;
+	type Ctx = Parameters<Parameters<typeof server.host.root>[0]>[0];
+
+	/** Runs `fn` as the page's person, over a link of their own: another client than the page. */
+	const elsewhere = async <T>(fn: (ctx: Ctx) => Promise<T>): Promise<T> =>
+		(await server.client(page.as, context)).root(fn, context);
+	const onBoard = <T>(fn: (board: Awaited<ReturnType<typeof boardOf>>, ctx: Ctx) => Promise<T>) =>
+		elsewhere(async (ctx) => fn(await boardOf(ctx), ctx));
+	const boardOf = (ctx: Ctx) => ctx.get(Board, {});
+
+	/** A new chat, by its id. */
+	const makeChat = (name: string): Promise<WorkspaceId> =>
+		server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const workspace = await things.pi({}, ctx);
+			return (await makeWorkspace(things, SessionWorkspace, { workspace, name, input: {}, by }, ctx)).workspace;
+		}, context);
+
+	const chat = await makeChat("Issues");
+
+	const world = {
+		page,
+		browser,
+		viewport,
+		chat,
+		makeChat,
+		onBoard,
+		/** A task of the board, planned with a `plan`. */
+		task: async (title: string, more: { plan?: Plan; column?: Column } = {}): Promise<TaskId> =>
+			(await onBoard((board, ctx) => board.add({ title, ...more }, ctx))).id,
+		plan: (task: TaskId, plan: Plan | null) => onBoard((board, ctx) => board.update({ task, plan }, ctx)),
+		/** An automation in the chat (or in `workspace`), first at `first`, then every `every` minutes (0: once). */
+		automation: (
+			name: string,
+			{ first, every = 1440, workspace = chat }: { first: number; every?: number; workspace?: WorkspaceId },
+		): Promise<AutomationId> =>
+			server.host.root(async (ctx) => {
+				const input = { task: name, every, first: epochOf(first) };
+				const things = await ctx.get(Things, {});
+				return (await makeThing(things, AutomationKind, { workspace, name, input, by }, ctx)).thing;
+			}, context),
+		/** Runs `fn` with what Edit gives of an automation of the chat. */
+		editAutomation: (thing: AutomationId, fn: (edit: AutomationEdit, ctx: Ctx) => Promise<unknown>) =>
+			elsewhere(async (ctx) => {
+				const held = await ctx.get(AutomationKind.contract, { workspace: chat, thing });
+				await fn(withTicks(held, "edit")!, ctx);
+			}),
+
+		/**
+		 * What the reference pictures of the owner's Calendar app show, with `day` as their 30 December. The automations
+		 * are at the day before `day` and later, so that day must not be over.
+		 */
+		stage: async (day = addDays(new Date(), 2)) => {
+			const at = (days: number, hours: number) => atMinutes(addDays(day, days), hours * 60);
+			for (const [title, days, hours, minutes, column] of [
+				["Write the release notes", 0, 10, 60, "backlog"],
+				["Fix the header", 0, 10.5, 90, "backlog"],
+				["Dark mode", 0, 13.75, 30, "backlog"],
+				["Answer Kim", 0, 14, 30, "done"],
+				["Plan the week", 1, 9, 45, "backlog"],
+				["Review the invoice page", 1, 13, 120, "backlog"],
+				["One", 1, 16, 30, "backlog"],
+				["Two", 1, 17, 30, "backlog"],
+			] as const)
+				await world.task(title, { column, plan: { start: at(days, hours), minutes } });
+			await world.task("Rate-limit the search");
+			await world.automation("Standup", { first: at(-1, 9), every: 10_080 });
+			await world.automation("Check the build", { first: at(0, 12), every: 10_080 });
+			await world.automation("Look through issues", { first: at(1, 11), every: 0 });
+		},
+
+		/** Opens the calendar beside the chat, with what `open` names in it (`["task", id]`). */
+		open: async (...open: readonly string[]) => {
+			await page.open(["", "at", "w", chat, "-", "~side", "local.calendar.pane", ...open].join("/") + APP);
+			await browser.wait(has(PANE));
+			await world.still();
+		},
+		/** Waits until the pane is drawn whole: what it shows comes from several holds, and each may move the rest. */
+		still: async () => {
+			const drawn = () =>
+				browser.evaluate<string>(`document.querySelector(${JSON.stringify(PANE)})?.innerHTML ?? ""`);
+			for (let before = ""; ; ) {
+				const now = await drawn();
+				if (now !== "" && now === before && !(await browser.evaluate<boolean>(EMPTY_MENU))) return;
+				before = now;
+				await new Promise((done) => setTimeout(done, 100));
+			}
+		},
+		/**
+		 * Drags natively (HTML5), as a card of the board is dragged. Chromium without a window drops `dragover`s, so the
+		 * pointer is moved to and fro until `shown` holds; then `held` runs, and the drop follows.
+		 */
+		dragNative: (selector: string, x: number, y: number, shown: string, held?: () => Promise<void>) =>
+			browser.drag(selector, x, y, async () => {
+				for (let nudge = 1; !(await browser.evaluate<boolean>(`Boolean(${shown})`)); nudge++) {
+					assert.ok(nudge < 200, `the drag never showed ${shown}`);
+					await mouse("mouseMoved", x + (nudge % 2), y, 1);
+				}
+				await held?.();
+			}),
+		/** Drags with the pointer from `selector`'s centre: the press rests long enough to become a drag. */
+		dragPointer: async (selector: string, x: number, y: number, held?: () => Promise<void>) => {
+			const box = await browser.box(selector);
+			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			await mouse("mouseMoved", from.x, from.y, 0);
+			await mouse("mousePressed", from.x, from.y, 1);
+			await new Promise((done) => setTimeout(done, 200));
+			for (let step = 1; step <= 10; step++)
+				await mouse("mouseMoved", from.x + ((x - from.x) * step) / 10, from.y + ((y - from.y) * step) / 10, 1);
+			await held?.();
+			await mouse("mouseReleased", x, y, 0);
+		},
+		/** Moves the mouse to the centre of `selector`, scrolled into view. */
+		hover: async (selector: string) => {
+			await browser.evaluate(
+				`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "nearest", behavior: "instant" })`,
+			);
+			const box = await browser.box(selector);
+			await mouse("mouseMoved", box.x + box.width / 2, box.y + box.height / 2, 0);
+		},
+		shot: async (name: string) => {
+			const { CALENDAR_SHOTS } = process.env;
+			if (CALENDAR_SHOTS) await browser.screenshot(join(CALENDAR_SHOTS, `${name}.png`));
+		},
+		/** Neither the page nor the server reported anything. */
+		clean: () => {
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(server.errors, []);
+		},
+		close: async () => {
+			await page.close(context);
+			await rm(copies, { recursive: true, force: true });
+		},
+		/** Where the copy of the bundle is. */
+		bundle: join(copies, "bundle"),
+	};
+
+	const mouse = (type: string, x: number, y: number, buttons: 0 | 1) =>
+		browser.call("Input.dispatchMouseEvent", {
+			type,
+			x,
+			y,
+			buttons,
+			button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
+			clickCount: type === "mouseMoved" ? 0 : 1,
+		});
+
+	if (zone !== undefined) await browser.call("Emulation.setTimezoneOverride", { timezoneId: zone });
+	await world.open();
+	return world;
+}
+
+const APP = "?app=pi.coding.app";
+/** In the page: whether the menu still loads. */
+const EMPTY_MENU = `document.querySelector(${JSON.stringify(MENU)})?.childElementCount === 0`;
+
+type AutomationEdit = NonNullable<ReturnType<typeof withTicks<typeof AutomationKind.contract, "edit">>>;
+
+/** What no copy has. */
+const LEFT_OUT: ReadonlySet<string> = new Set(["node_modules", "test", "e2e", "docs"]);
+
+/**
+ * The bundle as it is installed, in `to`: its manifest and its plugins' folders, never a `node_modules`. The manifest
+ * lists the plugins asked for; the folders of the others that these import stay.
+ */
+async function copyBundle(to: string, bundle: NonNullable<WorldOptions["bundle"]>): Promise<string> {
+	const manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+	const all: string[] = manifest.chord.plugins;
+	const loaded = {
+		calendar: ["calendar"],
+		tasks: ["tasks", "calendar"],
+		looks: ["facelift", "framelift", "tasks", "calendar"],
+		all,
+	}[bundle];
+	for (const folder of new Set([...loaded, "tasks"]))
+		await cp(join(ROOT, folder), join(to, folder), {
+			recursive: true,
+			filter: (from) => !LEFT_OUT.has(basename(from)),
+		});
+	await writeFile(join(to, "package.json"), JSON.stringify({ ...manifest, chord: { plugins: loaded } }));
+	const inside = await readdir(to, { recursive: true });
+	assert.deepEqual(
+		inside.filter((path) => basename(path) === "node_modules"),
+		[],
+	);
+	return to;
+}
+
+/** The moment `hours` on the day `days` from today, by the machine's clock. */
+export const ahead = (days: number, hours: number): number => atMinutes(addDays(new Date(), days), hours * 60);
+
+/** In the page: whether something matches `selector`. */
+export const has = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+
+/** In the page: whether what matches `selector` says `words`. */
+export const says = (selector: string, words: string) =>
+	`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(words)}) === true`;
+
+/** What shows the item of a task or an automation, in `inside`. */
+export const itemOf = (kind: "task" | "automation", id: string, inside = "") =>
+	`${inside} [data-calendar-item="${kind}:${id}"]`.trim();

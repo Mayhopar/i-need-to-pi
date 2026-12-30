@@ -1,0 +1,61 @@
+/* The calendar's pane (pane.tsx), what is open in it (open.tsx) and the calendar itself (calendar.tsx). Sizes are those
+ * of the owner's Calendar app; its colours are Pi's, named here once for every sheet of the plugin. */
+
+/* Takes the room its host gives and no more: its host grows with what is in it, so it asks for none (a basis of 0), and a
+ * long menu scrolls instead of stretching it past the window. Its width, never the window's, says how it is laid out. */
+.pane {
+	--calendar-canvas: var(--semantic-color-background-canvas);
+	--calendar-surface: var(--semantic-color-background-surface);
+	--calendar-elevated: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--calendar-border: var(--semantic-color-border-secondary);
+	--calendar-text: var(--semantic-color-text-primary);
+	--calendar-muted: var(--semantic-color-text-secondary);
+	--calendar-accent: var(--semantic-color-background-fill-primary-information);
+	/* Not the token's own hover: Facelift gives it the colour it has at rest. */
+	--calendar-accent-hover: color-mix(in oklab, var(--calendar-accent) 86%, black);
+	--calendar-automation: var(--semantic-color-border-positive);
+	--calendar-now: var(--semantic-color-background-fill-primary-negative);
+
+	block-size: 100%;
+	box-sizing: border-box;
+	container-type: inline-size;
+	flex: 1 1 0;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	background: var(--calendar-canvas);
+	color: var(--calendar-text);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The calendar above, the menu below it. */
+.overview {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+}
+
+.calendar {
+	flex: 1 1 0;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+/* Wide, the menu is at the left. */
+@container (min-width: 720px) {
+	.overview {
+		flex-direction: row-reverse;
+	}
+}
+
+.open {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	block-size: 100%;
+	box-sizing: border-box;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: var(--semantic-dimension-space-padding-medium);
+}

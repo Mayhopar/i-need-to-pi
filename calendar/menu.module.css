@@ -1,0 +1,245 @@
+/* The menu (menu.tsx). Sizes are those of `GroupSection.tsx` and `TaskLine.tsx` of the owner's Calendar app; colours
+ * are named in calendar.module.css. */
+
+.menu {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	max-block-size: 40%;
+	box-sizing: border-box;
+	border-block-start: 1px solid var(--calendar-border);
+	font-size: 0.8125rem;
+	line-height: 1.43;
+}
+
+@container (min-width: 720px) {
+	.menu {
+		inline-size: 260px;
+		max-block-size: none;
+		border-block-start: 0;
+		border-inline-end: 1px solid var(--calendar-border);
+	}
+}
+
+/* The rows scroll; New automation and a refusal stay. */
+.scroll {
+	flex: 1 1 auto;
+	min-block-size: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 0 8px;
+}
+
+.menu button {
+	margin: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.menu button:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.group {
+	margin-block-end: 4px;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 4px 4px 8px;
+	color: var(--calendar-muted);
+	user-select: none;
+}
+
+.head .fold {
+	display: inline-flex;
+	flex: none;
+	padding: 0;
+	border-radius: 4px;
+	font-size: 16px;
+}
+
+.head .fold:hover {
+	color: var(--calendar-text);
+}
+
+.fold[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
+.head .name {
+	overflow: hidden;
+	padding: 0;
+	border-radius: 4px;
+	color: var(--calendar-text);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The icon starts under the group's name, where his row has its grip and then its checkbox. */
+.row {
+	display: flex;
+	align-items: center;
+	margin: 1px;
+	padding: 4px 4px 4px 28px;
+	border-radius: 8px;
+}
+
+.row[data-lit] {
+	background: var(--calendar-elevated);
+}
+
+.row .open {
+	display: flex;
+	flex: 1;
+	align-items: flex-start;
+	min-inline-size: 0;
+	padding: 0;
+	border-radius: 4px;
+}
+
+.icon {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 24px;
+	block-size: 24px;
+	color: var(--calendar-muted);
+	font-size: 16px;
+}
+
+.when {
+	flex: none;
+	padding: 0 6px;
+	border-radius: 4px;
+	background: var(--calendar-elevated);
+	color: var(--calendar-muted);
+	font-size: 0.6875rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+/* An automation's chips stand after its name, and go under it where the menu is too narrow for both. */
+.words {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	column-gap: 4px;
+	min-inline-size: 0;
+	margin-inline-start: 4px;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.title {
+	overflow: hidden;
+	line-height: 24px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chips {
+	display: flex;
+	gap: 4px;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-block: 2px;
+}
+
+.chip {
+	flex: none;
+	overflow: hidden;
+	padding: 2px 8px;
+	border-radius: 8px;
+	background: var(--calendar-elevated);
+	font-size: 0.75rem;
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The chat's name gives way to the rest. */
+.chip:first-child {
+	flex: 0 1 auto;
+	min-inline-size: 2rem;
+}
+
+.chip[data-failed] {
+	color: var(--semantic-color-text-negative);
+}
+
+.row .unplan {
+	display: inline-flex;
+	flex: none;
+	align-self: flex-start;
+	color: var(--calendar-muted);
+}
+
+/* With a mouse it shows on its row, as his grip does. */
+@media (hover: hover) {
+	.row:not(:hover, :focus-within) .unplan {
+		opacity: 0;
+	}
+}
+
+/* His New task. */
+.menu .act {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	margin: 4px 8px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	color: var(--calendar-muted);
+}
+
+.menu .act:hover {
+	background: var(--calendar-elevated);
+	color: var(--calendar-text);
+}
+
+.act svg {
+	flex: none;
+	font-size: 16px;
+}
+
+.scroll > .act {
+	margin-inline: 0;
+}
+
+.error {
+	flex: none;
+	padding: 4px 16px;
+}
+
+.said {
+	margin: 0;
+	padding: 8px;
+	color: var(--calendar-muted);
+}

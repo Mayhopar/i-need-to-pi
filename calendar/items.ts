@@ -2,6 +2,7 @@
 
 import { dayKey, startOfDay } from "./dates.ts";
 import type { Plan } from "./geometry.ts";
+import type { Summary } from "./status.ts";
 
 export type TaskItem = {
 	readonly kind: "task";
@@ -30,6 +31,51 @@ export type AutomationItem = {
 };
 
 export type Item = TaskItem | AutomationItem;
+
+/** A task as the board shows its card. */
+export function taskItem(card: {
+	readonly id: string;
+	readonly title: string;
+	readonly column: string;
+	readonly plan?: Plan | undefined;
+}): TaskItem {
+	const { id, title, column, plan } = card;
+	return { kind: "task", key: `task:${id}`, id, title, done: column === "done", plan };
+}
+
+/** An automation as the Automation plugin's list has it, with what its chat is called and how often it runs. */
+export function automationItem(
+	row: {
+		readonly id: string;
+		readonly workspace: string;
+		readonly name: string;
+		readonly summary: Summary | null;
+	},
+	{ chat, every }: { readonly chat?: string | undefined; readonly every?: number | undefined },
+): AutomationItem {
+	const { id, workspace, name, summary } = row;
+	return {
+		kind: "automation",
+		key: `automation:${id}`,
+		id,
+		workspace,
+		name,
+		chat,
+		phase: summary?.phase ?? null,
+		nextAt: summary?.nextAt,
+		every: summary?.once ? 0 : every,
+		once: summary?.once ?? false,
+		failed: summary?.failed ?? false,
+	};
+}
+
+/** `cards` with one task's plan changed as the person asked, `null` for none, until the board says the same. */
+export function replanned<Card extends { readonly id: string; readonly plan?: Plan | undefined }>(
+	cards: readonly Card[],
+	{ task, plan }: { readonly task: string; readonly plan: Plan | null },
+): readonly Card[] {
+	return cards.map((card) => (card.id === task ? { ...card, plan: plan ?? undefined } : card));
+}
 
 /** The planned items of a day, or of all the days before today. */
 export type Group = { readonly heading: "earlier" | Date; readonly rows: readonly Item[] };

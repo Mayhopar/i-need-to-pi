@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { atMinutes, dayKey } from "../dates.ts";
-import { type AutomationItem, type Item, menuOf, type TaskItem, titleOf } from "../items.ts";
+import {
+	type AutomationItem,
+	automationItem,
+	type Item,
+	menuOf,
+	replanned,
+	type TaskItem,
+	taskItem,
+	titleOf,
+} from "../items.ts";
 
 process.env.TZ = "Europe/Berlin";
 
@@ -93,4 +102,38 @@ it("keeps paused and done automations, and those without a summary, quiet, even 
 
 it("takes one that waits without a time as due now", () => {
 	assert.deepEqual(planned([automation("due")]), [["2027-01-05", "due"]]);
+});
+
+it("takes a card as a task, done where its column is", () => {
+	const plan = { start: NOW, minutes: 45 };
+	assert.deepEqual(
+		taskItem({ id: "a", title: "Write", column: "review", plan }),
+		task("a", NOW, { title: "Write", plan }),
+	);
+	assert.equal(taskItem({ id: "a", title: "Write", column: "done" }).done, true);
+	assert.equal(taskItem({ id: "a", title: "Write", column: "done" }).plan, undefined);
+});
+
+it("takes an automation's row with its chat and its interval, which one that runs once has not", () => {
+	const row = { id: "a", workspace: "w", name: "News" };
+	const summary = { phase: "waiting", nextAt: NOW, once: false, failed: true } as const;
+	assert.deepEqual(
+		automationItem({ ...row, summary }, { chat: "Issues", every: 90 }),
+		automation("a", { name: "News", chat: "Issues", nextAt: NOW, every: 90, failed: true }),
+	);
+	const every = (once: boolean, known?: number) =>
+		automationItem({ ...row, summary: { ...summary, once } }, { every: known }).every;
+	assert.deepEqual([every(true), every(false), every(false, 15)], [0, undefined, 15]);
+	const unheard = automationItem({ ...row, summary: null }, {});
+	assert.deepEqual([unheard.phase, unheard.nextAt, unheard.failed], [null, undefined, false]);
+});
+
+it("changes one card's plan and leaves the others as they are", () => {
+	const cards = [{ id: "a", plan: { start: 1, minutes: 15 } }, { id: "b" }];
+	const plan = { start: 2, minutes: 30 };
+	const [a, b] = replanned(cards, { task: "a", plan: null });
+	assert.deepEqual([a?.id, a?.plan], ["a", undefined]);
+	assert.equal(b, cards[1]);
+	assert.deepEqual(replanned(cards, { task: "b", plan }), [cards[0], { id: "b", plan }]);
+	assert.deepEqual(replanned(cards, { task: "gone", plan }), cards);
 });

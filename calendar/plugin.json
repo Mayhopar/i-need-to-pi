@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "local.calendar",
+	"version": "0.1.0",
+	"title": "Calendar",
+	"description": "What is planned, beside the chat: the board's tasks and the Automation plugin's automations by day.",
+	"icon": "calendar_month",
+	"requires": ["pi.coding", "pi.sessions", "pi.things", "pi.transcript"]
+}

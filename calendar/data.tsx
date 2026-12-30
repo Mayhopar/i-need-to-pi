@@ -1,0 +1,160 @@
+// What the calendar shows, read and followed: the board's tasks and the Automation plugin's automations as the items
+// of items.ts, and the one place that changes them. A change shows at once and goes back if it is refused, with the
+// refusal's words.
+
+import { type IdOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
+import {
+	type Hold,
+	useAction,
+	useHeld,
+	useHeldEach,
+	useRegistry,
+	useSelection,
+	useTargetNames,
+} from "@earendil-works/pi-roam/v1/web";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic, useState } from "react";
+import { Board, type Card, type Plan, type TaskId } from "../tasks/contract.ts";
+import { TasksPane } from "../tasks/own.web.ts";
+import { automationItem, type Item, replanned, taskItem } from "./items.ts";
+import { calendarPlugin } from "./plugin.ts";
+import { AutomationKind, type AutomationSummary, Automations } from "./vendor/automation/contract.ts";
+
+/** What the calendar reads of the board. */
+const CARDS = ["cards"] as const;
+/** What it reads of an automation that waits: how often it runs is not in the list. */
+const TIMING = ["timing"] as const;
+
+const SCREEN = calendarPlugin.id("pane");
+const NO_CARDS: readonly Card[] = [];
+
+/** How one kind of item stands: `missing` while its plugin is off or the reader may not see it. */
+export type Source =
+	| { readonly kind: "loading" | "ready" | "missing" }
+	| { readonly kind: "failed"; readonly error: string };
+
+export type CalendarData = {
+	readonly items: readonly Item[];
+	readonly tasks: Source;
+	readonly automations: Source;
+	/** Loads more automations, where there are more than those that wait. */
+	readonly more: { readonly load: () => void; readonly pending: boolean } | undefined;
+	/** Plans a task, or takes it off the calendar with `null`. */
+	readonly plan: (task: TaskId, plan: Plan | null) => void;
+	/** Why the last change was refused. */
+	readonly error: string | undefined;
+};
+
+export function useCalendarData(): CalendarData {
+	const tasks = useTasks();
+	const automations = useAutomations();
+	const items = useMemo(() => [...tasks.items, ...automations.items], [tasks.items, automations.items]);
+	return {
+		items,
+		tasks: tasks.source,
+		automations: automations.source,
+		more: automations.more,
+		plan: tasks.plan,
+		error: tasks.error ?? automations.error,
+	};
+}
+
+const OFF = { kind: "unavailable", why: undefined } as const;
+
+/**
+ * The board, held while `asked`. With Tasks off its hold would load for ever, waiting for the plugin to come: what says
+ * that it is off is that the page has no pane of it.
+ */
+export function useBoard(asked = true): Hold<typeof Board, typeof CARDS> {
+	const hold = useHeld(Board, asked ? {} : undefined, CARDS);
+	const parts = useRegistry(SessionParts);
+	return parts?.every(({ part }) => part !== TasksPane.part) ? OFF : hold;
+}
+
+function useTasks() {
+	const hold = useBoard();
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const board = held?.plain;
+	const action = useAction(board);
+	const [cards, guess] = useOptimistic(held?.data.cards ?? NO_CARDS, replanned<Card>);
+	const items = useMemo(() => cards.map(taskItem), [cards]);
+	const plan = (task: TaskId, plan: Plan | null) => {
+		if (board === undefined) return;
+		startTransition(async () => {
+			guess({ task, plan });
+			// `overlap`: a second task planned while the first's call is out goes too.
+			await action.overlap((ctx) => board.update({ task, plan }, ctx));
+		});
+	};
+	return { source: sourceOf(hold), items, plan, error: action.error };
+}
+
+function useAutomations() {
+	const list = useSelection(Automations, { workspace: PI_WORKSPACE, screen: SCREEN });
+	const rows = useMemo(
+		() =>
+			list.kind !== "ready"
+				? []
+				: list.rows.map((row) => ({
+						id: row.row,
+						workspace: row.parent,
+						name: row.name,
+						// Cast: Pi checks an automation's summary against its kind's; none until it is first published.
+						summary: row.summary as AutomationSummary | null,
+					})),
+		[list],
+	);
+	const waiting = useMemo(() => rows.filter(({ summary }) => summary?.phase === "waiting"), [rows]);
+	const timings = useHeldEach(
+		AutomationKind.contract,
+		// Cast: the selection lists automations alone.
+		waiting.map(({ id, workspace }) => ({ workspace, thing: id as IdOf<typeof AutomationKind> })),
+		TIMING,
+	);
+	const chats = useTargetNames({ workspaces: rows.map(({ workspace }) => workspace) }).workspaces;
+	const items = useMemo(() => {
+		const every = new Map(
+			waiting.map(({ id }, index) => {
+				const hold = timings[index];
+				return [id, hold?.kind === "ready" ? hold.held.data.timing.every : undefined];
+			}),
+		);
+		return rows.map((row) => automationItem(row, { chat: chats.get(row.workspace)?.name, every: every.get(row.id) }));
+	}, [rows, waiting, timings, chats]);
+
+	// The list has those that wait first: it is read on until the last of them is in, the rest when asked for.
+	const more = useAction();
+	const load = () => void more.run((ctx) => (list.kind === "ready" ? list.more(ctx) : undefined));
+	const loadNow = useEffectEvent(load);
+	const hasMore = list.kind === "ready" && list.moreAfter;
+	const unread = hasMore && more.error === undefined && rows.at(-1)?.summary?.phase === "waiting";
+	useEffect(() => {
+		// `rows`: again after each page.
+		if (unread && !more.pending && rows.length > 0) loadNow();
+	}, [unread, more.pending, rows]);
+
+	return {
+		source: sourceOf(list),
+		items,
+		more: hasMore && !unread ? { load, pending: more.pending } : undefined,
+		error: more.error,
+	};
+}
+
+/** A hold's or a list's answer without what it holds. */
+function sourceOf(
+	hold: { readonly kind: "loading" | "ready" | "unavailable" } | { readonly kind: "failed"; readonly error: string },
+): Source {
+	if (hold.kind === "failed") return hold;
+	return { kind: hold.kind === "unavailable" ? "missing" : hold.kind };
+}
+
+/** The time, half a minute at a time. */
+export function useNow(): number {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 30_000);
+		return () => clearInterval(timer);
+	}, []);
+	return now;
+}
