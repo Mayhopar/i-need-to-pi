@@ -1,6 +1,6 @@
 # Talk: design
 
-A tenth plugin in this bundle, `local.talk` in `talk/`, title "Talk", with its own switch: contacts in the sidebar, a
+A tenth plugin in this bundle, `forktheseguys.talk` in `talk/` (until 2026-12-30 `local.talk`), title "Talk", with its own switch: contacts in the sidebar, a
 private conversation with each, and voice calls.
 
 **Decided on 2026-12-29 by the owner:** Pi's sign-in says whose device it is. Whoever sets out to change Pi's store, its files or

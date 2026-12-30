@@ -1,7 +1,8 @@
 {
-	"name": "local.talk",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "forktheseguys.talk",
 	"version": "0.1.0",
 	"title": "Talk",
-	"description": "Contacts in the sidebar, a private conversation with each, and a chat shared by dragging a contact onto it.",
+	"description": "Private chat in Pi with the people you build with. Encrypted, so your agents can't read it. Drag a contact onto an agent chat to share it.",
 	"requires": ["pi.coding", "pi.environments", "pi.mentions", "pi.sessions"]
 }

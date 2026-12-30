@@ -3,7 +3,7 @@
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
 /** What is written and not sent, by conversation: for this page's life, since nothing of a conversation is kept readable. */
-export const Draft = plugin("local.talk").pageSlot<string>("draft", { initial: "" });
+export const Draft = plugin("forktheseguys.talk").pageSlot<string>("draft", { initial: "" });
 
 /** A conversation in the main area. */
-export const ConversationViewId = plugin("local.talk").view("conversation");
+export const ConversationViewId = plugin("forktheseguys.talk").view("conversation");

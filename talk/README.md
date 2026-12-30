@@ -1,15 +1,54 @@
 # Talk
 
-Contacts and private conversations for [Pi Roam](https://github.com/earendil-works/pi): the people you build with, in the sidebar under your chats.
+**Private chat in Pi, with the people you build with.** Contacts under your chats. Encrypted, so your agents don't read along.
 
-- **Add a contact** with **+** beside Contacts: someone who is on your Pi already, or someone new, by a link you send. The link works once, for seven days, and opens your conversation and nothing else on your Pi. Only owners of the Pi add contacts.
-- **Write** text, code (`` `inline` `` or in fences), links and pictures up to 10 MB: paste a screenshot, drop a file, or press +.
-- **Share a chat** by dragging the contact onto it in the sidebar, or with **Share a chat…** in their ⋯ menu. A popup asks what they may do: **Watch**, **Take part** or **Work on it** (Pi's Viewer, Participant and Editor). Nothing is shared before you press Share.
-- **Link to a chat** by pasting its address: it shows the chat's name to whoever may open it, and offers to share it with your contact if they can't.
-- **Send to Pi…** beside a message passes it to an agent chat you choose, as your own message. You can change the words first. Only they go.
-- **Here now** says that the other one has this Pi open, in a browser that can read your messages.
+![A conversation with Kim in Pi: her screenshot, text and code, the contacts in the sidebar under the agent chats](assets/readme/conversation.webp)
 
-Your contacts see you, your conversation and the chats you shared with them. They don't see each other, unless you shared one chat with several.
+## Install
+
+Needs [Pi Roam](https://github.com/earendil-works/pi) 1.10 or later.
+
+1. **Plugins → Add plugin.** Paste `git:github.com/forktheseguys/talk`
+2. **Look up**, then **Install**. Press **Cmd+R** (Ctrl+R on Windows and Linux).
+3. In the sidebar, press **+** beside **Contacts**. Type a name, send them the link.
+
+Says "installing its dependencies failed"? Pi needs [Node.js](https://nodejs.org) to install from GitHub. Or [download the ZIP](https://github.com/forktheseguys/talk/archive/refs/heads/main.zip), unzip it somewhere it can stay, and paste that folder's path in step 1 instead.
+
+**The person you invite installs nothing.** They open your link in a browser and join your Pi. For someone on another computer your Pi needs an address others can open: turn on **Remote access** under Global → Radius.
+
+Also part of [I need to Pi](https://github.com/forktheseguys/i-need-to-pi). Install one, not both.
+
+Early days: this is 0.1.0. Tell us [what broke](https://github.com/forktheseguys/talk/issues).
+
+## Use it to
+
+### Write
+
+Text, code (`` `inline` `` or in fences), links and pictures up to 10 MB: paste a screenshot, drop a file, or press **+**. **Here now** says that the other one has your Pi open.
+
+### Bring someone into an agent chat
+
+Drag them onto it.
+
+![Kim dragged from the contacts onto the chat "Fix the header", which gets a frame](assets/readme/dragging.webp)
+
+Say what they may do. Nothing is shared before you press **Share**.
+
+![The popup after the drop: Watch, Take part or Work on it](assets/readme/share.webp)
+
+No mouse? **Share a chat…** in their ⋯ menu does the same. Paste a chat's address into your conversation, and it shows the chat's name to whoever may open it.
+
+### Pass a message on to an agent
+
+**Send to Pi…** beside a message. Pick a chat, change the words. Only they go, as your own message.
+
+![Send to Pi: the chat picked, Kim's words quoted, a line added below](assets/readme/send-to-pi.webp)
+
+## Good to know
+
+- Only owners of a Pi add contacts. The invite link works once, for seven days, and opens your conversation and nothing else.
+- The conversation lives on the Pi of whoever sent the invite. Two Pis don't talk to each other.
+- Your contacts see you, your conversation and the chats you shared with them. They don't see each other, unless you shared one chat with several.
 
 ## New devices
 
@@ -39,6 +78,18 @@ Pi's server knows who talks to whom, when and how much, and what the devices cal
 There is no new key for every message, as Signal has: a device that comes later has to read the old ones. Whoever steals a device with its keys can read what it could read. The encryption is made of standard parts (HPKE, P-256, AES-256-GCM) with what the browser has, but the design is this plugin's own and **nobody outside has audited it**. What you write in an agent's chat still goes to the agent, as ever.
 
 It needs a browser that keeps data: not a private window.
+
+The pictures show Pi with the look of [I need to Pi](https://github.com/forktheseguys/i-need-to-pi). Talk works with any look.
+
+## Not yet
+
+- No voice calls. They are planned.
+- No groups, reactions, replies, or files other than pictures.
+- No notification while Pi is closed: a dot waits for you.
+
+## Work on it
+
+What Talk does is written down in [its own repository](https://github.com/forktheseguys/talk/tree/main/openspec/specs), as [OpenSpec](https://github.com/Fission-AI/OpenSpec) reads it.
 
 ## License
 

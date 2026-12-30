@@ -5,7 +5,7 @@
 import { newKeys } from "./crypto.ts";
 import type { Vault } from "./line.ts";
 
-const NAME = "local.talk";
+const NAME = "forktheseguys.talk";
 const STORE = "kept";
 
 const done = <T>(request: IDBRequest<T>): Promise<T> =>

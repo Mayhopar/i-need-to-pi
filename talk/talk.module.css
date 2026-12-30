@@ -393,7 +393,7 @@
 /* The conversations' things in Pi's own list of Global: the section above has them (own.ts). `CodingRailRows` gives such
  * a row an icon that is this mark. */
 [data-coding-item]:has([data-talk-door]),
-[data-coding-group-item="local.talk.conversation"] {
+[data-coding-group-item="forktheseguys.talk.conversation"] {
 	display: none;
 }
 

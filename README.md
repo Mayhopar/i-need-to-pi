@@ -2,7 +2,7 @@
 
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool, private chat with the people you build with and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
 ![A tour of I need to Pi: the look, a chat marked as unread, the limits, the apps beside a chat, the task board, two areas made one, the agent graph and the pipeline's panel](docs/tour.gif)
 
@@ -47,7 +47,7 @@ Ten plugins, each with its own switch:
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pig](pig/README.md)** | Mini Figma in Pi, for you and your agent. Short for Pigma |
-| **[Talk](talk/README.md)** | The people you build with: contacts under your chats, and a private conversation with each |
+| **[Talk](talk/README.md)** | Private chat with the people you build with, under your agent chats |
 | **[Pipeline](pipeline/README.md)** | What a pipeline run and a chat's subagents are doing, right of the chat |
 | **[Open project](open-project/README.md)** | The Mac's own folder window for a project or a new chat |
 | **[Version](version/README.md)** | A card in the sidebar when a newer version is out |
@@ -121,11 +121,17 @@ Designs are files in your project's `designs/` folder. [Use cases, keys, limits]
 
 ## Talk
 
-The people you build with, in the sidebar under your chats, and a private conversation with each.
+Private chat with the people you build with, in the sidebar under your chats.
 
-- **Bring someone into a chat:** drag them onto it, and say whether they watch, take part or work on it.
-- **Text, code, links and screenshots.** Send to Pi passes a message on to an agent.
-- **Not for your agents.** Messages are encrypted on your device and opened on theirs. An agent that looks in Pi's files finds nothing it can read. [What that protects, and what not](talk/README.md#what-it-protects-and-what-not).
+- **Invite someone** with a link. They open it in a browser and install nothing.
+- **Write** text, code, links and screenshots.
+- **Bring them into an agent chat:** drag them onto it, and say whether they watch, take part or work on it.
+- **Send to Pi** passes a message on to an agent.
+- **Your agents don't read along.** Messages are encrypted on your device and opened on theirs. [What that protects, and what not](talk/README.md#what-it-protects-and-what-not).
+
+[New devices, limits](talk/README.md). Talk also has [a repository of its own](https://github.com/forktheseguys/talk); with this bundle you have it already.
+
+![A conversation with Kim in Pi: her screenshot, text and code, the contacts in the sidebar under the agent chats](talk/assets/readme/conversation.webp)
 
 ## Pipeline
 

@@ -29,7 +29,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(CodingRailRows, [{ kind: ConversationKind.name, icon: Door }]);
 	// Under the chats (50), above Archive (90); on Pi Roam 1.10 the archive is the chats' own end.
 	self.contribute(CodingRailSections, [
-		{ slot: "body", part: "local.talk.contacts", order: 70, component: ContactsSection },
+		{ slot: "body", part: "forktheseguys.talk.contacts", order: 70, component: ContactsSection },
 	]);
 	pageHold(self, Keeper);
 });
