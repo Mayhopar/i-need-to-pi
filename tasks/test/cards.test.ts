@@ -6,20 +6,27 @@ import {
 	changed,
 	cleanTitle,
 	columnsOf,
+	fieldTime,
 	firstMessage,
 	isSave,
 	LABELS,
+	lengthLabel,
+	lengthsWith,
 	matches,
 	newCard,
 	ordered,
+	PLAN_START_MAX,
+	PLAN_START_MIN,
 	PRIORITIES,
 	PRIORITY_LABELS,
+	planOf,
 	SESSION_LABELS,
 	saveChange,
 	sessionName,
 	sessionState,
 	startStep,
 	taskOf,
+	timeOfField,
 } from "../cards.ts";
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
@@ -182,6 +189,89 @@ it("saves what the form changed since it opened, not what others changed meanwhi
 	});
 	assert.deepEqual(saveChange(opened, { ...draft, priority: "urgent" }), { priority: "urgent" });
 	assert.equal(saveChange(opened, { ...draft, title: "  " }), null);
+});
+
+it("saves a plan only where the person changed it", () => {
+	const start = new Date(2027, 2, 10, 14, 30).getTime();
+	const plan = { start, minutes: 30 };
+	const { title, description, priority, column } = card("t");
+	const draft = { title, description, priority, column };
+	const planned = card("t", { plan });
+	// The same plan, none where there was none, or nothing said of it: not in the change.
+	assert.deepEqual(saveChange(planned, { ...draft, plan: { ...plan } }), {});
+	assert.deepEqual(saveChange(card("t"), { ...draft, plan: null }), {});
+	assert.deepEqual(saveChange(planned, draft), {});
+	assert.deepEqual(saveChange(planned, { ...draft, title: "New", plan }), { title: "New" });
+	// Set, moved, made longer, cleared: whole, with the other fields.
+	assert.deepEqual(saveChange(card("t"), { ...draft, plan }), { plan });
+	assert.deepEqual(saveChange(planned, { ...draft, plan: { start: start + 1, minutes: 30 } }), {
+		plan: { start: start + 1, minutes: 30 },
+	});
+	assert.deepEqual(saveChange(planned, { ...draft, column: "done", plan: { start, minutes: 45 } }), {
+		column: "done",
+		plan: { start, minutes: 45 },
+	});
+	assert.deepEqual(saveChange(planned, { ...draft, plan: null }), { plan: null });
+	assert.equal(saveChange(planned, { ...draft, title: " ", plan: null }), null);
+});
+
+it("writes a time as the date field holds it, and reads it back in the same zone", () => {
+	const at = new Date(2027, 2, 5, 9, 7).getTime();
+	assert.equal(fieldTime(at), "2027-03-05T09:07");
+	assert.equal(fieldTime(at + 59_999), "2027-03-05T09:07");
+	assert.equal(timeOfField("2027-03-05T09:07"), at);
+	assert.equal(timeOfField("2027-03-05T09:07:30"), at + 30_000);
+	for (const bound of [PLAN_START_MIN, PLAN_START_MAX]) assert.equal(timeOfField(fieldTime(bound)), bound);
+});
+
+it("reads no time from a date field that is empty, half typed, no day or out of bounds", () => {
+	for (const text of [
+		"",
+		"2027-03-05",
+		"2027-03-05T",
+		"2027-03-05T9",
+		"2027-02-30T09:00",
+		"2027-13-01T09:00",
+		"2027-03-05T24:00",
+		"2027-03-05T09:60",
+		"0002-03-05T09:00",
+		"1999-12-30T09:00",
+		"2100-01-03T09:00",
+		"12027-03-05T09:00",
+	]) {
+		assert.equal(timeOfField(text), null, text);
+	}
+});
+
+it("keeps a plan's start to the millisecond where only its length changed", () => {
+	const start = new Date(2027, 2, 10, 14, 30, 12, 5).getTime();
+	const opened = { start, minutes: 50 };
+	assert.deepEqual(planOf(opened, fieldTime(start), 45), { start, minutes: 45 });
+	assert.deepEqual(planOf(opened, "2027-03-10T14:31", 50), {
+		start: new Date(2027, 2, 10, 14, 31).getTime(),
+		minutes: 50,
+	});
+	assert.equal(planOf(opened, "", 50), null);
+	assert.deepEqual(planOf(undefined, "2027-03-10T14:31", 30), {
+		start: new Date(2027, 2, 10, 14, 31).getTime(),
+		minutes: 30,
+	});
+});
+
+it("offers nine lengths, and the task's own odd one in its place", () => {
+	const offered = [15, 30, 45, 60, 90, 120, 180, 240, 480];
+	assert.deepEqual(lengthsWith(undefined), offered);
+	assert.deepEqual(lengthsWith(90), offered);
+	assert.deepEqual(lengthsWith(100), [15, 30, 45, 60, 90, 100, 120, 180, 240, 480]);
+	assert.deepEqual([15, 60, 90, 480, 61, 100, 1440].map(lengthLabel), [
+		"15 minutes",
+		"1 hour",
+		"1.5 hours",
+		"8 hours",
+		"1 hour 1 minute",
+		"1 hour 40 minutes",
+		"24 hours",
+	]);
 });
 
 it("reads a stored task whatever its column and priority say", () => {

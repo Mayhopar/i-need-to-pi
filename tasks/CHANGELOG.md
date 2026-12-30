@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0]
+
+- A task can be planned: its form has a date and time, a length and Clear, for a new task and an opened one. Nothing starts by itself at that time.
+- Saving a form sends the plan only if you changed it, so a plan someone else made meanwhile stays.
+- Agents see a task's plan in their list and can't change it: only a person plans.
+
 ## [0.4.0]
 
 - The board lives beside a chat and nowhere else: its row in the sidebar and its screen in the main area are gone. Open it from the Apps list, its pin in the top bar, or the "+" of a chat's side area.

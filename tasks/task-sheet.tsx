@@ -1,7 +1,8 @@
-// A task's form, in a sheet: a new task (title, description, priority, the column it starts in) or one opened from
-// its card (the same fields, and Delete, which asks first). Cmd/Ctrl+Enter saves. Saving an opened task sends, in
-// one call, only the fields the person changed since the sheet opened: the form keeps the card as it was then and
-// compares with that, so a field someone else changed meanwhile and the form never touched stays theirs.
+// A task's form, in a sheet: a new task (title, description, priority, the column it starts in, when it is planned) or
+// one opened from its card (the same fields, and Delete, which asks first). Cmd/Ctrl+Enter saves.
+// Saving an opened task sends, in one call, only the fields the person changed since the sheet opened: the form keeps
+// the card as it was then and compares with that, so a field someone else changed meanwhile and the form never touched
+// stays theirs.
 
 import { Button, Field, Form, Input, Stack, TextArea } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
@@ -12,11 +13,18 @@ import {
 	type Column,
 	cleanTitle,
 	DESCRIPTION_MAX,
+	fieldTime,
 	isSave,
 	LABELS,
+	LENGTH_DEFAULT,
+	lengthLabel,
+	lengthsWith,
+	PLAN_START_MAX,
+	PLAN_START_MIN,
 	PRIORITIES,
 	PRIORITY_LABELS,
 	type Priority,
+	planOf,
 	saveChange,
 	TITLE_MAX,
 } from "./cards.ts";
@@ -72,6 +80,8 @@ export function TaskForm({
 	const [description, setDescription] = useState(opened?.description ?? "");
 	const [priority, setPriority] = useState<Priority>(opened?.priority ?? "none");
 	const [column, setColumn] = useState<Column>(opened?.column ?? "backlog");
+	const [start, setStart] = useState(opened?.plan === undefined ? "" : fieldTime(opened.plan.start));
+	const [minutes, setMinutes] = useState(opened?.plan?.minutes ?? LENGTH_DEFAULT);
 	const action = useAction(board);
 	const shown = useRef(true);
 	useEffect(() => {
@@ -86,14 +96,15 @@ export function TaskForm({
 
 	const clean = cleanTitle(title);
 	const draft = { title, description, priority, column };
-	const change = opened === undefined ? null : saveChange(opened, draft);
+	const plan = planOf(opened?.plan, start, minutes);
+	const change = opened === undefined ? null : saveChange(opened, { ...draft, plan });
 	const ready = clean !== null && (opened === undefined || (change !== null && Object.keys(change).length > 0));
 
 	const save = async () => {
 		if (clean === null || !ready) return;
 		const result = await action.run(async (ctx) =>
 			opened === undefined
-				? board.add({ ...draft, title: clean }, ctx)
+				? board.add({ ...draft, title: clean, ...(plan === null ? {} : { plan }) }, ctx)
 				: board.update({ task: opened.id, ...change }, ctx),
 		);
 		if (result.kind === "done") done();
@@ -107,7 +118,8 @@ export function TaskForm({
 				const { key, metaKey, ctrlKey } = event;
 				if (!isSave({ key, metaKey, ctrlKey, isComposing: event.nativeEvent.isComposing })) return;
 				event.preventDefault();
-				void save();
+				// As the button does: the form checks its fields first, so a half typed date is said and not saved.
+				event.currentTarget.requestSubmit();
 			}}
 		>
 			<Stack align="stretch" gap="medium">
@@ -140,6 +152,13 @@ export function TaskForm({
 						<Pick label="Priority" onPick={setPriority} options={PRIORITY_OPTIONS} value={priority} />
 					</Labelled>
 				</div>
+				<Planned
+					minutes={minutes}
+					onMinutes={setMinutes}
+					onStart={setStart}
+					own={opened?.plan?.minutes}
+					start={start}
+				/>
 				<ErrorLine text={action.error} />
 				<div className={styles.actions}>
 					{card === undefined ? null : (
@@ -171,6 +190,70 @@ export function TaskForm({
 				</div>
 			</Stack>
 		</Form>
+	);
+}
+
+/**
+ * When the task is planned: its start as the date field's text (the reader's zone), its length, and Clear. A date left
+ * half typed, or out of a plan's bounds, is the field's own to say: the form saves nothing until it is whole or cleared.
+ */
+function Planned({
+	start,
+	minutes,
+	own,
+	onStart,
+	onMinutes,
+}: {
+	readonly start: string;
+	readonly minutes: number;
+	/** The length the task had when its form opened: offered whatever it is. */
+	readonly own: number | undefined;
+	readonly onStart: (start: string) => void;
+	readonly onMinutes: (minutes: number) => void;
+}) {
+	const field = useRef<HTMLInputElement>(null);
+	const check = useRef<{ validate(): void }>(null);
+	const clear = () => {
+		// A half typed field is already empty to the page, so its parts are cleared on the field itself; asked again, it
+		// takes back what it said.
+		if (field.current !== null) field.current.value = "";
+		check.current?.validate();
+		onStart("");
+	};
+	return (
+		<div className={styles.picks}>
+			<Field.Root actionsRef={check}>
+				<Field.Label>Planned</Field.Label>
+				<div className={styles.plan}>
+					<Field.Control
+						className={styles.time}
+						data-tasks-plan-start=""
+						max={fieldTime(PLAN_START_MAX)}
+						min={fieldTime(PLAN_START_MIN)}
+						onValueChange={onStart}
+						ref={field}
+						type="datetime-local"
+						value={start}
+					/>
+					<Button data-tasks-plan-clear="" hierarchy="tertiary" onClick={clear}>
+						Clear
+					</Button>
+				</div>
+				<Field.Error data-tasks-plan-error="">
+					Finish the date and time, from 2000 to 2099, or clear it.
+				</Field.Error>
+			</Field.Root>
+			<Labelled label="Length">
+				<Pick
+					data={{ "data-tasks-plan-minutes": "" }}
+					disabled={start === ""}
+					label="Length"
+					onPick={(length) => onMinutes(Number(length))}
+					options={lengthsWith(own).map((length) => ({ value: `${length}`, label: lengthLabel(length) }))}
+					value={`${minutes}`}
+				/>
+			</Labelled>
+		</div>
 	);
 }
 

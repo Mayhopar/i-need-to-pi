@@ -1,7 +1,7 @@
 // The board's rules, with nothing of Pi in them: the five columns and the priorities with their words, what a new
-// card is, what a change leaves of one, the order cards keep, the filter by title, which key press saves, and for a
-// task that starts a session: the session's name, its first message and how its state reads. The server and the page
-// both go by these, and the tests read this file alone.
+// card is, what a change leaves of one, how a form holds a plan, the order cards keep, the filter by title, which key
+// press saves, and for a task that starts a session: the session's name, its first message and how its state reads.
+// The server and the page both go by these, and the tests read this file alone.
 
 /**
  * The columns, in the board's order. Stored with every task: taking one away or renaming it is a change of stored
@@ -128,22 +128,82 @@ export function changed<C extends Task>(card: C, change: CardChange): C | null {
 	};
 }
 
+/** The fields a form holds. */
+type FormFields = Pick<Task, "title" | "description" | "priority" | "column">;
+
 /**
  * What a form saves: the fields of `draft` that differ from the card as it was when the form opened (`opened`), so a
- * field someone else changed meanwhile, which the form never touched, stays theirs. Null when it would leave no title.
+ * field someone else changed meanwhile, which the form never touched, stays theirs. A plan goes whole, or as null
+ * where the form cleared it; a draft without one says nothing of it. Null when it would leave no title.
  */
 export function saveChange(
-	opened: Pick<Task, "title" | "description" | "priority" | "column">,
-	draft: Pick<Task, "title" | "description" | "priority" | "column">,
-): CardChange | null {
+	opened: FormFields & { readonly plan?: Plan | undefined },
+	draft: FormFields & { readonly plan?: Plan | null | undefined },
+): (CardChange & { readonly plan?: Plan | null }) | null {
 	const title = cleanTitle(draft.title);
 	if (title === null) return null;
+	const { plan } = draft;
+	const samePlan =
+		plan === undefined || (plan?.start === opened.plan?.start && plan?.minutes === opened.plan?.minutes);
 	return {
 		...(title === opened.title ? {} : { title }),
 		...(draft.description === opened.description ? {} : { description: draft.description }),
 		...(draft.priority === opened.priority ? {} : { priority: draft.priority }),
 		...(draft.column === opened.column ? {} : { column: draft.column }),
+		...(samePlan ? {} : { plan }),
 	};
+}
+
+/** Time `at` as a `datetime-local` field holds it: the reader's zone, to the minute. */
+export function fieldTime(at: number): string {
+	const date = new Date(at);
+	const two = (part: number) => `${part}`.padStart(2, "0");
+	const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+	return `${day}T${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+/**
+ * The time a `datetime-local` field's text says, in the reader's zone; null for an empty or half typed one, a day the
+ * calendar lacks, or a time no plan may start at. An hour the clocks skip reads as the hour after it, one they repeat
+ * as the first of the two.
+ */
+export function timeOfField(text: string): number | null {
+	const parts = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/.exec(text);
+	if (parts === null) return null;
+	const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = parts
+		.slice(1)
+		.map((part) => Number(part ?? 0));
+	if (hour > 23 || minute > 59 || second > 59) return null;
+	const date = new Date(year, month - 1, day, hour, minute, second);
+	if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+	const at = date.getTime();
+	return at < PLAN_START_MIN || at > PLAN_START_MAX ? null : at;
+}
+
+/**
+ * The plan a form's date `text` and length say; null without a time. A date the person left as it `opened` keeps its
+ * start whole: the field shows neither its seconds nor which of a repeated hour it is.
+ */
+export function planOf(opened: Plan | undefined, text: string, minutes: number): Plan | null {
+	const start = opened !== undefined && text === fieldTime(opened.start) ? opened.start : timeOfField(text);
+	return start === null ? null : { start, minutes };
+}
+
+/** The lengths a form offers, in minutes, and the one a new plan starts with. */
+const LENGTHS: readonly number[] = [15, 30, 45, 60, 90, 120, 180, 240, 480];
+export const LENGTH_DEFAULT = 30;
+
+/** The lengths a form offers, with the task's `own` in its place where it is another. */
+export function lengthsWith(own: number | undefined): readonly number[] {
+	return own === undefined || LENGTHS.includes(own) ? LENGTHS : [...LENGTHS, own].sort((a, b) => a - b);
+}
+
+/** A length as people read it: "45 minutes", "1.5 hours", "1 hour 40 minutes". */
+export function lengthLabel(minutes: number): string {
+	const said = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"}`;
+	if (minutes < 60) return said(minutes, "minute");
+	if (minutes % 30 === 0) return said(minutes / 60, "hour");
+	return `${said(Math.floor(minutes / 60), "hour")} ${said(minutes % 60, "minute")}`;
 }
 
 /** The cards in the order they were made (the id settles a tie). */
