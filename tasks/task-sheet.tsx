@@ -20,7 +20,7 @@ import {
 	saveChange,
 	TITLE_MAX,
 } from "./cards.ts";
-import type { Card, TaskId } from "./own.ts";
+import type { Card, Plan, TaskId } from "./contract.ts";
 import { type Option, Pick } from "./pick.tsx";
 import styles from "./tasks.module.css";
 
@@ -33,12 +33,19 @@ const PRIORITY_OPTIONS: readonly Option<Priority>[] = PRIORITIES.map((value) => 
 /** The board's calls a form makes. */
 export type BoardCalls = Owned & {
 	add(
-		args: { title: string; description: string; priority: Priority; column: Column },
+		args: { title: string; description: string; priority: Priority; column: Column; plan?: Plan },
 		ctx: Context,
 	): Promise<unknown>;
 	move(args: { task: TaskId; column: Column }, ctx: Context): Promise<unknown>;
 	update(
-		args: { task: TaskId; title?: string; description?: string; priority?: Priority; column?: Column },
+		args: {
+			task: TaskId;
+			title?: string;
+			description?: string;
+			priority?: Priority;
+			column?: Column;
+			plan?: Plan | null;
+		},
 		ctx: Context,
 	): Promise<unknown>;
 	remove(args: { task: TaskId }, ctx: Context): Promise<unknown>;

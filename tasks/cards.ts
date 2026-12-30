@@ -40,6 +40,15 @@ export const TITLE_MAX = 500;
 export const DESCRIPTION_MAX = 20_000;
 export const TASKS_MAX = 500;
 
+/** The bounds of a plan: its start from 2000 to 2100 (epoch milliseconds), its length in minutes up to a day. */
+export const PLAN_START_MIN = Date.UTC(2000, 0, 1);
+export const PLAN_START_MAX = Date.UTC(2100, 0, 1);
+export const PLAN_MINUTES_MIN = 15;
+export const PLAN_MINUTES_MAX = 1440;
+
+/** When a task is planned: its start (epoch milliseconds) and how long it takes (whole minutes). */
+export type Plan = { readonly start: number; readonly minutes: number };
+
 /** A task as the board keeps it. */
 export type Task = {
 	readonly id: string;
@@ -52,10 +61,14 @@ export type Task = {
 };
 
 /**
- * A task as the board shows it: with the session it started, once it did, and `unsent` while that session has not
- * got its first message (the send failed: Start sends it again).
+ * A task as the board shows it: with the session it started, once it did, `unsent` while that session has not got its
+ * first message (the send failed: Start sends it again), and its plan while it has one.
  */
-export type Card = Task & { readonly session?: string | undefined; readonly unsent?: boolean | undefined };
+export type Card = Task & {
+	readonly session?: string | undefined;
+	readonly unsent?: boolean | undefined;
+	readonly plan?: Plan | undefined;
+};
 
 /** What a new task may say; all but the title has a default. */
 export type NewCard = {

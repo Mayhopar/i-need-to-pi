@@ -22,7 +22,7 @@ const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1/testing"),
 	import("@earendil-works/pi-roam/v1/server"),
 	import("@earendil-works/pi-roam/v1/sessions"),
-	import("../own.ts"),
+	import("../contract.ts"),
 	import("../own.server.ts"),
 ]).catch(() => null);
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
@@ -235,6 +235,21 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await shot("9-end");
 
 			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-tasks-card]').length`), 1);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		});
+
+		it("gives a dragged card's task id to whoever takes it, beside its title", async () => {
+			const { browser } = page;
+			const read = await browser.evaluate<{ id: string; carried: string; text: string; title: string }>(
+				`(() => { const card = document.querySelector("[data-tasks-card]"); const dataTransfer = new DataTransfer(); ` +
+					`card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer })); ` +
+					`card.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer })); ` +
+					`return { id: card.dataset.tasksCard, carried: dataTransfer.getData(${JSON.stringify(own.TASK_DRAG)}), ` +
+					`text: dataTransfer.getData("text/plain"), title: card.querySelector("button").textContent }; })()`,
+			);
+			assert.notEqual(read.id, "");
+			assert.deepEqual([read.carried, read.text], [read.id, read.title]);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		});

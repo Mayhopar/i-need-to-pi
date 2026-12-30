@@ -1,7 +1,8 @@
 // Keeps the board: one row per task in Pi's store on the server, shown live to the owners' pages and changed by them
 // and by the agents' tools (through each session's worker). Starts a task's session for a person: a new session in
 // Pi, the task its first message; a start that failed half way is taken up again by the next (the message sent
-// again, a removed session replaced). Also serves the agent tools' switches.
+// again, a removed session replaced). Keeps when a task is planned, which only a person says. Also serves the agent
+// tools' switches.
 
 import {
 	allow,
@@ -44,8 +45,9 @@ import {
 	TASKS_MAX,
 	taskOf,
 } from "./cards.ts";
-import { BoardStore, type Link, Stored } from "./own.server.ts";
-import { Board, type Card, TASKS_SWITCHES, type Task, type TaskId, TasksToolsKind } from "./own.ts";
+import { Board, type Card, type Plan, type Task, type TaskId } from "./contract.ts";
+import { BoardStore, type Link, type PlanRow, Stored } from "./own.server.ts";
+import { TASKS_SWITCHES, TasksToolsKind } from "./own.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 const Rows = tasksPlugin.table("tasks", {
@@ -61,6 +63,16 @@ const Links = tasksPlugin.table("sessions", {
 	version: 1,
 	// A column carries no bounds: the id's brand alone.
 	columns: { task: str<TaskId>(), session: WorkspaceId, at: num(), sent: bool() },
+	key: ["task"],
+});
+
+/**
+ * When a task is planned: a row while it is. A table of its own, so the tasks' rows stay as they were before there
+ * were plans, and code from before reads them still.
+ */
+const Plans = tasksPlugin.table("plans", {
+	version: 1,
+	columns: { task: str<TaskId>(), start: num(), minutes: num() },
 	key: ["task"],
 });
 
@@ -80,14 +92,27 @@ const archivedSession = () =>
 /** A stored row's task. */
 const read = (stored: Static<typeof Stored>): Task => taskOf(stored) as Task;
 
-/** `task` with the session it started, where it did, and whether that still waits for its first message. */
-const withSession = (task: Task, link: Pick<Link, "session" | "sent"> | undefined): Card =>
-	link === undefined ? task : { ...task, session: link.session, ...(link.sent ? {} : { unsent: true }) };
+/**
+ * `task` with the session it started, where it did, and whether that still waits for its first message; and with its
+ * plan, where it has one.
+ */
+const cardOf = (task: Task, link: Pick<Link, "session" | "sent"> | undefined, plan: Plan | undefined): Card => ({
+	...task,
+	...(link === undefined ? {} : { session: link.session, ...(link.sent ? {} : { unsent: true }) }),
+	...(plan === undefined ? {} : { plan: { start: plan.start, minutes: plan.minutes } }),
+});
 
-/** The cards of `tasks`, each with its session from `links`, in the order they were made. */
-function cardsOf(tasks: readonly Task[], links: readonly Link[]): Card[] {
-	const byTask = new Map(links.map((link) => [link.task, link]));
-	return ordered(tasks.map((task) => withSession(task, byTask.get(task.id))));
+/** The cards of `tasks`, each with its session from `links` and its plan from `plans`, in the order they were made. */
+function cardsOf(tasks: readonly Task[], links: readonly Link[], plans: readonly PlanRow[]): Card[] {
+	const linkOf = new Map(links.map((link) => [link.task, link]));
+	const planOf = new Map(plans.map((plan) => [plan.task, plan]));
+	return ordered(tasks.map((task) => cardOf(task, linkOf.get(task.id), planOf.get(task.id))));
+}
+
+/** Refuses a call that names a plan (`null` too: it clears one) from anyone but a person. */
+function peoplePlan(args: { readonly plan?: Plan | null | undefined }, ctx: Ctx<PiRoamPrincipal>): void {
+	if (args.plan !== undefined && ctx.principal?.kind !== "person")
+		throw forbidden("tasks: only a person plans a task");
 }
 
 /** How `session` stands in Pi, as the onboarding plugin asks for its own: a removed one is left out of the answer. */
@@ -132,6 +157,7 @@ export default defineFacet((host) => {
 	host.serve(BoardStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const links = self.table(Links);
+		const plans = self.table(Plans);
 		return {
 			cards: self.queries(
 				rows,
@@ -143,21 +169,31 @@ export default defineFacet((host) => {
 				{ reads: ["task", "session", "sent"], map: ({ task, session, sent }) => ({ task, session, sent }) },
 				{ all: (_args: object) => query(Links) },
 			),
+			plans: self.queries(
+				plans,
+				{
+					reads: ["task", "start", "minutes"],
+					map: ({ task, start, minutes }) => ({ task, start, minutes }),
+				},
+				{ all: (_args: object) => query(Plans) },
+			),
 			list: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const tasks: Task[] = [];
 					for await (const { card } of tx.rows(rows, query(Rows))) tasks.push(read(card));
 					const linked: Link[] = [];
 					for await (const link of tx.rows(links, query(Links))) linked.push(link);
-					return cardsOf(tasks, linked);
+					const planned: PlanRow[] = [];
+					for await (const plan of tx.rows(plans, query(Plans))) planned.push(plan);
+					return cardsOf(tasks, linked, planned);
 				}, ctx),
 			get: ({ task }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { id: task });
 					if (row === undefined) throw noTask(task);
-					return withSession(read(row.card), await tx.get(links, { task }));
+					return cardOf(read(row.card), await tx.get(links, { task }), await tx.get(plans, { task }));
 				}, ctx),
-			add: (input, ctx) =>
+			add: ({ plan, ...input }, ctx) =>
 				self.tx(async (tx) => {
 					const card = newCard(input, uuidv7() as TaskId, Date.now());
 					if (card === null) throw noTitle();
@@ -166,22 +202,29 @@ export default defineFacet((host) => {
 					if (count >= TASKS_MAX)
 						throw invalid("args", `tasks: the board is full (${TASKS_MAX} tasks): delete some first`);
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
-					return card;
+					if (plan !== undefined) tx.put(plans, { task: card.id, ...plan });
+					return cardOf(card, undefined, plan);
 				}, ctx),
-			change: ({ task, ...change }, ctx) =>
+			change: ({ task, plan, ...change }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { id: task });
 					if (row === undefined) throw noTask(task);
 					const card = changed(read(row.card), change);
 					if (card === null) throw noTitle();
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
-					return withSession(card, await tx.get(links, { task }));
+					const kept = await tx.get(plans, { task });
+					if (plan === null) {
+						if (kept !== undefined) tx.delete(plans, { task });
+					} else if (plan !== undefined && (kept?.start !== plan.start || kept.minutes !== plan.minutes))
+						tx.put(plans, { task, ...plan });
+					return cardOf(card, await tx.get(links, { task }), plan === undefined ? kept : (plan ?? undefined));
 				}, ctx),
 			remove: ({ task }, ctx) =>
 				self.tx(async (tx) => {
 					if ((await tx.get(rows, { id: task })) === undefined) throw noTask(task);
 					tx.delete(rows, { id: task });
 					tx.delete(links, { task });
+					tx.delete(plans, { task });
 					return null;
 				}, ctx),
 			link: ({ task, session }, ctx) =>
@@ -193,7 +236,7 @@ export default defineFacet((host) => {
 					const card = changed(before, { column: "in-progress" }) ?? before;
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
 					tx.put(links, { task, session, at: Date.now(), sent: false });
-					return withSession(card, { session, sent: false });
+					return cardOf(card, { session, sent: false }, await tx.get(plans, { task }));
 				}, ctx),
 			sent: ({ task, session }, ctx) =>
 				self.tx(async (tx) => {
@@ -217,17 +260,25 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const found = self.liveQuery(store.cards.all, {}, { first: TASKS_MAX });
 			const linked = self.liveQuery(store.links.all, {}, { first: TASKS_MAX });
+			const planned = self.liveQuery(store.plans.all, {}, { first: TASKS_MAX });
 			return {
-				cards: self.derive([found, linked], ([{ rows }, { rows: links }]) =>
+				cards: self.derive([found, linked, planned], ([{ rows }, { rows: links }, { rows: plans }]) =>
 					cardsOf(
 						rows.map(({ card }) => read(card)),
 						links,
+						plans,
 					),
 				),
 				list: (args, ctx) => store.list(args, ctx),
-				add: (args, ctx) => store.add(args, ctx),
+				add: async (args, ctx) => {
+					peoplePlan(args, ctx);
+					return store.add(args, ctx);
+				},
 				move: (args, ctx) => store.change(args, ctx),
-				update: (args, ctx) => store.change(args, ctx),
+				update: async (args, ctx) => {
+					peoplePlan(args, ctx);
+					return store.change(args, ctx);
+				},
 				remove: (args, ctx) => store.remove(args, ctx),
 				standing: async ({ task }, ctx) => standingOf((await store.get({ task }, ctx)).session, ctx),
 				start: async ({ task }, ctx) => {

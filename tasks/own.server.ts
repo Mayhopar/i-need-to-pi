@@ -1,8 +1,8 @@
-// What only the plugin's server code shares: a task as its row is stored, a task's link to its session, and the
-// store's own contract (held by the board in server.ts, and by the tests, which set up a half-made start through it).
+// What only the plugin's server code shares: a task as its row is stored, a task's link to its session, its plan's row
+// and the store's own contract (held by the board in server.ts, and by the tests, which set up a half-made start through it).
 
 import { arr, bool, method, num, obj, queries, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { AddArgs, Card, ChangeArgs, TaskId } from "./own.ts";
+import { Card, NewTask, TaskChange, TaskId } from "./contract.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 /**
@@ -21,20 +21,25 @@ export const Stored = obj({
 export const Link = obj({ task: TaskId, session: WorkspaceId, sent: bool() });
 export type Link = Static<typeof Link>;
 
+/** A task's plan as its row is stored: plain numbers, bounded where a plan comes in (contract.ts's `Plan`). */
+export const PlanRow = obj({ task: TaskId, start: num(), minutes: num() });
+export type PlanRow = Static<typeof PlanRow>;
+
 /** A task and the session meant: a write that names both changes nothing once the task has another session. */
 const OfSession = obj({ task: TaskId, session: WorkspaceId });
 
 export const BoardStore = tasksPlugin.local("store", {
-	// 2: the links, `get`, `link`, `sent` and `unlink`.
-	version: 2,
+	// 2: the links, `get`, `link`, `sent` and `unlink`. 3: the plans.
+	version: 3,
 	params: {},
 	members: {
 		cards: queries(obj({ card: Stored }), { all: obj({}) }),
 		links: queries(Link, { all: obj({}) }),
+		plans: queries(PlanRow, { all: obj({}) }),
 		list: method(obj({}), arr(Card)),
 		get: method(obj({ task: TaskId }), Card),
-		add: method(AddArgs, Card),
-		change: method(ChangeArgs, Card),
+		add: method(NewTask, Card),
+		change: method(TaskChange, Card),
 		remove: method(obj({ task: TaskId })),
 		/** Links a task to the session it started and moves it to In progress; refused where it has one. */
 		link: method(OfSession, Card),

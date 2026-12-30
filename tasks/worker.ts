@@ -6,7 +6,8 @@ import { agentTool, arr, defineFacet, described, obj, opt } from "@earendil-work
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, switchedTools, switchesTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { COLUMNS, PRIORITIES } from "./cards.ts";
-import { AddArgs, Board, Card, Column, TASKS_SWITCHES, TaskId, TasksToolsKind, UpdateArgs } from "./own.ts";
+import { Board, Card, Column, TaskId } from "./contract.ts";
+import { AddArgs, TASKS_SWITCHES, TasksToolsKind, UpdateArgs } from "./own.ts";
 
 const tool = (verb: (typeof TASKS_SWITCHES)[number]) => agentTool(TasksToolsKind.name, verb);
 
@@ -43,8 +44,9 @@ function list() {
 		description:
 			"Lists the board's tasks in the order they were made, each with its id, title, description, priority, column " +
 			"and when it was made (`createdAt`, milliseconds); a task that started a session names it (`session`, the " +
-			"session's workspace id; `unsent` while it waits for its first message). `column` lists one column only; " +
-			"return only what you need.",
+			"session's workspace id; `unsent` while it waits for its first message); one a person planned says when " +
+			"(`plan`: `start` in epoch milliseconds, `minutes` long; it starts nothing by itself, and only people set " +
+			"it). `column` lists one column only; return only what you need.",
 		parameters: obj({ column: opt(ColumnArg) }),
 		structuredOutputSchema: obj({ tasks: arr(Card) }),
 		replay: "safe",
