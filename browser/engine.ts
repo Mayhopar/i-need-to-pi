@@ -14,9 +14,21 @@ const viewport = { width: 1280, height: 800 };
 const idleTimeout = 30 * 60 * 1000;
 /** How long a page shows nothing new before its picture is taken again, sharp. */
 const quietFor = 300;
+/**
+ * How long something waits for a page. Chromium holds back what is asked of a page while another address loads in it: that
+ * may take as long as the server there likes, and nobody else is to wait for it.
+ */
+const patience = 300;
+/** The commands that bring another page. */
+const loads: readonly Command["action"][] = ["new", "navigate", "back", "forward", "reload"];
 /** No sharp picture of a page wider or higher than this: it would be too large to send. */
 const stillMost = 2048;
 let revision = 0;
+
+/** Waits for it, but not longer than for a page that answers. It goes on by itself then. */
+const briefly = (under: Promise<unknown>) => Promise.race([under, sleep(patience, undefined, { ref: false })]);
+
+const isFailure = (url: string) => url.startsWith("chrome-error:");
 
 class Tab {
 	readonly id = randomUUID();
@@ -39,10 +51,105 @@ class Tab {
 	private quiet?: NodeJS.Timeout;
 	private still?: Promise<void>;
 	private held = 0;
+	/** The address of what is in front. It changes only as a document takes its place there, not when one is asked for. */
+	private address: string;
+	/** Told as a document takes its place in front. */
+	private placed = Promise.withResolvers<void>();
+	private named = "";
+	/** The load under way that somebody asked for. */
+	private loading?: { ending: AbortController; done: Promise<unknown> };
 
 	constructor(page: Page, paused: () => boolean) {
 		this.page = page;
+		this.address = page.url();
+		// A popup whose address did not open: its request was over before anybody could listen.
+		if (isFailure(this.address)) void this.askAddress();
+		// Chromium's own page for an address that did not open comes right after that request failed. One that was aborted
+		// (a file, a newer address, given up) brings no page.
+		let failed: string | undefined;
+		page.on("requestfailed", (request) => {
+			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+			if (request.failure()?.errorText !== "net::ERR_ABORTED") failed = request.url();
+		});
+		page.on("framenavigated", (frame) => {
+			if (frame !== page.mainFrame()) return;
+			this.address = frame.url();
+			this.placed.resolve();
+			this.placed = Promise.withResolvers();
+			if (isFailure(this.address)) {
+				if (failed === undefined) void this.askAddress();
+				else this.address = failed;
+			}
+			failed = undefined;
+		});
 		this.logs = diagnostics(page, paused);
+	}
+
+	/** The address of what is in front: for Chromium's own page for a failure, the one that did not open. */
+	url() {
+		return this.address;
+	}
+
+	private async askAddress() {
+		try {
+			const session = await this.page.context().newCDPSession(this.page);
+			const { frameTree } = await session.send("Page.getFrameTree");
+			await session.detach();
+			if (isFailure(this.address)) this.address = frameTree.frame.unreachableUrl ?? this.address;
+		} catch {
+			// The page closed meanwhile.
+		}
+	}
+
+	/** Whether somebody's address is on its way, the page before it still in front. */
+	get busy() {
+		return this.loading !== undefined;
+	}
+
+	/** Loads a page in place of what still loads: the newest one counts. `signal`: an agent's, ended by a takeover. */
+	async load(run: (signal: AbortSignal) => Promise<Reply>, signal?: AbortSignal): Promise<Reply> {
+		const before = this.loading;
+		const ending = new AbortController();
+		const either = signal ? AbortSignal.any([ending.signal, signal]) : ending.signal;
+		const done = (async () => {
+			if (before) {
+				before.ending.abort(new Error("Another page was opened in this tab meanwhile"));
+				await before.done;
+			}
+			either.throwIfAborted();
+			const placed = this.placed.promise;
+			try {
+				return await run(either);
+			} catch (error) {
+				// Chromium would go on with it, and hold back whatever is asked of the page until then.
+				if (either.aborted || /Timeout \d+ms exceeded/.test(String(error))) await this.stopLoading();
+				// The failure is told before Chromium's page for it comes, which would end what is opened until then.
+				else if (/net::ERR_(?!ABORTED)/.test(String(error))) await briefly(placed);
+				throw error;
+			}
+		})();
+		const mine = { ending, done: done.catch(() => {}) };
+		this.loading = mine;
+		try {
+			return await done;
+		} catch (error) {
+			// The person went elsewhere: by another address, a link on the page, or closing the tab. That is no failure.
+			const left = ending.signal.aborted || this.asked || /ERR_ABORTED|interrupted by another/.test(String(error));
+			if (!signal && left) return { result: this.url() };
+			throw error;
+		} finally {
+			if (this.loading === mine) this.loading = undefined;
+		}
+	}
+
+	private async stopLoading() {
+		try {
+			const session = await this.page.context().newCDPSession(this.page);
+			await session.send("Page.stopLoading");
+			await session.detach();
+		} catch {
+			// The page closed meanwhile.
+		}
 	}
 
 	async resize({ width, height }: Viewport, signal?: AbortSignal) {
@@ -62,8 +169,24 @@ class Tab {
 	async watch() {
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => this.stop(), 3000).unref();
-		this.session ??= this.start();
-		await this.session;
+		if (!this.session) {
+			const session = this.start();
+			this.session = session;
+			// Right as one page takes the place of another there is none to watch. The next question tries again.
+			session.catch(() => {
+				if (this.session === session) this.session = undefined;
+			});
+		}
+		await briefly(this.session.catch(() => {}));
+	}
+
+	/** The page's title, or the one it had: asked right as an address begins to load, Chromium answers after that. */
+	async title() {
+		const asked = this.page.title().then((title) => {
+			this.named = title;
+		});
+		await briefly(asked.catch(() => {}));
+		return this.named;
 	}
 
 	private async start() {
@@ -253,7 +376,7 @@ class Project {
 	private remember(group: Group) {
 		// While all is closed, the tabs go one after another: none of them comes to the front.
 		if (this.groups.get(group.conversation) !== group) return;
-		const url = group.active?.page.url();
+		const url = group.active?.url();
 		if (url && /^https?:/.test(url)) this.addresses.set(group.conversation, url);
 	}
 
@@ -339,8 +462,8 @@ class Project {
 		const tabs = await Promise.all(
 			group.tabs.map(async (tab) => ({
 				id: tab.id,
-				title: await tab.page.title().catch(() => ""),
-				url: tab.page.url(),
+				title: await tab.title(),
+				url: tab.url(),
 			})),
 		);
 		return {
@@ -359,7 +482,8 @@ class Project {
 	private async ownState(group: Group, since?: number, watch = false): Promise<Reply> {
 		// Before the wait: tabs that were still there don't go with an end that came after them.
 		const ended = this.ended.get(group.conversation);
-		return { state: { ...(await this.state(group, since, watch)), ended } };
+		const loading = group.active?.busy || undefined;
+		return { state: { ...(await this.state(group, since, watch)), ended, loading } };
 	}
 
 	async run(scope: Scope, command: Command): Promise<Reply> {
@@ -375,8 +499,11 @@ class Project {
 		if (action === "resume") {
 			if (this.access.signal.aborted) {
 				const tabs = [...this.groups.values()].flatMap((group) => group.tabs);
-				await Promise.all(
-					tabs.map((tab) => tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {})),
+				// A page that is busy, or where an address still loads, does this before anything an agent asks of it later.
+				await briefly(
+					Promise.all(
+						tabs.map((tab) => tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {})),
+					),
 				);
 				for (const group of this.groups.values()) {
 					for (const tab of group.tabs) {
@@ -423,7 +550,11 @@ class Project {
 		if (command.action === "state") {
 			const tab = group.active;
 			try {
-				if (tab?.fitPane && command.pane) await tab.resize(command.pane);
+				if (tab?.fitPane && command.pane) {
+					const resized = tab.resize(command.pane);
+					resized.catch(() => {});
+					await briefly(resized);
+				}
 				await tab?.watch();
 			} catch (error) {
 				// It crashed or closed meanwhile. The answer says so.
@@ -448,7 +579,7 @@ class Project {
 		}
 		const tab = group.active;
 		if (!tab) throw new Error("Open a new browser tab first");
-		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel) };
+		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel), tab: tab.id };
 		if (command.action === "fit") {
 			tab.fitPane = true;
 			return {};
@@ -460,7 +591,8 @@ class Project {
 			tab.fitPane = false;
 			return { result: tab.page.viewportSize() };
 		}
-		const act = () => pageAction(tab.page, command, folder, signal);
+		if (loads.includes(command.action)) return tab.load((ending) => pageAction(tab, command, folder, ending), signal);
+		const act = () => pageAction(tab, command, folder, signal);
 		return command.action === "screenshot" || command.action === "annotate" ? tab.hold(act, signal) : act();
 	}
 }

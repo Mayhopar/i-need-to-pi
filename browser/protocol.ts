@@ -95,12 +95,16 @@ export type BrowserState = {
 	control: "agent" | "human" | "idle";
 	revision: number;
 	frame?: string;
+	/** An address is on its way, the page before it still in front. Only for the owner. */
+	loading?: boolean;
 	/** The browser closed without being asked to, and the last address of this conversation. Only for the owner. */
 	ended?: { why: "crash" | "idle"; url?: string };
 };
 export type Reply = {
 	state?: BrowserState;
 	result?: unknown;
+	/** Whose lines `result` has, for `diagnostics`. */
+	tab?: string;
 	annotation?: Annotation;
 	screenshot?: string;
 	installation?: Installation;

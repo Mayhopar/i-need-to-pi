@@ -27,6 +27,7 @@ async function fixture(t: TestContext, idle?: number) {
 				<script>let n = 0; setInterval(() => { document.querySelector("#n").textContent = ++n; }, 50)</script>`);
 			return;
 		}
+		if (req.url === "/never") return;
 		if (req.url === "/file") {
 			res.writeHead(200, { "content-disposition": "attachment; filename=demo.txt" });
 			res.end("from Chromium");
@@ -183,6 +184,135 @@ test("takeover blocks all project agents, interrupts pending actions and discard
 	assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('private'))"), false);
 });
 
+test("a newer page takes the place of one that still loads, and handing back waits for none", async (t) => {
+	const launch = t.mock.method(chromium, "launchPersistentContext");
+	const { url, run, human, state, evaluate } = await fixture(t);
+	const never = `${url}never`;
+	await human({ action: "navigate", url: `${url}one` });
+	await human({ action: "navigate", url: `${url}two` });
+	for (const [command, there] of [
+		[{ action: "reload" }, "two"],
+		[{ action: "back" }, "one"],
+		[{ action: "navigate", url: `${url}three` }, "three"],
+	] as const) {
+		const load = human({ action: "navigate", url: never });
+		await until(state, (s) => !!s.loading);
+		assert.equal((await human(command)).result, `${url}${there}`);
+		// The person left it: no failure to tell.
+		await load;
+		assert.equal((await state()).loading, undefined);
+	}
+
+	// Handing back while it loads lets an agent in, which can go elsewhere at once.
+	const left = human({ action: "navigate", url: never });
+	await until(state, (s) => !!s.loading);
+	const start = Date.now();
+	await human({ action: "resume" });
+	assert(Date.now() - start < 2000);
+	assert.equal((await state()).control, "idle");
+	await run({ action: "navigate", url: `${url}four` });
+	await left;
+	assert.equal(await evaluate("location.pathname"), "/four");
+
+	// Given up after its time, it no longer keeps the page from answering.
+	(await launch.mock.calls[0].result)?.setDefaultNavigationTimeout(500);
+	await assert.rejects(human({ action: "navigate", url: never }), /Timeout 500ms/);
+	await human({ action: "resume" });
+	assert.equal(await evaluate("location.pathname"), "/four");
+});
+
+test("a tab's address is what is in front, whatever was asked for since", async (t) => {
+	const launch = t.mock.method(chromium, "launchPersistentContext");
+	const { url, run, human, state } = await fixture(t);
+	// A server that is only there when a page is loaded again.
+	const late = createServer((_, res) =>
+		res.writeHead(200, { "content-type": "text/html" }).end("<title>Late</title>"),
+	);
+	const listen = (port: number) => new Promise<void>((done) => late.listen(port, "127.0.0.1", done));
+	const stop = async () => {
+		late.closeAllConnections();
+		if (late.listening) await new Promise((done) => late.close(done));
+	};
+	t.after(stop);
+	await listen(0);
+	const address = late.address();
+	assert(address && typeof address !== "string");
+	const { port } = address;
+	await stop();
+	const none = `http://127.0.0.1:${port}/`;
+	const never = { action: "navigate", url: `${url}never` } as const;
+	const refused = /ERR_CONNECTION_REFUSED/;
+	const open = (to: string) => human({ action: "navigate", url: to });
+
+	await human({ action: "new" });
+	(await launch.mock.calls[0].result)?.setDefaultNavigationTimeout(1000);
+	/** What is in front at first, and how it comes there. */
+	const fronts: [string, () => Promise<unknown>][] = [
+		[`${url}page`, () => open(`${url}page`)],
+		[`${none}a`, () => assert.rejects(open(`${none}a`), refused)],
+		["about:blank", async () => {}],
+	];
+	/** What comes then, and the address after it if that is not the one before. */
+	const nexts: [string, string | undefined, () => Promise<unknown>][] = [
+		["opens", `${url}b`, () => open(`${url}b`)],
+		["nothing listens", `${none}b`, () => assert.rejects(open(`${none}b`), refused)],
+		["never answers", undefined, () => assert.rejects(human(never), /Timeout 1000ms/)],
+		["a file", undefined, () => assert.rejects(open(`${url}file`), /Download is starting/)],
+		[
+			"replaced by a newer address",
+			`${url}c`,
+			async () => {
+				const left = human(never);
+				await until(state, (s) => !!s.loading);
+				await open(`${url}c`);
+				await left;
+			},
+		],
+		[
+			"a takeover during an agent's load",
+			undefined,
+			async () => {
+				await human({ action: "resume" });
+				const load = assert.rejects(run(never), /human control/);
+				await until(state, (s) => !!s.loading);
+				await human({ action: "takeover" });
+				await load;
+			},
+		],
+	];
+	for (const [front, come] of fronts) {
+		for (const [name, after, then] of nexts) {
+			const what = `${front}, then ${name}`;
+			await human({ action: "new" });
+			await come();
+			await then();
+			const wanted = after ?? front;
+			const addressOf = ({ tabs, active }: BrowserState) => tabs.find((tab) => tab.id === active)?.url;
+			assert.equal(addressOf(await state()), wanted, what);
+			await human({ action: "resume" });
+			assert.equal(addressOf((await run({ action: "tabs" })).result as BrowserState), wanted, what);
+			await listen(port);
+			assert.equal((await human({ action: "reload" })).result, wanted, `${what}, then Reload`);
+			const again = await state();
+			assert.equal(addressOf(again), wanted, `${what}, after Reload`);
+			if (wanted.startsWith(none)) assert.equal(again.tabs.at(-1)?.title, "Late", what);
+			await stop();
+			await human({ action: "close", tab: again.active });
+		}
+	}
+
+	// A window that a page opened, whose address did not open; and what the panel says once the browser is gone.
+	await open(url);
+	await human({ action: "evaluate", script: `void open("${none}popup")` });
+	await until(state, (s) => s.tabs.at(-1)?.url === `${none}popup`);
+	await assert.rejects(open(`${none}last`), refused);
+	const context = await launch.mock.calls[0].result;
+	assert(context);
+	await crash(context);
+	const { ended } = await until(state, (s) => !!s.ended);
+	assert.deepEqual(ended, { why: "crash", url: `${none}last` });
+});
+
 test("uploads and downloads are regular project files only, with no overwrite or symlink escape", async (t) => {
 	const { url, root, folder, run, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });
@@ -291,21 +421,30 @@ test("keeps a conversation's last address when it was closed, reopened and close
 	const mine = `${url}mine`;
 	await run({ action: "new", url: mine });
 	await until(state, (s) => !!s.ended);
-	/** Another conversation starts Chromium again, and the panel's question gives this one an empty tab. */
+	/**
+	 * Another conversation starts Chromium again, and the panel's question gives this one an empty tab. The other one keeps
+	 * using it until `rest`: on a slow machine the idle time would be over before the test goes on.
+	 */
 	async function reopen() {
-		await run({ action: "new", url: `${url}other` }, { conversation: "other" });
+		const other = { conversation: "other" };
+		await run({ action: "new", url: `${url}other` }, other);
+		const using = setInterval(() => void run({ action: "tabs" }, other).catch(() => {}), 500);
+		const rest = () => clearInterval(using);
+		t.after(rest);
 		assert.deepEqual(
 			(await state()).tabs.map((tab) => tab.url),
 			["about:blank"],
 		);
+		return rest;
 	}
-	await reopen();
+	(await reopen())();
 	const idle = await until(state, (s) => s.tabs.length === 0);
 
-	await reopen();
+	const rest = await reopen();
 	const context = await launch.mock.calls.at(-1)?.result;
 	assert(context);
 	await crash(context);
+	rest();
 	const crashed = await until(state, (s) => s.tabs.length === 0);
 	assert.deepEqual(
 		[idle.ended, crashed.ended],

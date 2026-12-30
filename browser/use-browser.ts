@@ -1,0 +1,169 @@
+// The panel's side of the browser: asks for its state again and again while somebody can see it, and sends what the person
+// does, in order.
+// From Pi Roam Browser (MIT, Roland Kákonyi), see THIRD-PARTY-NOTICES.md.
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { BrowserState, Command, Reply, Viewport } from "./protocol.ts";
+
+export type Run = (command: Command) => Promise<Reply>;
+/** Does something as the person, who has control from then on. */
+export type Act = (command: Command, done?: (reply: Reply) => void) => void;
+
+/** Consecutive ones of these behind a slow round trip become one. */
+function kindOf(command: Command): "move" | "scroll" | undefined {
+	if (command.action === "scroll") return "scroll";
+	return command.action === "mouse" && command.event === "move" ? "move" : undefined;
+}
+
+function joined(before: Command, now: Command): Command {
+	if (before.action !== "scroll" || now.action !== "scroll") return now;
+	return { ...now, dx: before.dx + now.dx, dy: before.dy + now.dy };
+}
+
+/** What can take as long as a server or a file does. Nothing the person does next waits for it. */
+const SLOW: readonly Command["action"][] = ["new", "navigate", "back", "forward", "reload", "upload", "download"];
+/** How long the next thing waits for anything else, and one step in the history for the step before. */
+const PATIENCE = 400;
+const briefly = (under: Promise<unknown>) =>
+	Promise.race([under, new Promise<void>((done) => setTimeout(done, PATIENCE))]);
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export function useBrowser(run: Run) {
+	const pane = useRef<HTMLDivElement>(null);
+	const [reply, setReply] = useState<Reply>();
+	/** Why the server gave no answer. */
+	const [trouble, setTrouble] = useState<string>();
+	/** Why the last thing the person did failed. */
+	const [error, setError] = useState<string>();
+	const human = useRef(false);
+	/** The tab in front. */
+	const front = useRef<string>(undefined);
+	const again = useRef<() => void>(undefined);
+
+	// The room for the page goes along with the next ask after it changed. Layout isn't the person's doing: it must neither
+	// take over nor keep the browser alive. Not with every ask: two windows on one chat would pull at the page in turns.
+	const room = useRef<Viewport>(undefined);
+	const tell = useRef(true);
+	function measured({ width, height }: Viewport) {
+		if (!width || !height) return;
+		const side = (length: number) => Math.min(4096, Math.max(100, Math.round(length)));
+		const next = { width: side(width), height: side(height) };
+		if (next.width === room.current?.width && next.height === room.current.height) return;
+		room.current = next;
+		tell.current = true;
+	}
+
+	const ask = useEffectEvent((since?: number) => {
+		const size = tell.current ? room.current : undefined;
+		tell.current = false;
+		return run({ action: "state", since, pane: size });
+	});
+	useEffect(() => {
+		let closed = false;
+		let asking = false;
+		let timer: ReturnType<typeof setTimeout>;
+		let previous: BrowserState | undefined;
+		let failures = 0;
+		// One ask at a time. A hidden panel neither streams nor keeps the browser alive.
+		async function tick() {
+			if (asking || closed) return;
+			asking = true;
+			const start = performance.now();
+			let interval = 250;
+			if (!document.hidden && pane.current?.checkVisibility() !== false) {
+				try {
+					const answer = await ask(previous?.revision);
+					if (closed) return;
+					failures = 0;
+					setTrouble(undefined);
+					let next = answer.state;
+					human.current = next?.control === "human";
+					front.current = next?.active;
+					// A tab that came to the front, or none yet: the first page has the panel's size.
+					if (next?.active !== previous?.active || !next?.active) tell.current = true;
+					if (next?.active) {
+						interval = 1000 / 15;
+						// The last picture stays until there is a new one, also while the server starts them again after a hand-back.
+						const same = next.active === previous?.active;
+						if (next.frame === undefined && same) next = { ...next, frame: previous?.frame };
+					}
+					setReply({ ...answer, state: next });
+					previous = next;
+				} catch (reason) {
+					if (closed) return;
+					interval = 1500;
+					tell.current = true;
+					// One lost answer doesn't take the page away.
+					if (previous === undefined || ++failures > 1) {
+						previous = undefined;
+						setTrouble(reasonOf(reason));
+					}
+				}
+			}
+			asking = false;
+			timer = setTimeout(tick, Math.max(0, interval - (performance.now() - start)));
+		}
+		again.current = () => {
+			clearTimeout(timer);
+			void tick();
+		};
+		void tick();
+		return () => {
+			closed = true;
+			clearTimeout(timer);
+		};
+	}, []);
+
+	// The takeover, the first press and the keys after it stay in order across the round trips. A page that loads holds up
+	// nothing: until it is there, a press is for the one in front, and handing back or another address counts at once.
+	const queue = useRef(Promise.resolve());
+	const stepping = useRef(Promise.resolve());
+	const waiting = useRef<{ command: Command }>(undefined);
+	const act: Act = (given, done) => {
+		const kind = kindOf(given);
+		const last = waiting.current;
+		if (kind !== undefined && last !== undefined && kindOf(last.command) === kind) {
+			last.command = joined(last.command, given);
+			return;
+		}
+		const entry = { command: given };
+		waiting.current = kind === undefined ? undefined : entry;
+		if (kind === undefined) setError(undefined);
+		queue.current = queue.current
+			.then(async () => {
+				if (waiting.current === entry) waiting.current = undefined;
+				const { command } = entry;
+				if (kind === "move" && !human.current) return;
+				if (command.action !== "resume" && !human.current) {
+					await run({ action: "takeover" });
+					human.current = true;
+				}
+				const step = command.action === "back" || command.action === "forward";
+				// Two quick presses on Back are two pages back.
+				if (step) await briefly(stepping.current);
+				const from = front.current;
+				const under = run(command).then(
+					(answer) => {
+						if (command.action === "resume") human.current = false;
+						if (command.action === "fit" || command.action === "new") tell.current = true;
+						done?.(answer);
+					},
+					(reason) => {
+						// Of a tab the person has left since, a failure would seem to be about the one in front.
+						if (!from || from === front.current) setError(reasonOf(reason));
+					},
+				);
+				if (step) stepping.current = under;
+				if (!SLOW.includes(command.action)) await briefly(under);
+			})
+			.catch((reason) => setError(reasonOf(reason)));
+	};
+
+	/** Asks for something without taking over. */
+	const look: Act = (command, done) => {
+		run(command).then(done, (reason) => setError(reasonOf(reason)));
+	};
+
+	return { pane, measured, reply, trouble, error, setError, act, look, retry: () => again.current?.() };
+}

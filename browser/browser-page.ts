@@ -114,7 +114,14 @@ function selectedRegion(point: Point & Partial<Region>, element?: Region): Regio
 	return element;
 }
 
-export async function pageAction(page: Page, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
+/** `tab`: the page, and the address of what is in front there. */
+export async function pageAction(
+	tab: { readonly page: Page; url(): string },
+	command: Command,
+	folder: string,
+	signal?: AbortSignal,
+): Promise<Reply> {
+	const { page } = tab;
 	const navigation = { waitUntil: "domcontentloaded", signal } as const;
 	switch (command.action) {
 		case "new":
@@ -190,7 +197,7 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 					...info,
 					region,
 					viewport: page.viewportSize()!,
-					url: page.url(),
+					url: tab.url(),
 					comment: "",
 					screenshot: await capture(page, signal),
 				},
@@ -215,5 +222,5 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 		default:
 			throw new Error(`Unknown page action: ${command.action}`);
 	}
-	return { result: page.url() };
+	return { result: tab.url() };
 }

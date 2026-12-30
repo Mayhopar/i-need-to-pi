@@ -51,7 +51,7 @@ export type Page = Events<{
 	close: Page;
 	crash: Page;
 	/** Any frame of the page has another address. */
-	framenavigated: unknown;
+	framenavigated: Frame;
 	popup: Page;
 	request: Request;
 	requestfailed: Request;
@@ -69,6 +69,7 @@ export type Page = Events<{
 		wheel(dx: number, dy: number): Promise<void>;
 	};
 	url(): string;
+	mainFrame(): Frame;
 	title(): Promise<string>;
 	context(): BrowserContext;
 	isClosed(): boolean;
@@ -95,7 +96,12 @@ export type Locator = {
 	textContent(options?: Ending): Promise<string | null>;
 };
 
+export type Frame = { url(): string };
+
 export type Request = {
+	/** Whether it brings a frame to another address. */
+	isNavigationRequest(): boolean;
+	frame(): Frame;
 	method(): string;
 	url(): string;
 	resourceType(): string;
@@ -117,6 +123,7 @@ export type CDPSession = {
 	on(event: "Page.screencastFrame", listener: (frame: ScreencastFrame) => void): unknown;
 	send(method: "Page.getLayoutMetrics"): Promise<{ cssVisualViewport: { pageX: number; pageY: number } }>;
 	send(method: "Page.captureScreenshot", params?: object): Promise<{ data: string }>;
+	send(method: "Page.getFrameTree"): Promise<{ frameTree: { frame: { unreachableUrl?: string } } }>;
 	send(method: string, params?: object): Promise<unknown>;
 	detach(): Promise<void>;
 };
