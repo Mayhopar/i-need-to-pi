@@ -209,8 +209,8 @@ is part of their section, so Contacts stands below it there.
 
 ### Keys
 
-- Each device makes one pair (X25519) with the browser's own cryptography, not extractable, kept in IndexedDB. Chrome has X25519 only
-  since 2025: a browser without it, or one that keeps nothing, says so.
+- Each device makes one pair (P-256) with the browser's own cryptography, not extractable, kept in IndexedDB. Not X25519: WebKit (Safari
+  and Pi's Mac app) gives back nothing for such a pair it stored. A browser that keeps nothing says so.
 - **Whose device it is** the server takes from Pi's sign-ins, never from a caller. A device counts while its sign-in is there and
   that sign-in is one through the account, or the device was allowed: it came as the person's very first and to add a contact, one
   that counts allowed it, or its own press did while none counted. A sign-in counts as the account's unless it came by the machine's link, or by a device link of the

@@ -37,16 +37,16 @@ function database(): Promise<IDBDatabase> {
 	return opened;
 }
 
-const read = async (key: string): Promise<unknown> =>
-	done((await database()).transaction(STORE).objectStore(STORE).get(key));
+/** The pair kept as `key`; `null` is what WebKit gives for a kind of key it can't store. */
+const pairAt = async (store: IDBObjectStore, key: string): Promise<CryptoKeyPair | undefined> =>
+	((await done(store.get(key))) as CryptoKeyPair | null | undefined) ?? undefined;
 
-/** Writes `value` where nothing is yet, in one transaction: two tabs end up with one. Answers what is there. */
-async function first(key: string, value: CryptoKeyPair): Promise<CryptoKeyPair> {
+const read = async (key: string) => pairAt((await database()).transaction(STORE).objectStore(STORE), key);
+
+/** Writes `value` where nothing is yet, in one transaction: two tabs end up with one. */
+async function first(key: string, value: CryptoKeyPair): Promise<void> {
 	const store = (await database()).transaction(STORE, "readwrite").objectStore(STORE);
-	const there = (await done(store.get(key))) as CryptoKeyPair | undefined;
-	if (there !== undefined) return there;
-	await done(store.put(value, key));
-	return value;
+	if ((await pairAt(store, key)) === undefined) await done(store.put(value, key));
 }
 
 const vaults = new Map<string, Vault>();
@@ -58,14 +58,17 @@ export function vaultOf(person: string): Vault {
 	let keys: Promise<CryptoKeyPair | undefined> | undefined;
 	const make = async (): Promise<CryptoKeyPair | undefined> => {
 		try {
-			const kept = (await read(`keys ${person}`)) as CryptoKeyPair | undefined;
+			const name = `pair ${person}`;
+			const kept = await read(name);
 			if (kept !== undefined) return kept;
-			const made = await first(`keys ${person}`, await newKeys());
+			await first(name, await newKeys());
+			// As the browser gives it back: one that can't would be another device at each reload.
+			const made = await read(name);
 			// Asked of the browser, which may say no: a cleared one is a new device. Firefox would ask the person.
 			if (!navigator.userAgent.includes("Firefox")) void navigator.storage?.persist?.().catch(() => false);
 			return made;
 		} catch {
-			// No X25519 in this browser, or nowhere to keep them.
+			// Nowhere to keep them.
 			return undefined;
 		}
 	};
