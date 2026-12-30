@@ -4,8 +4,8 @@
 
 import { atMinutes, wallMinutes } from "./dates.ts";
 
-/** An hour's height in pixels. */
-export const HOUR = 48;
+/** An hour's height in pixels, as in the owner's Calendar app. */
+export const HOUR = 60;
 /** The minutes things snap to; also the shortest plan. */
 export const STEP = 15;
 /** How long a task is planned for, until someone says otherwise. */
@@ -34,6 +34,19 @@ export function yOf(minutes: number): number {
 /** The step nearest to `y` pixels down the grid, never off the day. */
 export function minutesAt(y: number): number {
 	return clamp(Math.round(((y / HOUR) * 60) / STEP) * STEP, 0, DAY - STEP);
+}
+
+/** The minutes `y` pixels down the grid as they are, not snapped; above or below the day, its start or its end. */
+export function minutesUnder(y: number): number {
+	return clamp((y / HOUR) * 60, 0, DAY);
+}
+
+/**
+ * Where a block from `from` to `to` minutes is drawn: a pixel inside its time above and below, and tall enough to press.
+ * After `getEventBox` of the owner's Calendar app.
+ */
+export function boxOf({ from, to }: Pick<Segment, "from" | "to">): { readonly top: number; readonly height: number } {
+	return { top: yOf(from) + 1, height: Math.max(yOf(to - from) - 2, 18) };
 }
 
 /** The parts of a plan on `days`, in their order; a day it does not touch has none. */

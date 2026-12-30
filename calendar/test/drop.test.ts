@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { addDays, atMinutes } from "../dates.ts";
 import { type Dragged, dropOf, type Target } from "../drop.ts";
+import { minutesUnder } from "../geometry.ts";
 import type { AutomationItem, TaskItem } from "../items.ts";
 
 process.env.TZ = "Europe/Berlin";
@@ -66,6 +67,26 @@ it("counts from where it was grabbed, on the grid's steps and over midnight", ()
 	assert.equal(start(75, 45), atMinutes(TOMORROW, 30));
 	assert.equal(start(15, 45), "nothing");
 	assert.equal(start(0, 45), atMinutes(TODAY, 1395));
+});
+
+it("snaps the block's top once, not the pointer first", () => {
+	const drop = dropOf(drag(plannedAt(atMinutes(TODAY, 840)), "grid", 7), time(TODAY, minutesUnder(608)), NOW);
+	assert.equal(drop.kind === "plan" && drop.plan.start, atMinutes(TODAY, 600));
+});
+
+it("never starts at 24:00: the day's last step is 23:45", () => {
+	for (const minutes of [1433, 1440])
+		assert.deepEqual(dropOf(drag(open, "menu"), time(TODAY, minutes), NOW), {
+			kind: "plan",
+			task: open,
+			plan: { start: atMinutes(TODAY, 1425), minutes: 30 },
+		});
+	const automation = waiting(atMinutes(TOMORROW, 600));
+	assert.deepEqual(dropOf(drag(automation), time(TODAY, 1440), NOW), {
+		kind: "next",
+		automation,
+		next: atMinutes(TODAY, 1425),
+	});
 });
 
 it("does nothing at the same time again", () => {

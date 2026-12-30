@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { atMinutes, daysFrom } from "../dates.ts";
-import { DEFAULT_MINUTES, HOUR, minutesAt, resized, STEP, segmentsOf, yOf } from "../geometry.ts";
+import { boxOf, DEFAULT_MINUTES, HOUR, minutesAt, minutesUnder, resized, STEP, segmentsOf, yOf } from "../geometry.ts";
 
 process.env.TZ = "Europe/Berlin";
 
@@ -10,13 +10,25 @@ const SPRING = new Date(2027, 2, 28);
 const AUTUMN = new Date(2027, 9, 31);
 const DAY = new Date(2027, 0, 5);
 
-it("has hours of 48 px, steps of 15 minutes and plans of 30", () => {
-	assert.deepEqual([HOUR, STEP, DEFAULT_MINUTES], [48, 15, 30]);
-	assert.deepEqual([0, 15, 90, 1440].map(yOf), [0, 12, 72, 1152]);
+it("has hours of 60 px, steps of 15 minutes and plans of 30", () => {
+	assert.deepEqual([HOUR, STEP, DEFAULT_MINUTES], [60, 15, 30]);
+	assert.deepEqual([0, 15, 90, 1440].map(yOf), [0, 15, 90, 1440]);
 });
 
 it("finds the nearest step under the pointer, never off the day", () => {
-	assert.deepEqual([-10, -1, 0, 5, 7, 47, 48 * 24, 9999].map(minutesAt), [0, 0, 0, 0, 15, 60, 1425, 1425]);
+	assert.deepEqual([-10, -1, 0, 7, 8, 52, 53, 1440, 9999].map(minutesAt), [0, 0, 0, 0, 15, 45, 60, 1425, 1425]);
+});
+
+it("reads the minutes under the pointer as they are, within the day", () => {
+	assert.deepEqual([-5, 0, 607, 1440, 1500].map(minutesUnder), [0, 0, 607, 1440, 1440]);
+});
+
+it("draws a block 1 px inside its time, at least 18 px tall", () => {
+	assert.deepEqual(boxOf({ from: 600, to: 630 }), { top: 601, height: 28 });
+	assert.deepEqual(boxOf({ from: 600, to: 615 }), { top: 601, height: 18 });
+	assert.deepEqual(boxOf({ from: 600, to: 620 }), { top: 601, height: 18 });
+	assert.deepEqual(boxOf({ from: 600, to: 621 }), { top: 601, height: 19 });
+	assert.deepEqual(boxOf({ from: 0, to: 1440 }), { top: 1, height: 1438 });
 });
 
 it("draws a plan on its day alone", () => {

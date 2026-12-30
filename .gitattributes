@@ -1,2 +1,4 @@
 # plain's files as they are, on every system
 pig/vendor/** text eol=lf
+# the Automation plugin's contract as it is, on every system
+calendar/vendor/** text eol=lf

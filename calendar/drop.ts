@@ -9,12 +9,14 @@ import type { AutomationItem, Item, TaskItem } from "./items.ts";
 export const SOONEST = 60_000;
 /** Where a task without a time lands on a day of the month view: 09:00. */
 const MORNING = 9 * 60;
+/** The last start of a day: 24:00 is the next one's. */
+const LAST = 24 * 60 - STEP;
 
 /** What is dragged and from where; `grab`: how many minutes below its start it was taken. */
 export type Dragged = { readonly item: Item; readonly from: "menu" | "grid" | "board"; readonly grab: number };
 
 export type Target =
-	/** The hour grid, at the pointer. */
+	/** The hour grid, at the pointer; `minutes` as they are (`minutesUnder`), since the start is what snaps. */
 	| { readonly kind: "time"; readonly day: Date; readonly minutes: number }
 	/** A day of the month view. */
 	| { readonly kind: "day"; readonly day: Date }
@@ -48,11 +50,12 @@ export function dropOf(dragged: Dragged, target: Target, now: number): Drop {
 }
 
 /**
- * Where the start lands: on a step of the grid (the day before, if it was grabbed that far down), or on a day of the
- * month at the time it had.
+ * Where the start lands: on the step of the grid nearest to it (the day before, if it was grabbed that far down), or on
+ * a day of the month at the time it had.
  */
 function startAt(target: Exclude<Target, { kind: "menu" }>, grab: number, had: number | undefined): number {
-	if (target.kind === "time") return atMinutes(target.day, Math.round((target.minutes - grab) / STEP) * STEP);
+	if (target.kind === "time")
+		return atMinutes(target.day, Math.min(Math.round((target.minutes - grab) / STEP) * STEP, LAST));
 	return had === undefined ? atMinutes(target.day, MORNING) : onDay(target.day, had);
 }
 

@@ -22,6 +22,22 @@ export function sameDay(a: Date, b: Date): boolean {
 	return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
+export function sameMonth(a: Date, b: Date): boolean {
+	return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+}
+
+export function isWeekend(date: Date): boolean {
+	return date.getDay() === 0 || date.getDay() === 6;
+}
+
+/** The week's number as ISO 8601 has it, 1 to 53: from Monday, and week 1 holds the year's first Thursday. */
+export function isoWeek(date: Date): number {
+	const thursday = addDays(mondayOf(date), 3);
+	// Days are counted in UTC, where each has 24 hours.
+	const day = Date.UTC(thursday.getFullYear(), thursday.getMonth(), thursday.getDate());
+	return Math.floor((day - Date.UTC(thursday.getFullYear(), 0, 1)) / (7 * 86_400_000)) + 1;
+}
+
 /** The seven days of `date`'s week, from Monday. */
 export function weekOf(date: Date): readonly Date[] {
 	return daysFrom(mondayOf(date), 7);

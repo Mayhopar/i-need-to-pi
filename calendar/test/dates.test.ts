@@ -6,8 +6,11 @@ import {
 	atMinutes,
 	dayKey,
 	daysFrom,
+	isoWeek,
+	isWeekend,
 	monthGrid,
 	sameDay,
+	sameMonth,
 	startOfDay,
 	wallMinutes,
 	weekOf,
@@ -48,6 +51,31 @@ it("tells the same day by year, month and day", () => {
 	assert.equal(sameDay(new Date(2027, 0, 5), new Date(2027, 0, 6)), false);
 	assert.equal(sameDay(new Date(2027, 0, 5), new Date(2027, 1, 5)), false);
 	assert.equal(sameDay(new Date(2027, 0, 5), new Date(2028, 0, 5)), false);
+});
+
+it("tells the same month by year and month", () => {
+	assert.equal(sameMonth(new Date(2027, 0, 1), new Date(2027, 0, 31, 23, 59)), true);
+	assert.equal(sameMonth(new Date(2027, 0, 31), new Date(2027, 1, 1)), false);
+	assert.equal(sameMonth(new Date(2027, 0, 5), new Date(2028, 0, 5)), false);
+});
+
+it("has weekends on Saturday and Sunday", () => {
+	const week = weekOf(new Date(2027, 2, 22));
+	assert.deepEqual(week.map(isWeekend), [false, false, false, false, false, true, true]);
+});
+
+it("counts weeks as ISO 8601 does, over the turn of the year and the clock changes", () => {
+	for (const [day, week] of [
+		[new Date(2026, 11, 30), 53],
+		[new Date(2027, 0, 3, 23, 59), 53],
+		[new Date(2027, 0, 4), 1],
+		[new Date(2024, 11, 30), 1],
+		[new Date(2027, 2, 28), 12],
+		[new Date(2027, 2, 29), 13],
+		[new Date(2027, 9, 31), 43],
+		[new Date(2027, 10, 1), 44],
+	] as const)
+		assert.equal(isoWeek(day), week, dayKey(day));
 });
 
 it("has weeks from Monday, for a Monday and for a Sunday", () => {

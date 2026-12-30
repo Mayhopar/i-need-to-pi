@@ -27,3 +27,17 @@ export function lanesOf(blocks: readonly Block[]): ReadonlyMap<string, Lane> {
 	close();
 	return result;
 }
+
+/** The pixels kept free at a day's sides, and between two lanes. */
+const INSET = 2;
+const GAP = 2;
+
+/** Where a block stands across its day, as CSS; without a lane it takes the whole width. */
+export function laneStyle(lane: Lane | undefined): { readonly left: string; readonly width: string } {
+	const track = `(100% - ${2 * INSET}px)`;
+	if (lane === undefined || lane.lanes <= 1) return { left: `${INSET}px`, width: `calc${track}` };
+	return {
+		left: `calc(${INSET}px + ${lane.lane} * ${track} / ${lane.lanes})`,
+		width: `calc(${track} / ${lane.lanes} - ${GAP}px)`,
+	};
+}
