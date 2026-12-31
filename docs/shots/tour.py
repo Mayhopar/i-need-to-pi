@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the README's moving pictures of the films `shots.e2e.ts` took: `docs/tour.gif`, the whole tour, and short ones
-of one thing each, `docs/browser.webp` and `docs/unread.webp`. `python3 tour.py browser unread` makes only those named.
+of one thing each, `docs/browser.webp`, `docs/unread.webp` and `docs/limits.webp`. `python3 tour.py browser unread` makes only those named.
 
 A frame of the film is the page whole. Here it gets the Mac app's controls and stands as a window on the meadow, with
 the pointer drawn where it was: that is the scene. The camera the frame names sees the scene whole or a part of it
@@ -291,8 +291,8 @@ def film_of(name: str) -> dict:
 
 def cut(name: str) -> dict:
     """The frames of the picture `name`: a film of its own, or a part of the tour's."""
-    if name == "browser":
-        return film_of("browser")
+    if name in ("browser", "limits"):
+        return film_of(name)
     tour = film_of("film")
     frames = tour["frames"]
     if name == "unread":
@@ -376,5 +376,5 @@ def make(name: str) -> None:
 
 
 if __name__ == "__main__":
-    for each in sys.argv[1:] or ["tour", "browser", "unread"]:
+    for each in sys.argv[1:] or ["tour", "browser", "unread", "limits"]:
         make(each) if each == "tour" else short(each)

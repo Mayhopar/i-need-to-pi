@@ -5,10 +5,10 @@
 // kept free) at twice the size; `frame.py` beside this file then draws the Mac app's window around them and writes
 // `docs/*.png`.
 //
-// Two cases film: a tour, and a comment on a page in Browser. They work the page as a person would and take a frame
-// after each step (`film-*.png` and `browser-*.png`, with `film.json` and `browser.json`: how long each shows, where
-// the pointer was, the caption and how close the camera is). `tour.py` makes `docs/tour.gif` of them, and the README's
-// short ones, `docs/browser.webp` and `docs/unread.webp`.
+// Three cases film: a tour, the limits, and a comment on a page in Browser. They work the page as a person would and
+// take a frame after each step (`film-*.png`, `limits-*.png` and `browser-*.png`, with `film.json`, `limits.json` and
+// `browser.json`: how long each shows, where the pointer was, the caption and how close the camera is). `tour.py` makes
+// `docs/tour.gif` of them, and the README's short ones, `docs/browser.webp`, `docs/unread.webp` and `docs/limits.webp`.
 //
 // Nothing of the bundle is changed: it is copied to a temporary folder, and there the Limits worker is given two
 // made-up accounts to report (the real one asks Anthropic and OpenAI with the accounts signed in to Pi).
@@ -623,21 +623,34 @@ ${before}`,
 		const caption = (title: string, text: string, camera: Camera = whole, ease = false) => {
 			scene = { title, text, camera, ease };
 		};
-		/** The pointer eased to (`x`, `y`) over `ms`, a frame each 60 ms. */
-		const glide = async (x: number, y: number, ms = 480) => {
+		/**
+		 * The pointer eased to (`x`, `y`) over `ms`, a frame each 60 ms. With `to` the camera goes there along with it, a
+		 * frame each 40 ms: it grows by the same part of itself each time, around one point. The pointer may set out later
+		 * than the camera, once `late` of the way is done.
+		 */
+		const glide = async (x: number, y: number, ms = 480, to?: Camera, late = 0) => {
 			const from = at;
-			const steps = Math.max(2, Math.round(ms / 60));
+			const { camera: seen } = scene;
+			const every = to === undefined ? 60 : 40;
+			const steps = Math.max(2, Math.round(ms / every));
+			const ease = (part: number) => part * part * (3 - 2 * part);
 			for (let step = 1; step <= steps; step++) {
-				const part = step / steps;
-				const eased = part * part * (3 - 2 * part);
-				at = { x: from.x + (x - from.x) * eased, y: from.y + (y - from.y) * eased };
+				const eased = ease(step / steps);
+				const gone = ease(Math.max(0, (step / steps - late) / (1 - late)));
+				at = { x: from.x + (x - from.x) * gone, y: from.y + (y - from.y) * gone };
+				if (to !== undefined) {
+					const zoom = seen.zoom * (to.zoom / seen.zoom) ** eased;
+					const way = (1 / zoom - 1 / seen.zoom) / (1 / to.zoom - 1 / seen.zoom);
+					const between = (a: number, b: number) => a + (b - a) * way;
+					scene = { ...scene, camera: { x: between(seen.x, to.x), y: between(seen.y, to.y), zoom }, ease: false };
+				}
 				await page.browser.call("Input.dispatchMouseEvent", {
 					type: "mouseMoved",
 					...at,
 					...(down ? { button: "left", buttons: 1 } : {}),
 				});
 				await pause(30);
-				await take(60, { moving: true });
+				await take(every, { moving: true });
 			}
 		};
 		const onto = async (expression: string, ms?: number, dx = 0, dy = 0) => {
@@ -922,6 +935,44 @@ ${before}`,
 		await wear("light");
 		await take(2000);
 		await wear("dark");
+		await end();
+	});
+
+	it("the limits, filmed from the whole window and back", async () => {
+		const { take, caption, glide, put, end } = filming("limits");
+		await size(FILM);
+		await scheme("dark");
+		await open("build", "Want me to remove it?");
+		await waitFor("[data-limits-ring]");
+		const rest = { x: 800, y: 500 };
+		await put(rest.x, rest.y);
+		await pause(500);
+		// The scene as the camera sees it whole, named by the page's px at the picture's left and top.
+		const all: Camera = { x: -96, y: -52.8, zoom: 1 };
+		const foot: Camera = { x: -44, y: FILM.height - 397, zoom: 2.4 };
+		const ring = async (provider: string) => {
+			const { x, y, width, height } = (await box(`[data-limits-ring="${provider}"]`))!;
+			return { x: x + width / 2 + 4, y: y + height / 2 + 5 };
+		};
+		caption("Limits", "How much of your Claude and Codex plans is used", all);
+		await take(1300);
+		const claude = await ring("anthropic");
+		await glide(claude.x, claude.y, 1000, foot);
+		await waitFor("[data-limits-card]");
+		await pause(450);
+		await take(2000);
+		// From one ring to the next in one step: on the way one card fades over the other.
+		const codex = await ring("openai-codex");
+		await put(codex.x, codex.y);
+		await page.browser.wait(
+			`(() => { const cards = [...document.querySelectorAll('[data-limits-card]')]; return cards.length === 1 && cards[0].innerText.includes('Codex'); })()`,
+		);
+		await pause(450);
+		await take(1900);
+		// Back to where it began: the camera first, the card still there, then the pointer, and the card goes. The last
+		// frame is the first one, so it starts again unseen.
+		await glide(rest.x, rest.y, 1240, all, 0.3);
+		await waitGone("[data-limits-card]");
 		await end();
 	});
 

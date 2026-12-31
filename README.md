@@ -109,10 +109,7 @@ It changes while they work. Green is done, red went wrong. Click a card to see w
 
 **How much of your Claude and Codex plans is used, before you run out.**
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/limits-light.png">
-  <img src="docs/limits-dark.png" width="480" alt="Claude's limits: 34% of the session, 72% of the week, and when each starts again">
-</picture>
+![The camera goes to the rings at the sidebar's foot. Pointed at, they show Claude's and Codex's limits, and it goes back to the whole window](docs/limits.webp)
 
 A ring for each plan at the bottom of the sidebar. Amber from 70%, red from 90%. Point at it to see when it starts again.
 
