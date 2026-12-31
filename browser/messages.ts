@@ -86,7 +86,7 @@ export const messages = browserPlugin.messages({
 		comment: "Comment",
 		commentHint: "What should change here?",
 		footComment: "Click what you mean, or drag around it.",
-		footCommentShort: "Click or drag on the page.",
+		footCommentShort: "Click or drag.",
 		send: "Send to Pi",
 		sending: "Sending…",
 		sent: "Sent to Pi.",

@@ -87,8 +87,8 @@ export function Said({
 			return (
 				<Calm hint={t("downloadingHint")} title={t("downloading")}>
 					<Meter.Root aria-label={t("progress")} className={styles.progress} value={percent}>
-						<Meter.Track>
-							<Meter.Indicator />
+						<Meter.Track className={styles.track}>
+							<Meter.Indicator className={styles.done} />
 						</Meter.Track>
 					</Meter.Root>
 				</Calm>
