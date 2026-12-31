@@ -5,18 +5,15 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { addDays, addMonths, dayKey, isWeekend, monthGrid } from "../dates.ts";
 import { titleOf } from "../views.ts";
-import { ahead, has, itemOf, MENU, openWorld, PANE, SKIP, type World } from "./world.ts";
+import { ahead, GRID, handsOn, has, itemOf, LIT, MENU, openWorld, PANE, SKIP, WIDE, type World } from "./world.ts";
 
-const GRID = `${PANE} [data-calendar-grid]`;
-/** A window whose pane has the menu at the left. */
-const WIDE = { width: 2800, height: 900, phone: false } as const;
 const DAY = `${GRID} [data-calendar-day]`;
-const LIT = "[data-lit]";
 /** "+N more", in a day: what is last there and is no entry. */
 const MORE = ":last-child:not(:first-child, [data-calendar-item])";
 
 describe("the month", { skip: SKIP }, () => {
 	let world: World;
+	const { count, key, leave, look, remove, scheme, sticksOut, style, waitCount } = handsOn(() => world);
 
 	before(async () => {
 		world = await openWorld({ bundle: "looks", viewport: WIDE });
@@ -26,20 +23,11 @@ describe("the month", { skip: SKIP }, () => {
 	beforeEach(async () => {
 		await leave();
 		await world.open();
-		await focusPane();
-		await key("m");
+		await look("m");
 		await waitCount(DAY, 42);
 	});
 	after(() => world?.close());
 
-	const count = (selector: string) =>
-		world.browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
-	const waitCount = (selector: string, wanted: number) =>
-		world.browser.wait(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${wanted}`);
-	const style = (selector: string, ...names: string[]) =>
-		world.browser.evaluate<string[]>(
-			`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((n) => s.getPropertyValue(n)); })()`,
-		);
 	const days = () =>
 		world.browser.evaluate<string[]>(
 			`[...document.querySelectorAll('${DAY}')].map((day) => day.dataset.calendarDay)`,
@@ -47,30 +35,12 @@ describe("the month", { skip: SKIP }, () => {
 	const viewIs = (view: string) =>
 		world.browser.wait(`document.querySelector('${GRID}').dataset.calendarView === "${view}"`);
 	const onDay = (at: number | Date) => `${GRID} [data-calendar-day="${dayKey(new Date(at))}"]`;
-	const leave = () => world.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
-	const focusPane = () => world.browser.evaluate(`document.querySelector('${GRID}').parentElement.focus()`);
-	const key = async (name: string, modifiers = 0) => {
-		const event = { key: name, windowsVirtualKeyCode: name.toUpperCase().charCodeAt(0), modifiers };
-		const text = modifiers === 0 ? { text: name } : {};
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...text });
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
-	};
-	/** Tab, or with Shift (8) back. */
-	const tab = async (modifiers: number) => {
-		const event = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers };
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
-	};
 	/** The words of a day's entries, and of "+N more". */
 	const wordsOf = (day: string) =>
 		world.browser.evaluate<string[]>(
 			`[...document.querySelectorAll('${day} [data-calendar-item], ${day} > ${MORE}')].map((e) => e.textContent)`,
 		);
 	const plan = (at: number, minutes = 30) => ({ plan: { start: at, minutes } });
-	/** Removes what a case planned, so that the next finds the days as they were. */
-	const remove = async (...tasks: Awaited<ReturnType<World["task"]>>[]) => {
-		for (const task of tasks) await world.onBoard((board, ctx) => board.remove({ task }, ctx));
-	};
 	/** Five tasks on the day of `at`, from the first hour on. */
 	const five = async (at: number) => {
 		const tasks = [];
@@ -83,13 +53,12 @@ describe("the month", { skip: SKIP }, () => {
 	it("M1 looks as the picture of the owner's Calendar app", async () => {
 		const { browser } = world;
 		await browser.click(`[data-calendar-heading="${dayKey(addDays(new Date(), 2))}"]`);
-		for (const scheme of ["light", "dark"] as const) {
-			await browser.colorScheme(scheme);
-			await browser.wait(`matchMedia("(prefers-color-scheme: ${scheme})").matches`);
+		for (const theme of ["light", "dark"] as const) {
+			await scheme(theme);
 			await leave();
 			await waitCount(LIT, 0);
 			await browser.evaluate("new Promise((done) => setTimeout(done, 300))");
-			await world.shotOfPane(`month-${scheme}`);
+			await world.shotOfPane(`month-${theme}`);
 			// "Two" is hidden: its day says so.
 			const two = `${MENU} [data-calendar-heading="${dayKey(addDays(new Date(), 3))}"]`;
 			await browser.wait(has(two));
@@ -99,7 +68,7 @@ describe("the month", { skip: SKIP }, () => {
 			await world.hover("[data-test-two]");
 			await waitCount(`${DAY} > ${MORE}${LIT}`, 1);
 			await browser.evaluate("new Promise((done) => setTimeout(done, 300))");
-			await world.shotOfPane(`month-hover-${scheme}`);
+			await world.shotOfPane(`month-hover-${theme}`);
 		}
 		await browser.colorScheme("light");
 		world.clean();
@@ -318,13 +287,11 @@ describe("the month", { skip: SKIP }, () => {
 		await browser.wait(`document.querySelector('${MENU}').getBoundingClientRect().width === 420`);
 		assert.equal(await count(DAY), 42);
 		const wrong = await browser.evaluate<string[]>(
-			`(() => { const pane = document.querySelector('${PANE}'); const { left, right } = pane.getBoundingClientRect(); ` +
-				`const wider = [pane, ...pane.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < left - 0.5 || r.right > right + 0.5); }); ` +
-				`const cut = [...document.querySelectorAll('${DAY}')].filter((e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth); ` +
+			`(() => { const cut = [...document.querySelectorAll('${DAY}')].filter((e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth); ` +
 				`const narrow = [...document.querySelectorAll('${DAY} > ${MORE}')].filter((e) => { const words = document.createRange(); words.selectNodeContents(e); return words.getBoundingClientRect().right > e.getBoundingClientRect().right; }); ` +
-				"return [...wider, ...cut, ...narrow].map((e) => e.outerHTML.slice(0, 120)); })()",
+				"return [...cut, ...narrow].map((e) => e.outerHTML.slice(0, 120)); })()",
 		);
-		assert.deepEqual(wrong, []);
+		assert.deepEqual([...(await sticksOut()), ...wrong], []);
 		await browser.evaluate("new Promise((done) => setTimeout(done, 300))");
 		await world.shotOfPane("month-narrow-light");
 		const [grid, menu] = [await browser.box(GRID), await browser.box(MENU)];
@@ -374,7 +341,7 @@ describe("the month", { skip: SKIP }, () => {
 		const covered: string[] = [];
 		for (const modifiers of [0, 8])
 			for (let step = 1; step < 42; step++) {
-				await tab(modifiers);
+				await key("Tab", modifiers);
 				covered.push(
 					...(await browser.evaluate<string[]>(
 						`(() => { const day = document.activeElement; const [r, head, room] = [day, ${month}.firstElementChild, ${month}].map((e) => e.getBoundingClientRect()); return day.matches('${DAY}') && r.top >= head.bottom - 1 && r.bottom <= room.bottom + 1 ? [] : [day.dataset.calendarDay + ": " + r.top + " to " + r.bottom]; })()`,

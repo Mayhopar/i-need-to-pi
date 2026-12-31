@@ -16,9 +16,8 @@ const SHOTS = process.env.TASKS_SHOTS;
 const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1"),
 	import("@earendil-works/pi-roam/v1/testing"),
-	import("@earendil-works/pi-roam/v1/server"),
-	import("@earendil-works/pi-roam/v1/sessions"),
 	import("../contract.ts"),
+	import("./kit.ts"),
 ]).catch(() => null);
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
 
@@ -33,7 +32,7 @@ const LENGTH = '[aria-label="Length"]';
 
 for (const look of ["desktop", "phone"] as const) {
 	describe(`a task planned from its form (${look})`, { skip }, () => {
-		const [v1, testing, server, sessions, contract] = kit!;
+		const [v1, testing, contract, { makeSession, pick }] = kit!;
 		const context = v1.BACKGROUND_CONTEXT;
 		let page: Awaited<ReturnType<typeof testing.openPage>>;
 		type Ctx = Parameters<Parameters<typeof page.server.host.root>[0]>[0];
@@ -76,14 +75,7 @@ for (const look of ["desktop", "phone"] as const) {
 		};
 		const pickLength = async (label: string) => {
 			await page.browser.click(LENGTH);
-			const option = `[...document.querySelectorAll('[role="option"]')].find((o) => o.checkVisibility() && o.textContent === ${JSON.stringify(label)})`;
-			await page.browser.wait(`${option} !== undefined`);
-			await page.browser.evaluate(`${option}.setAttribute("data-test-option", "")`);
-			await page.browser.settled("[data-test-option]");
-			await page.browser.click("[data-test-option]");
-			await page.browser.wait(
-				`[...document.querySelectorAll('[role="option"]')].every((o) => !o.checkVisibility())`,
-			);
+			await pick(page, label);
 			assert.equal(await length(), label);
 		};
 		const clean = () => {
@@ -102,22 +94,7 @@ for (const look of ["desktop", "phone"] as const) {
 				context,
 			);
 			await page.browser.call("Emulation.setTimezoneOverride", { timezoneId: ZONE });
-			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
-			const provider = await testing.testModelProvider(
-				page.server,
-				{ workspace: pi, by: page.as, script: ["Here."] },
-				context,
-			);
-			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
-			const session = await page.server.host.root(async (root) => {
-				const made = await server.makeWorkspace(
-					await root.get(server.Things, {}),
-					sessions.SessionWorkspace,
-					{ workspace: pi, name: "Plan", input: { model }, by: { kind: "person", person: page.as.person } },
-					root,
-				);
-				return made.workspace;
-			}, context);
+			const session = await makeSession(page, "Plan", "Here.");
 			address = `/at/w/${session}/-/~side/local.tasks.pane?app=pi.coding.app`;
 		});
 		beforeEach(async () => {

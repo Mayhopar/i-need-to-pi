@@ -7,26 +7,51 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { TaskId } from "../../tasks/contract.ts";
 import { addDays, dayKey } from "../dates.ts";
 import type { AutomationId } from "../vendor/automation/contract.ts";
-import { ahead, has, itemOf, MENU, openWorld, PANE, SKIP, says, type World } from "./world.ts";
+import {
+	AREA,
+	ahead,
+	GHOST,
+	GRID,
+	handsOn,
+	has,
+	itemOf,
+	MENU,
+	onDay,
+	openWorld,
+	PAINTED,
+	PANE,
+	type Point,
+	SELECTED,
+	SKIP,
+	says,
+	WIDE,
+	type World,
+	wait,
+} from "./world.ts";
 
-const GRID = `${PANE} [data-calendar-grid]`;
-/** A window whose pane has the menu at the left. */
-const WIDE = { width: 2800, height: 900, phone: false } as const;
-const GHOST = "[data-calendar-ghost]";
 const FOLLOWER = "[data-calendar-follower]";
 const DRAGGED = "[data-calendar-dragged]";
-const SELECTED = "[data-calendar-selected]";
 const ERROR = "[data-calendar-error]";
 const TO_PLAN = '[data-calendar-section="toPlan"]';
-/** In the page: what scrolls the hours. */
-const AREA = 'document.querySelector("[data-calendar-axis]").parentElement.parentElement';
-/** In the page: the next frame is drawn. */
-const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
-
-type Point = { readonly x: number; readonly y: number };
-
 describe("dragging on the calendar", { skip: SKIP }, () => {
 	let world: World;
+	const {
+		at,
+		cardOf,
+		count,
+		finger,
+		leave,
+		look,
+		middle,
+		mouse,
+		pull,
+		release,
+		remove,
+		scheme,
+		scrollTo,
+		style,
+		waitCount,
+	} = handsOn(() => world);
 
 	before(async () => {
 		world = await openWorld({ bundle: "looks", viewport: WIDE });
@@ -34,7 +59,7 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 	});
 	/** Seven days from today, from about 07:00, the pointer nowhere. */
 	beforeEach(async () => {
-		await mouse("mouseMoved", { x: 5, y: 5 }, 0);
+		await leave();
 		await world.open();
 		await look("7");
 		await waitCount("[data-calendar-day]", 7);
@@ -42,62 +67,8 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 	});
 	after(() => world?.close());
 
-	const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-	const count = (selector: string) =>
-		world.browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
-	const waitCount = (selector: string, wanted: number) =>
-		world.browser.wait(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${wanted}`);
-	const style = (selector: string, ...names: string[]) =>
-		world.browser.evaluate<string[]>(
-			`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((n) => s.getPropertyValue(n)); })()`,
-		);
-	const scrollTo = (top: number) => world.browser.evaluate(`void (${AREA}.scrollTop = ${top})`);
-	const key = async (name: string) => {
-		const event = { key: name, windowsVirtualKeyCode: name.toUpperCase().charCodeAt(0), text: name };
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
-	};
-	const look = async (name: string) => {
-		await world.browser.evaluate(`document.querySelector('${GRID}').parentElement.focus()`);
-		await key(name);
-	};
-	const mouse = (type: string, { x, y }: Point, buttons: 0 | 1) =>
-		world.browser.call("Input.dispatchMouseEvent", {
-			type,
-			x,
-			y,
-			buttons,
-			button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
-			clickCount: type === "mouseMoved" ? 0 : 1,
-		});
-	const onDay = (days: number) => `${GRID} [data-calendar-day="${dayKey(new Date(ahead(days, 0)))}"]`;
-	/** Where `hours` of a day are in the window. */
-	const at = async (days: number, hours: number): Promise<Point> => {
-		const { x, y, width } = await world.browser.box(onDay(days));
-		return { x: Math.round(x + width / 2), y: Math.round(y + hours * 60) };
-	};
-	const middle = async (selector: string): Promise<Point> => {
-		await world.browser.wait(has(selector));
-		const { x, y, width, height } = await world.browser.box(selector);
-		return { x: x + width / 2, y: y + height / 2 };
-	};
-	/** Presses at `from` long enough for a drag and goes to `to`, the button still down. */
-	const pull = async (from: Point, to: Point, rest = 200) => {
-		await mouse("mouseMoved", from, 0);
-		await mouse("mousePressed", from, 1);
-		await wait(rest);
-		for (let step = 1; step <= 5; step++)
-			await mouse(
-				"mouseMoved",
-				{ x: from.x + ((to.x - from.x) * step) / 5, y: from.y + ((to.y - from.y) * step) / 5 },
-				1,
-			);
-	};
 	const wheel = ({ x, y }: Point, deltaY: number) =>
 		world.browser.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, buttons: 1, deltaX: 0, deltaY });
-	const finger = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Point[]) =>
-		world.browser.call("Input.dispatchTouchEvent", { type, touchPoints });
-	const release = (point: Point) => mouse("mouseReleased", point, 0);
 	const ghostAt = async (days: number) => {
 		const [column, ghost] = [
 			await world.browser.box(onDay(days)),
@@ -105,8 +76,6 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 		];
 		return { top: Math.round(ghost.y - column.y), height: ghost.height, left: ghost.x - column.x };
 	};
-	const cardOf = async (task: TaskId) =>
-		(await world.onBoard((board, ctx) => board.list({}, ctx))).find(({ id }) => id === task);
 	/** Waits until the server has `task` planned like this. */
 	const planned = async (task: TaskId, start: number | undefined, minutes = 30) => {
 		const wanted = start === undefined ? undefined : { start, minutes };
@@ -126,9 +95,6 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 	};
 	/** Takes an automation off the calendar. */
 	const pause = (thing: AutomationId) => world.editAutomation(thing, (edit, ctx) => edit.pause({}, ctx));
-	const remove = async (...tasks: TaskId[]) => {
-		for (const task of tasks) await world.onBoard((board, ctx) => board.remove({ task }, ctx));
-	};
 	/** Nothing of a drag is left, and it opened and selected nothing. */
 	const over = async () => {
 		await waitCount(`${GHOST}, ${FOLLOWER}, ${DRAGGED}`, 0);
@@ -148,19 +114,18 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 		await browser.evaluate(
 			`[...document.querySelectorAll('${MENU} [data-calendar-item]')].find((row) => row.textContent.includes("Dark mode")).setAttribute("data-test-dark", "")`,
 		);
-		for (const scheme of ["light", "dark"] as const) {
-			await browser.colorScheme(scheme);
-			await browser.wait(`matchMedia("(prefers-color-scheme: ${scheme})").matches`);
+		for (const theme of ["light", "dark"] as const) {
+			await scheme(theme);
 			const [row, hours] = [await middle("[data-test-dark]"), await at(2, 14.6)];
 			const menu = { x: row.x - 60, y: row.y + 220 };
 			await pull(row, menu);
 			await browser.wait(has(FOLLOWER));
 			await wait(250);
-			await world.shotOfPane(`drag-ghost-${scheme}`);
+			await world.shotOfPane(`drag-ghost-${theme}`);
 			await mouse("mouseMoved", hours, 1);
 			await browser.wait(has(GHOST));
 			await wait(250);
-			await world.shotOfPane(`drag-preview-${scheme}`);
+			await world.shotOfPane(`drag-preview-${theme}`);
 			await browser.escape();
 			await release(hours);
 			await over();

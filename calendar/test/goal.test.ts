@@ -9,19 +9,30 @@ import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { Card, Plan, TaskId } from "../../tasks/contract.ts";
 import { addDays, dayKey } from "../dates.ts";
 import type { AutomationId } from "../vendor/automation/contract.ts";
-import { ahead, has, itemOf, MENU, openWorld, PANE, SKIP, says, type World } from "./world.ts";
+import {
+	ahead,
+	GHOST,
+	GRID,
+	handsOn,
+	has,
+	itemOf,
+	LIT,
+	MENU,
+	onDay,
+	openWorld,
+	PANE,
+	type Point,
+	SKIP,
+	says,
+	type World,
+	wait,
+} from "./world.ts";
 
-const GRID = `${PANE} [data-calendar-grid]`;
 const TO_PLAN = `${MENU} [data-calendar-section="toPlan"]`;
 const PLANNED = `${MENU} [data-calendar-section="planned"]`;
-const GHOST = "[data-calendar-ghost]";
-const LIT = "[data-lit]";
 const CALENDAR = "local.calendar.pane";
 const TASKS = "local.tasks.pane";
 
-type Point = { readonly x: number; readonly y: number };
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** Waits until `read` answers `wanted`; fails with what it answers instead. */
 const becomes = async (read: () => Promise<unknown>, wanted: unknown) => {
 	for (const until = Date.now() + 15_000; ; await wait(50)) {
@@ -30,72 +41,22 @@ const becomes = async (read: () => Promise<unknown>, wanted: unknown) => {
 		if (Date.now() > until) assert.deepEqual(now, wanted);
 	}
 };
-const onDay = (days: number) => `${GRID} [data-calendar-day="${dayKey(new Date(ahead(days, 0)))}"]`;
-
-/** What the tests do with the page of a world. */
-function handsOn({ browser }: World) {
-	const mouse = (type: string, { x, y }: Point, buttons: 0 | 1) =>
-		browser.call("Input.dispatchMouseEvent", {
-			type,
-			x,
-			y,
-			buttons,
-			button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
-			clickCount: type === "mouseMoved" ? 0 : 1,
-		});
-	const hands = {
-		waitCount: (selector: string, wanted: number) =>
-			browser.wait(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${wanted}`),
-		/** The pointer where it hovers nothing. */
-		leave: async () => {
-			await mouse("mouseMoved", { x: 5, y: 5 }, 0);
-			await hands.waitCount(LIT, 0);
-		},
-		/** Chooses a view by its key. */
-		look: async (name: string) => {
-			await browser.evaluate(`document.querySelector('${GRID}').parentElement.focus()`);
-			const event = { key: name, windowsVirtualKeyCode: name.toUpperCase().charCodeAt(0), text: name };
-			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
-			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
-		},
-		scrollTo: (top: number) =>
-			browser.evaluate(
-				`void (document.querySelector("[data-calendar-axis]").parentElement.parentElement.scrollTop = ${top})`,
-			),
-		/** Where `hours` of a day are in the window. */
-		at: async (days: number, hours: number): Promise<Point> => {
-			const { x, y, width } = await browser.box(onDay(days));
-			return { x: Math.round(x + width / 2), y: Math.round(y + hours * 60) };
-		},
-		middle: async (selector: string): Promise<Point> => {
-			await browser.wait(has(selector));
-			const { x, y, width, height } = await browser.box(selector);
-			return { x: x + width / 2, y: y + height / 2 };
-		},
-		/** Drags with the pointer: `rest` before it moves, `held` before it is let go. */
-		drag: async (from: Point, to: Point, held: () => Promise<unknown>, rest = 200) => {
-			await mouse("mouseMoved", from, 0);
-			await mouse("mousePressed", from, 1);
-			await wait(rest);
-			for (let step = 1; step <= 5; step++)
-				await mouse(
-					"mouseMoved",
-					{ x: from.x + ((to.x - from.x) * step) / 5, y: from.y + ((to.y - from.y) * step) / 5 },
-					1,
-				);
-			await held();
-			await mouse("mouseReleased", to, 0);
-		},
-	};
-	return hands;
-}
-
 describe("the calendar in the whole bundle", { skip: SKIP }, () => {
 	let world: World;
-	let hands: ReturnType<typeof handsOn>;
+	const hands = handsOn(() => world);
+	/** The pointer where nothing is lit by it. */
+	const leave = async () => {
+		await hands.leave();
+		await hands.waitCount(LIT, 0);
+	};
+	/** Drags with the pointer: `rest` before it moves, `held` before it is let go. */
+	const drag = async (from: Point, to: Point, held: () => Promise<unknown>, rest?: number) => {
+		await hands.pull(from, to, rest);
+		await held();
+		await hands.release(to);
+	};
 	before(async () => {
 		world = await openWorld({ bundle: "looks", viewport: { width: 1800, height: 1600, phone: false } });
-		hands = handsOn(world);
 	});
 	after(() => world?.close());
 
@@ -134,7 +95,7 @@ describe("the calendar in the whole bundle", { skip: SKIP }, () => {
 
 	it("Z2 takes a card from the board through the calendar and off it again, and an automation to tomorrow", async () => {
 		const { browser, page, chat } = world;
-		const { at, drag, leave, look, middle, scrollTo, waitCount } = hands;
+		const { at, look, middle, scrollTo, waitCount } = hands;
 		const task: TaskId = await world.task("Paint the fence", { column: "review" });
 		const other = await world.task("Paint the fence");
 		const daily: AutomationId = await world.automation("Water the plants", { first: ahead(3, 9) });
@@ -249,14 +210,12 @@ describe("the pictures beside the owner's Calendar app", { skip: SKIP }, () => {
 
 	it("Z3 draws narrow, wide, month and hover, in light and dark, with no words over others", async () => {
 		const { browser } = world;
-		const { leave, look, scrollTo, waitCount } = handsOn(world);
-		/** What sticks out of the pane, and blocks of a day that lie over one another. */
-		const wrong = () =>
+		const { leave, look, scheme, scrollTo, sticksOut, waitCount } = handsOn(() => world);
+		/** Blocks of a day that lie over one another. */
+		const covering = () =>
 			browser.evaluate<string[]>(
-				`(() => { const pane = document.querySelector('${PANE}'); const { left, right } = pane.getBoundingClientRect(); ` +
-					`const wider = [...pane.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < left - 0.5 || r.right > right + 0.5); }); ` +
-					`const over = [...pane.querySelectorAll("[data-calendar-day]")].flatMap((day) => { const all = [...day.querySelectorAll("[data-calendar-item]")]; return all.filter((a, i) => all.slice(i + 1).some((b) => { const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]; return p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5; })); }); ` +
-					"return [...wider, ...over].map((e) => e.outerHTML.slice(0, 120)); })()",
+				`(() => { const over = [...document.querySelectorAll("[data-calendar-day]")].flatMap((day) => { const all = [...day.querySelectorAll("[data-calendar-item]")]; return all.filter((a, i) => all.slice(i + 1).some((b) => { const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]; return p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5; })); }); ` +
+					"return over.map((e) => e.outerHTML.slice(0, 120)); })()",
 			);
 		/** Words cut inside their first letter: too narrow for one and the dots. */
 		const cut = () =>
@@ -264,14 +223,13 @@ describe("the pictures beside the owner's Calendar app", { skip: SKIP }, () => {
 				`[...document.querySelectorAll('${GRID} [data-calendar-item] button span')].filter((e) => e.childElementCount === 0 && e.textContent && e.scrollWidth > e.clientWidth && e.clientWidth < 20 && getComputedStyle(e).visibility === "visible").map((e) => e.textContent)`,
 			);
 		const pictures = async (name: string) => {
-			for (const scheme of ["light", "dark"] as const) {
-				await browser.colorScheme(scheme);
-				await browser.wait(`matchMedia("(prefers-color-scheme: ${scheme})").matches`);
+			for (const theme of ["light", "dark"] as const) {
+				await scheme(theme);
 				// The colours ease from one scheme to the other.
 				await wait(400);
-				await world.shotOfPane(`${name}-${scheme}`);
+				await world.shotOfPane(`${name}-${theme}`);
 			}
-			assert.deepEqual(await wrong(), [], name);
+			assert.deepEqual([...(await sticksOut()), ...(await covering())], [], name);
 			assert.deepEqual(await cut(), [], name);
 		};
 		const week = `[data-calendar-heading="${dayKey(wednesday)}"]`;

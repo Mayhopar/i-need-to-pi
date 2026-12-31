@@ -14,7 +14,7 @@ import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, epochOf, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, epochOf, withTicks } from "@earendil-works/pi-roam/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -25,8 +25,8 @@ import {
 	owner,
 	TEST_MODEL_PROVIDER,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Board, type Column, type Plan, type TaskId } from "../../tasks/contract.ts";
-import { addDays, atMinutes } from "../dates.ts";
+import { Board, type Card, type Plan, type TaskId } from "../../tasks/contract.ts";
+import { addDays, atMinutes, dayKey } from "../dates.ts";
 import { type AutomationId, AutomationKind } from "../vendor/automation/contract.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -52,15 +52,32 @@ export type WorldOptions = {
 	readonly automation?: boolean;
 	readonly viewport?: typeof DESKTOP;
 	readonly colorScheme?: "light" | "dark";
-	/** The page's time zone; the machine's by default. */
-	readonly zone?: string;
 };
 
 export type World = Awaited<ReturnType<typeof openWorld>>;
 
+/** A place in the window. */
+export type Point = { readonly x: number; readonly y: number };
+
+const mouseOn = (
+	browser: OpenedPage["browser"],
+	type: string,
+	{ x, y }: Point,
+	buttons: 0 | 1 = 0,
+	clickCount = type === "mouseMoved" ? 0 : 1,
+) =>
+	browser.call("Input.dispatchMouseEvent", {
+		type,
+		x,
+		y,
+		buttons,
+		button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
+		clickCount,
+	});
+
 /** The world with a chat named "Issues", its calendar open. */
 export async function openWorld(options: WorldOptions = {}) {
-	const { bundle = "tasks", automation = true, viewport = DESKTOP, colorScheme = "light", zone } = options;
+	const { bundle = "tasks", automation = true, viewport = DESKTOP, colorScheme = "light" } = options;
 	const copies = await mkdtemp(join(tmpdir(), "calendar-"));
 	let page: OpenedPage;
 	try {
@@ -92,15 +109,11 @@ export async function openWorld(options: WorldOptions = {}) {
 		elsewhere(async (ctx) => fn(await boardOf(ctx), ctx));
 	const boardOf = (ctx: Ctx) => ctx.get(Board, {});
 
-	/** A new chat, by its id. */
-	const makeChat = (name: string): Promise<WorkspaceId> =>
-		server.host.root(async (ctx) => {
-			const things = await ctx.get(Things, {});
-			const workspace = await things.pi({}, ctx);
-			return (await makeWorkspace(things, SessionWorkspace, { workspace, name, input: {}, by }, ctx)).workspace;
-		}, context);
-
-	const chat = await makeChat("Issues");
+	const chat = await server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const made = { workspace: await things.pi({}, ctx), name: "Issues", input: {}, by };
+		return (await makeWorkspace(things, SessionWorkspace, made, ctx)).workspace;
+	}, context);
 
 	/** The box of `selector`, once it is on the page and has a size: a pane or a chat may still load. */
 	const boxOf = async (selector: string) => {
@@ -116,21 +129,17 @@ export async function openWorld(options: WorldOptions = {}) {
 		browser,
 		viewport,
 		chat,
-		makeChat,
 		onBoard,
 		/** A task of the board, planned with a `plan`. */
-		task: async (title: string, more: { plan?: Plan; column?: Column } = {}): Promise<TaskId> =>
+		task: async (title: string, more: { plan?: Plan; column?: Card["column"] } = {}): Promise<TaskId> =>
 			(await onBoard((board, ctx) => board.add({ title, ...more }, ctx))).id,
 		plan: (task: TaskId, plan: Plan | null) => onBoard((board, ctx) => board.update({ task, plan }, ctx)),
-		/** An automation in the chat (or in `workspace`), first at `first`, then every `every` minutes (0: once). */
-		automation: (
-			name: string,
-			{ first, every = 1440, workspace = chat }: { first: number; every?: number; workspace?: WorkspaceId },
-		): Promise<AutomationId> =>
+		/** An automation in the chat, first at `first`, then every `every` minutes (0: once). */
+		automation: (name: string, { first, every = 1440 }: { first: number; every?: number }): Promise<AutomationId> =>
 			server.host.root(async (ctx) => {
 				const input = { task: name, every, first: epochOf(first) };
 				const things = await ctx.get(Things, {});
-				return (await makeThing(things, AutomationKind, { workspace, name, input, by }, ctx)).thing;
+				return (await makeThing(things, AutomationKind, { workspace: chat, name, input, by }, ctx)).thing;
 			}, context),
 		/** Runs `fn` with what Edit gives of an automation of the chat. */
 		editAutomation: (thing: AutomationId, fn: (edit: AutomationEdit, ctx: Ctx) => Promise<unknown>) =>
@@ -193,18 +202,6 @@ export async function openWorld(options: WorldOptions = {}) {
 				await held?.();
 			});
 		},
-		/** Drags with the pointer from `selector`'s centre: the press rests long enough to become a drag. */
-		dragPointer: async (selector: string, x: number, y: number, held?: () => Promise<void>) => {
-			const box = await boxOf(selector);
-			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-			await mouse("mouseMoved", from.x, from.y, 0);
-			await mouse("mousePressed", from.x, from.y, 1);
-			await new Promise((done) => setTimeout(done, 200));
-			for (let step = 1; step <= 10; step++)
-				await mouse("mouseMoved", from.x + ((x - from.x) * step) / 10, from.y + ((y - from.y) * step) / 10, 1);
-			await held?.();
-			await mouse("mouseReleased", x, y, 0);
-		},
 		/** Moves the mouse to the centre of `selector`, once it is there, scrolled into view. */
 		hover: async (selector: string) => {
 			await boxOf(selector);
@@ -240,17 +237,8 @@ export async function openWorld(options: WorldOptions = {}) {
 		bundle: join(copies, "bundle"),
 	};
 
-	const mouse = (type: string, x: number, y: number, buttons: 0 | 1) =>
-		browser.call("Input.dispatchMouseEvent", {
-			type,
-			x,
-			y,
-			buttons,
-			button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
-			clickCount: type === "mouseMoved" ? 0 : 1,
-		});
+	const mouse = (type: string, x: number, y: number, buttons: 0 | 1) => mouseOn(browser, type, { x, y }, buttons);
 
-	if (zone !== undefined) await browser.call("Emulation.setTimezoneOverride", { timezoneId: zone });
 	await world.open();
 	return world;
 }
@@ -311,3 +299,113 @@ export const says = (selector: string, words: string) =>
 /** What shows the item of a task or an automation, in `inside`. */
 export const itemOf = (kind: "task" | "automation", id: string, inside = "") =>
 	`${inside} [data-calendar-item="${kind}:${id}"]`.trim();
+
+export const GRID = `${PANE} [data-calendar-grid]`;
+export const GHOST = "[data-calendar-ghost]";
+export const SELECTED = "[data-calendar-selected]";
+export const LIT = "[data-lit]";
+/** A window whose pane has the menu at the left and all of the header's arrows. */
+export const WIDE = { width: 2800, height: 900, phone: false } as const;
+/** In the page: what scrolls the hours. */
+export const AREA = 'document.querySelector("[data-calendar-axis]").parentElement.parentElement';
+/** In the page: the next frame is drawn. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
+/** The column or the cell of the day `days` from today. */
+export const onDay = (days: number) => `${GRID} [data-calendar-day="${dayKey(new Date(ahead(days, 0)))}"]`;
+
+export const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** The keys with a name; any other is the character it writes. */
+const NAMED: Readonly<Record<string, number>> = {
+	Backspace: 8,
+	Tab: 9,
+	Enter: 13,
+	Escape: 27,
+	ArrowLeft: 37,
+	ArrowUp: 38,
+	ArrowRight: 39,
+	ArrowDown: 40,
+	Delete: 46,
+};
+
+/** What the page tests do with the page of the world `get` answers, which is there once the tests run. */
+export function handsOn(get: () => World) {
+	const mouse = (type: string, at: Point, buttons?: 0 | 1, clicks?: number) =>
+		mouseOn(get().browser, type, at, buttons, clicks);
+	const hands = {
+		mouse,
+		/** The pointer where it hovers nothing. */
+		leave: () => mouse("mouseMoved", { x: 5, y: 5 }),
+		/** Presses a key; `modifiers`: 2 for Ctrl, 8 for Shift, or their sum. */
+		key: async (name: string, modifiers = 0) => {
+			const { browser } = get();
+			const named = NAMED[name];
+			const event = {
+				key: name,
+				code: named ? name : /\d/.test(name) ? `Digit${name}` : name === " " ? "Space" : `Key${name.toUpperCase()}`,
+				windowsVirtualKeyCode: named ?? name.toUpperCase().charCodeAt(0),
+				modifiers,
+			};
+			const text = named === undefined && modifiers === 0 ? { text: name } : {};
+			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...text });
+			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+		},
+		/** Chooses a view by its key, with the focus in the pane. */
+		look: async (name: string) => {
+			await get().browser.evaluate(`document.querySelector('${GRID}').parentElement.focus()`);
+			await hands.key(name);
+		},
+		count: (selector: string) =>
+			get().browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`),
+		waitCount: (selector: string, wanted: number) =>
+			get().browser.wait(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${wanted}`),
+		style: (selector: string, ...names: string[]) =>
+			get().browser.evaluate<string[]>(
+				`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((n) => s.getPropertyValue(n)); })()`,
+			),
+		scrollTo: (top: number) => get().browser.evaluate(`void (${AREA}.scrollTop = ${top})`),
+		/** Shows the page in light or in dark. */
+		scheme: async (name: "light" | "dark") => {
+			await get().browser.colorScheme(name);
+			await get().browser.wait(`matchMedia("(prefers-color-scheme: ${name})").matches`);
+		},
+		/** Where `hours` of a day are in the window. */
+		at: async (days: number, hours: number): Promise<Point> => {
+			const { x, y, width } = await get().browser.box(onDay(days));
+			return { x: Math.round(x + width / 2), y: Math.round(y + hours * 60) };
+		},
+		middle: async (selector: string): Promise<Point> => {
+			await get().browser.wait(has(selector));
+			const { x, y, width, height } = await get().browser.box(selector);
+			return { x: x + width / 2, y: y + height / 2 };
+		},
+		/** Presses at `from` for `rest`, long enough for a drag, and goes to `to`, the button still down. */
+		pull: async (from: Point, to: Point, rest = 200) => {
+			await mouse("mouseMoved", from);
+			await mouse("mousePressed", from, 1);
+			await wait(rest);
+			for (let step = 1; step <= 5; step++)
+				await mouse(
+					"mouseMoved",
+					{ x: from.x + ((to.x - from.x) * step) / 5, y: from.y + ((to.y - from.y) * step) / 5 },
+					1,
+				);
+		},
+		release: (at: Point) => mouse("mouseReleased", at),
+		finger: (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Point[]) =>
+			get().browser.call("Input.dispatchTouchEvent", { type, touchPoints }),
+		/** What sticks out of the pane at its sides. */
+		sticksOut: () =>
+			get().browser.evaluate<string[]>(
+				`(() => { const pane = document.querySelector('${PANE}'); const { left, right } = pane.getBoundingClientRect(); ` +
+					`return [...pane.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); ` +
+					"return r.width > 0 && (r.left < left - 0.5 || r.right > right + 0.5); }).map((e) => e.outerHTML.slice(0, 120)); })()",
+			),
+		cardOf: async (task: TaskId) =>
+			(await get().onBoard((board, ctx) => board.list({}, ctx))).find(({ id }) => id === task),
+		remove: async (...tasks: TaskId[]) => {
+			for (const task of tasks) await get().onBoard((board, ctx) => board.remove({ task }, ctx));
+		},
+	};
+	return hands;
+}

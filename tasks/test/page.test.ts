@@ -24,6 +24,7 @@ const kit = await Promise.all([
 	import("@earendil-works/pi-roam/v1/sessions"),
 	import("../contract.ts"),
 	import("../own.server.ts"),
+	import("./kit.ts"),
 ]).catch(() => null);
 const skip = kit === null ? "Pi Roam and its Node are needed" : kit[1].BROWSER_SKIP;
 
@@ -36,7 +37,7 @@ const READY = `document.querySelector('[data-tasks-pane] [data-tasks="ready"]') 
 
 for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 	describe(`the board on a page (${look})`, { skip }, () => {
-		const [v1, testing, server, sessions, own, ownServer] = kit!;
+		const [v1, testing, server, sessions, own, ownServer, { makeSession, pick }] = kit!;
 		const context = v1.BACKGROUND_CONTEXT;
 		let page: Awaited<ReturnType<typeof testing.openPage>>;
 		const shot = async (name: string) => {
@@ -44,26 +45,6 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 		};
 
 		let beside: string;
-
-		/** A session named `name`, whose model answers `answer`. */
-		const makeSession = async (name: string, answer: string) => {
-			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
-			const provider = await testing.testModelProvider(
-				page.server,
-				{ workspace: pi, by: page.as, script: [answer] },
-				context,
-			);
-			const model = { provider, model: testing.ids.model("faux-1"), thinking: "off" } as const;
-			return page.server.host.root(async (root) => {
-				const made = await server.makeWorkspace(
-					await root.get(server.Things, {}),
-					sessions.SessionWorkspace,
-					{ workspace: pi, name, input: { model }, by: { kind: "person", person: page.as.person } },
-					root,
-				);
-				return made.workspace as string;
-			}, context);
-		};
 
 		/** Opens the cases' session with the board beside its chat, by the pane's address. */
 		const openBoard = async () => {
@@ -102,26 +83,12 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				},
 				context,
 			);
-			beside = await makeSession("Board", "Here.");
+			beside = await makeSession(page, "Board", "Here.");
 			await openBoard();
 		});
 		after(async () => {
 			await page?.close(context);
 		});
-
-		/** Picks `label` in the open picker. */
-		const pick = async (label: string, opened?: () => Promise<void>) => {
-			const option = `[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === ${JSON.stringify(label)})`;
-			await page.browser.wait(`${option} !== undefined`);
-			await page.browser.evaluate(`${option}.setAttribute("data-test-option", ${JSON.stringify(label)})`);
-			await page.browser.settled(`[data-test-option="${label}"]`);
-			await opened?.();
-			await page.browser.click(`[data-test-option="${label}"]`);
-			// Closed: gone, or kept hidden.
-			await page.browser.wait(
-				`[...document.querySelectorAll('[role="option"]')].every((o) => !o.checkVisibility())`,
-			);
-		};
 
 		const boardOf = (ctx: Parameters<Parameters<typeof page.server.host.root>[0]>[0]) => ctx.get(own.Board, {});
 
@@ -153,7 +120,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await browser.click("[data-tasks-new]");
 			await browser.type("[data-tasks-title]", "Call the bank");
 			await browser.click("[aria-label='Priority']");
-			await pick("Urgent");
+			await pick(page, "Urgent");
 			await browser.click("[data-tasks-title]");
 			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", modifiers: 2 });
 			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", modifiers: 2 });
@@ -171,7 +138,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			// The card's own column picker.
 			await browser.evaluate(`${card("Call the bank")}.setAttribute("data-test-pick", "")`);
 			await browser.click("[data-test-pick] [aria-label^='Column of']");
-			await pick("In progress", () => shot("5-picker"));
+			await pick(page, "In progress", () => shot("5-picker"));
 			await browser.wait(`${card("Call the bank", "in-progress")} !== undefined`);
 			await shot("6-moved");
 
@@ -357,7 +324,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 
 		it("opens beside a session's chat from the area's +, and once", async () => {
 			const { browser } = page;
-			const session = await makeSession("Beside", "Here.");
+			const session = await makeSession(page, "Beside", "Here.");
 			await page.open(`/at/w/${session}?app=pi.coding.app`);
 			await browser.wait(`${COMPOSER} !== null`);
 			await shot("14-session");
@@ -384,7 +351,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await browser.wait(`document.querySelector('[data-tasks-title]') === null`);
 			await browser.evaluate(`${card("In a pane")}.setAttribute("data-test-pick", "")`);
 			await browser.click("[data-test-pick] [aria-label^='Column of']");
-			await pick("In progress");
+			await pick(page, "In progress");
 			await browser.wait(`${card("In a pane", "in-progress")} !== undefined`);
 			await browser.type("[data-tasks-pane] [data-tasks-filter]", "nothing like it");
 			await browser.wait(`${card("In a pane")} === undefined`);

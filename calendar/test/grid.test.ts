@@ -8,23 +8,35 @@ import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { TaskId } from "../../tasks/contract.ts";
 import { addDays, dayKey, wallMinutes } from "../dates.ts";
 import { boxOf } from "../geometry.ts";
-import { ahead, has, itemOf, MENU, openWorld, PANE, SKIP, says, type World } from "./world.ts";
+import {
+	AREA,
+	ahead,
+	GRID,
+	handsOn,
+	has,
+	itemOf,
+	LIT,
+	MENU,
+	onDay,
+	openWorld,
+	PAINTED,
+	PANE,
+	SELECTED,
+	SKIP,
+	says,
+	WIDE,
+	type World,
+	wait,
+} from "./world.ts";
 
-const GRID = `${PANE} [data-calendar-grid]`;
-/** A window whose pane has the menu at the left. */
-const WIDE = { width: 2800, height: 900, phone: false } as const;
-/** In the page: the next frame is drawn. */
-const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
-const LIT = "[data-lit]";
-const SELECTED = "[data-calendar-selected]";
 const NOW = "[data-calendar-now]";
-/** In the page: what scrolls the hours. */
-const AREA = 'document.querySelector("[data-calendar-axis]").parentElement.parentElement';
-
 type Box = { x: number; y: number; width: number; height: number };
 
 describe("the days by the hour", { skip: SKIP }, () => {
 	let world: World;
+	const { cardOf, count, finger, key, leave, look, mouse, scheme, scrollTo, sticksOut, style, waitCount } = handsOn(
+		() => world,
+	);
 
 	before(async () => {
 		world = await openWorld({ bundle: "looks", viewport: WIDE });
@@ -32,52 +44,29 @@ describe("the days by the hour", { skip: SKIP }, () => {
 	});
 	/** Seven days from today, as someone who chose them. */
 	beforeEach(async () => {
-		const { browser } = world;
-		await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+		await leave();
 		await world.open();
 		await look("7");
-		await browser.wait(`document.querySelectorAll("[data-calendar-day]").length === 7`);
+		await waitCount("[data-calendar-day]", 7);
 	});
 	after(() => world?.close());
 
-	const count = (selector: string) =>
-		world.browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
-	const waitCount = (selector: string, wanted: number) =>
-		world.browser.wait(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${wanted}`);
-	const style = (selector: string, ...names: string[]) =>
-		world.browser.evaluate<string[]>(
-			`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((n) => s.getPropertyValue(n)); })()`,
-		);
-	const onDay = (at: number) => `${GRID} [data-calendar-day="${dayKey(new Date(at))}"]`;
-	const key = async (name: string, code: number, text?: string) => {
-		const event = { key: name, windowsVirtualKeyCode: code };
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...(text ? { text } : {}) });
-		await world.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
-	};
-	/** Presses one of the calendar's view keys, with the focus in its pane. */
-	const look = async (name: string) => {
-		await world.browser.evaluate(`document.querySelector('${GRID}').parentElement.focus()`);
-		await key(name, name.toUpperCase().charCodeAt(0), name);
-	};
-	const mouse = (type: string, x: number, y: number, clickCount = 0) =>
-		world.browser.call("Input.dispatchMouseEvent", {
-			type,
-			x,
-			y,
-			clickCount,
-			button: type === "mouseMoved" ? "none" : "left",
-		});
 	const doublePress = async (selector: string) => {
 		await world.hover(selector);
 		const { x, y, width, height } = await world.browser.box(selector);
-		for (const clicks of [1, 2])
-			for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, x + width / 2, y + height / 2, clicks);
+		for (const clicks of [1, 2]) {
+			const at = { x: x + width / 2, y: y + height / 2 };
+			await mouse("mousePressed", at, 1, clicks);
+			await mouse("mouseReleased", at, 0, clicks);
+		}
 	};
 	/** Presses where no block is: the last hour of a day no case plans anything on. */
 	const pressNothing = async () => {
-		await world.browser.evaluate(`void (${AREA}.scrollTop = 1e6)`);
-		const { x, y, width, height } = await world.browser.box(onDay(ahead(0, 0)));
-		for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, x + width / 2, y + height - 6, 1);
+		await scrollTo(1e6);
+		const { x, y, width, height } = await world.browser.box(onDay(0));
+		const at = { x: x + width / 2, y: y + height - 6 };
+		await mouse("mousePressed", at, 1);
+		await mouse("mouseReleased", at);
 	};
 	/** Exactly the elements of `item` are lit, `blocks` of them on the calendar. */
 	const litAlone = async (item: string, blocks: number) => {
@@ -86,10 +75,8 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await waitCount(LIT, blocks + 1);
 		await waitCount(`${GRID} ${item}`, blocks);
 	};
-	const columnOf = async (task: TaskId) =>
-		(await world.onBoard((board, ctx) => board.list({}, ctx))).find(({ id }) => id === task)?.column;
 	const inColumn = async (task: TaskId, column: string) => {
-		while ((await columnOf(task)) !== column) await world.browser.evaluate("1");
+		while ((await cardOf(task))?.column !== column) await world.browser.evaluate("1");
 	};
 	/** The contrast of `selector`'s words with what is painted behind them, as WCAG counts it. */
 	const contrast = (selector: string) =>
@@ -142,24 +129,23 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const plan = await idOf("Plan the week");
 		await browser.click("[data-calendar-switcher]");
 		await browser.click('[data-calendar-switch="3day"]');
-		for (const scheme of ["light", "dark"] as const) {
-			await browser.colorScheme(scheme);
-			await browser.wait(`matchMedia("(prefers-color-scheme: ${scheme})").matches`);
+		for (const theme of ["light", "dark"] as const) {
+			await scheme(theme);
 			await browser.evaluate(`void (${AREA}.scrollTop = 470)`);
 			await waitCount("[data-calendar-day]", 3);
 			await waitCount(LIT, 0);
 			await browser.evaluate("new Promise((done) => setTimeout(done, 300))");
-			await world.shotOfPane(`grid-3days-${scheme}`);
+			await world.shotOfPane(`grid-3days-${theme}`);
 			await world.hover(`${GRID} ${plan}`);
 			await browser.wait(has(`${MENU} ${plan}${LIT}`));
 			await browser.evaluate("new Promise((done) => setTimeout(done, 200))");
-			await world.shotOfPane(`grid-hover-block-${scheme}`);
+			await world.shotOfPane(`grid-hover-block-${theme}`);
 			await browser.click(`${GRID} ${review}`);
-			await mouse("mouseMoved", 5, 5);
+			await leave();
 			await waitCount(LIT, 0);
 			await waitCount(SELECTED, 2);
 			await browser.evaluate("new Promise((done) => setTimeout(done, 200))");
-			await world.shotOfPane(`grid-selected-${scheme}`);
+			await world.shotOfPane(`grid-selected-${theme}`);
 			await browser.escape();
 			await waitCount(SELECTED, 0);
 		}
@@ -184,7 +170,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 			[itemOf("task", night), 4, 0, 60],
 		] as const;
 		for (const [item, days, from, to] of places) {
-			const day = onDay(ahead(days, 0));
+			const day = onDay(days);
 			await browser.wait(has(`${day} ${item}`));
 			const [column, block] = [await browser.box(day), await browser.box(`${day} ${item}`)];
 			const { top, height } = boxOf({ from, to });
@@ -279,7 +265,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		// 5, 11, 17 and 23 o'clock on six days.
 		await waitCount(`${GRID} ${often}`, 24);
 		// Whatever ran before: the pointer and the focus are nowhere, and no row moves any more.
-		await mouse("mouseMoved", 5, 5);
+		await leave();
 		await browser.evaluate("document.activeElement?.blur()");
 		await world.still();
 		await waitCount(LIT, 0);
@@ -287,7 +273,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await litAlone(often, 24);
 		await world.hover(`${MENU} ${task}`);
 		await litAlone(task, 1);
-		await mouse("mouseMoved", 5, 5);
+		await leave();
 		await waitCount(LIT, 0);
 		for (const [item, blocks] of [
 			[often, 24],
@@ -306,19 +292,19 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const often = itemOf("automation", await world.automation("Wind the clock", { first: ahead(1, 3), every: 720 }));
 		await waitCount(`${GRID} ${often}`, 12);
 		const fill = await style(`${GRID} ${often}`, "background-color");
-		await world.hover(`${onDay(ahead(3, 0))} ${often}`);
+		await world.hover(`${onDay(3)} ${often}`);
 		await litAlone(often, 12);
 		await browser.wait(
 			`getComputedStyle(document.querySelector('${GRID} ${often}')).backgroundColor !== ${JSON.stringify(fill[0])}`,
 		);
-		await mouse("mouseMoved", 5, 5);
+		await leave();
 		await waitCount(LIT, 0);
 		// The keyboard's focus on a block does the same; the focus a press leaves does not stay lit.
 		await browser.evaluate(`document.querySelector('${GRID} ${often} button').focus()`);
 		await litAlone(often, 12);
 		await browser.evaluate("document.activeElement.blur()");
-		await browser.click(`${onDay(ahead(3, 0))} ${often}`);
-		await mouse("mouseMoved", 5, 5);
+		await browser.click(`${onDay(3)} ${often}`);
+		await leave();
 		await waitCount(LIT, 0);
 		world.clean();
 	});
@@ -360,7 +346,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const six = itemOf("automation", await world.automation("Every six", { first: ahead(1, 2), every: 360 }));
 		await waitCount(`${GRID} ${six}`, 24);
 		assert.equal(await count(`${GRID} ${six}[data-calendar-computed]`), 23);
-		assert.equal(await count(`${onDay(ahead(1, 0))} ${six}:not([data-calendar-computed])`), 1);
+		assert.equal(await count(`${onDay(1)} ${six}:not([data-calendar-computed])`), 1);
 		assert.deepEqual(await style(`${GRID} ${six}[data-calendar-computed]`, "opacity"), ["0.6"]);
 		assert.deepEqual(await style(`${GRID} ${six}:not([data-calendar-computed])`, "opacity"), ["1"]);
 		assert.equal(await count("[data-calendar-frequent]"), 0);
@@ -368,11 +354,11 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const often = itemOf("automation", await world.automation("Look for mail", { first: ahead(1, 10), every: 15 }));
 		await waitCount(`${often}[data-calendar-frequent]`, 6);
 		assert.equal(await count(`${GRID} ${often}`), 7);
-		const next = `${onDay(ahead(1, 0))} ${often}`;
+		const next = `${onDay(1)} ${often}`;
 		assert.equal(await count(next), 1);
 		// The strip lies over the hours; it moves them down together, and nothing across.
 		const [column, block, axis] = [
-			await browser.box(onDay(ahead(1, 0))),
+			await browser.box(onDay(1)),
 			await browser.box(next),
 			await browser.box("[data-calendar-axis]"),
 		];
@@ -383,7 +369,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const chip = await browser.box("[data-calendar-frequent]");
 		const midnight = await browser.box("[data-calendar-axis] span");
 		assert.ok(midnight.y >= chip.y + chip.height, "00:00 is under the strip");
-		assert.equal(chip.x, (await browser.box(onDay(ahead(1, 0)))).x + 5);
+		assert.equal(chip.x, (await browser.box(onDay(1))).x + 5);
 		await world.shotOfPane("grid-often-light");
 		// It is lit and selected as any other.
 		await browser.click(`${often}[data-calendar-frequent]`);
@@ -422,7 +408,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await browser.wait(has(`${task}[data-calendar-done]`));
 		// By the keyboard, and twice at once.
 		await browser.evaluate(`document.querySelector('${check}').focus()`);
-		await key(" ", 32, " ");
+		await key(" ");
 		await inColumn(id, "in-progress");
 		await doublePress(check);
 		await browser.wait(has(`${task}:not([data-calendar-done])`));
@@ -457,7 +443,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await browser.wait(
 			`getComputedStyle(document.querySelector('${task}')).backgroundColor !== ${JSON.stringify(fill)}`,
 		);
-		await mouse("mouseMoved", 5, 5);
+		await leave();
 		await browser.wait(
 			`getComputedStyle(document.querySelector('${MENU} ${SELECTED}')).backgroundColor !== "rgba(0, 0, 0, 0)"`,
 		);
@@ -490,35 +476,35 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await browser.wait(has(`${GRID} ${run}`));
 		await browser.click(`${GRID} ${run}`);
 		await browser.wait(has(`${GRID} ${run}${SELECTED}`));
-		await key("Delete", 46);
+		await key("Delete");
 		assert.equal(await count(`${GRID} ${run}${SELECTED}`), 1);
 		await browser.enter();
 		await browser.wait(has("[data-automation-settings]"));
 		await browser.click("[data-calendar-back]");
-		for (const [name, code, victim] of [
-			["Delete", 46, id],
-			["Backspace", 8, other],
+		for (const [name, victim] of [
+			["Delete", id],
+			["Backspace", other],
 		] as const) {
 			const block = `${GRID} ${itemOf("task", victim)}`;
 			await browser.wait(has(block));
 			await browser.click(block);
 			await browser.wait(has(`${block}${SELECTED}`));
-			await key(name, code);
+			await key(name);
 			await waitCount(block, 0);
 			await browser.wait(has(`${MENU} [data-calendar-section="toPlan"] ${itemOf("task", victim)}`));
 		}
 		// The keys go on working where the block was.
-		await key("w", 87, "w");
+		await key("w");
 		await browser.wait(`document.querySelector('${GRID}').dataset.calendarView === "week"`);
 		const cards = async () => (await world.onBoard((board, ctx) => board.list({}, ctx))).filter(({ plan }) => plan);
 		while ((await cards()).some((card) => card.id === id || card.id === other)) await browser.evaluate("1");
-		assert.equal(await columnOf(id), "backlog");
+		assert.equal((await cardOf(id))?.column, "backlog");
 		world.clean();
 	});
 
 	it("G11 has the measures of the owner's Calendar app, and titles that read in light and dark", async () => {
 		const { browser } = world;
-		const day = onDay(ahead(6, 0));
+		const day = onDay(6);
 		const plan = (hours: number, minutes: number) => ({ plan: { start: ahead(6, hours), minutes } });
 		const one = `${day} ${itemOf("task", await world.task("Left", plan(18, 60)))}`;
 		const two = `${day} ${itemOf("task", await world.task("Right", plan(18.5, 60)))}`;
@@ -544,11 +530,11 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		assert.deepEqual(await style(run, "border-left-width", "padding", "font-size"), ["3px", "4px 8px", "12px"]);
 		assert.deepEqual(await style(one, "border-radius", "font-size"), ["2px", "12px"]);
 
-		const readable = async (scheme: string) => {
+		const readable = async (theme: string) => {
 			for (const block of [one, run]) {
 				const words = `${block} button:not([role]) span span`;
 				const ratio = await contrast(words);
-				assert.ok(ratio >= 4.5, `${block} in ${scheme}: ${ratio}`);
+				assert.ok(ratio >= 4.5, `${block} in ${theme}: ${ratio}`);
 			}
 			for (const [block, name] of [
 				[one, "a task"],
@@ -559,9 +545,9 @@ describe("the days by the hour", { skip: SKIP }, () => {
 					`document.querySelector('${block}').getAnimations().length === 0 && ${has(`${block}${LIT}`)}`,
 				);
 				const ratio = await contrast(`${block} button:not([role]) span span`);
-				assert.ok(ratio >= 4.5, `${name} hovered in ${scheme}: ${ratio}`);
+				assert.ok(ratio >= 4.5, `${name} hovered in ${theme}: ${ratio}`);
 			}
-			await mouse("mouseMoved", 5, 5);
+			await leave();
 			await waitCount(LIT, 0);
 		};
 		await readable("light");
@@ -632,12 +618,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 			assert.ok(menu.height > 100 && menu.y + menu.height <= pane.y + pane.height + 1, `${name}: the menu is`);
 			if (name === "wide") assert.ok(menu.x === pane.x && grid.x >= menu.x + menu.width, name);
 			else assert.ok(grid.y + grid.height <= menu.y + 1, `${name}: the calendar above the menu`);
-			const wider = await browser.evaluate<string[]>(
-				`(() => { const pane = document.querySelector('${PANE}'); const { left, right } = pane.getBoundingClientRect(); ` +
-					`return [pane, ...pane.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); ` +
-					"return r.width > 0 && (r.left < left - 0.5 || r.right > right + 0.5); }).map((e) => e.outerHTML.slice(0, 80)); })()",
-			);
-			assert.deepEqual(wider, [], name);
+			assert.deepEqual(await sticksOut(), [], name);
 			assert.equal(await browser.evaluate(`${AREA}.scrollWidth - ${AREA}.clientWidth`), 0, name);
 		};
 		await fits("wide");
@@ -660,10 +641,10 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		const block = `${GRID} [data-calendar-item^="task:"]`;
 		await browser.evaluate(`document.querySelector('${block}').scrollIntoView({ block: "center" })`);
 		const tap = async (x: number, y: number) => {
-			await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+			await finger("touchStart", { x, y });
 			// As long as a finger rests: the focus comes when it is lifted.
-			await browser.evaluate("new Promise((done) => setTimeout(done, 100))");
-			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await wait(100);
+			await finger("touchEnd");
 		};
 		// The focus a tap leaves on the checkbox lights nothing.
 		const check = await browser.box(`${block} [data-calendar-check]`);

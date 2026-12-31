@@ -6,19 +6,15 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { addDays, addMonths, dayKey, isoWeek } from "../dates.ts";
 import { daysOf, titleOf, type View, withoutWeekends } from "../views.ts";
-import { has, openWorld, PANE, SKIP, type World } from "./world.ts";
+import { GRID, handsOn, has, openWorld, PANE, SKIP, WIDE, type World } from "./world.ts";
 
 const COMPOSER = '[role="textbox"][aria-label="Message"]';
-const GRID = `${PANE} [data-calendar-grid]`;
 const TITLE = "[data-calendar-title]";
 const SWITCHER = "[data-calendar-switcher]";
 /** In the page: forgets what the calendar keeps in this browser, and nothing else. */
 const FORGET =
 	'for (const key of Object.keys(localStorage)) if (key.includes("local.calendar.view")) localStorage.removeItem(key)';
 const ROW = '[data-calendar-switch="day"]';
-/** A window whose pane has the menu at the left and the four arrows. */
-const WIDE = { width: 2800, height: 900, phone: false } as const;
-
 const keysOf = (view: View, date: Date, count?: number, weekends = true) => {
 	const days = daysOf(view, date, count);
 	return (weekends ? days : withoutWeekends(view, days)).map(dayKey);
@@ -28,6 +24,7 @@ type Box = { left: number; right: number; top: number; bottom: number; width: nu
 
 describe("the calendar's header", { skip: SKIP }, () => {
 	let world: World;
+	const { key, mouse, sticksOut } = handsOn(() => world);
 	/** The day the page opened at. */
 	let today: Date;
 
@@ -86,37 +83,12 @@ describe("the calendar's header", { skip: SKIP }, () => {
 		await world.browser.click("[data-test-settings]");
 		await world.browser.wait(has("[data-calendar-weekends]"));
 	};
-	const press = async (key: string, modifiers = 0) => {
-		const code = /\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`;
-		const windowsVirtualKeyCode = key.toUpperCase().charCodeAt(0);
-		const text = modifiers === 0 ? { text: key } : {};
-		await world.browser.call("Input.dispatchKeyEvent", {
-			type: "keyDown",
-			key,
-			code,
-			windowsVirtualKeyCode,
-			modifiers,
-			...text,
-		});
-		await world.browser.call("Input.dispatchKeyEvent", {
-			type: "keyUp",
-			key,
-			code,
-			windowsVirtualKeyCode,
-			modifiers,
-		});
-	};
 	/** Presses on nothing in the calendar, as a person who looks at it does. */
 	const focusPane = async () => {
 		const { right, bottom } = await box(GRID);
-		for (const type of ["mousePressed", "mouseReleased"])
-			await world.browser.call("Input.dispatchMouseEvent", {
-				type,
-				x: right - 30,
-				y: bottom - 30,
-				button: "left",
-				clickCount: 1,
-			});
+		const at = { x: right - 30, y: bottom - 30 };
+		await mouse("mousePressed", at, 1);
+		await mouse("mouseReleased", at);
 		await world.browser.wait(`document.querySelector('${PANE}').contains(document.activeElement)`);
 	};
 
@@ -277,7 +249,7 @@ describe("the calendar's header", { skip: SKIP }, () => {
 	it("H4 keeps the view and its settings over a reload, and has keys for them in the pane alone", async () => {
 		const { browser } = world;
 		await focusPane();
-		for (const [key, view, count] of [
+		for (const [name, view, count] of [
 			["d", "day"],
 			["w", "week"],
 			["5", "days", 5],
@@ -286,17 +258,17 @@ describe("the calendar's header", { skip: SKIP }, () => {
 			["m", "month"],
 			["9", "days", 9],
 		] as const) {
-			await press(key);
+			await key(name);
 			await shows(view, view === "month" ? [] : keysOf(view, today, count), today);
 		}
-		await press("0");
+		await key("0");
 		// Shift with Ctrl.
-		await press("e", 8 + 2);
+		await key("e", 8 + 2);
 		await shows("week", keysOf("week", today, undefined, false), today);
 		await openSettings();
 		await browser.click("[data-calendar-week-numbers]");
 		await browser.escape();
-		await press("6");
+		await key("6");
 		await shows("days", keysOf("days", today, 6), today);
 		await browser.reload();
 		await browser.wait(has(GRID));
@@ -309,14 +281,14 @@ describe("the calendar's header", { skip: SKIP }, () => {
 		);
 
 		await browser.click(COMPOSER);
-		for (const key of ["d", "m", "3"]) await press(key);
+		for (const letter of ["d", "m", "3"]) await key(letter);
 		await browser.wait(`document.querySelector('${COMPOSER}').textContent.includes("dm3")`);
 		await shows("week", keysOf("week", today, undefined, false), today);
 
 		// Nor while a field of the calendar's own dialog has the focus.
 		await browser.click("[data-calendar-new]");
 		await browser.type("[data-automation-task-field]", "x");
-		await press("d");
+		await key("d");
 		await browser.wait(`document.querySelector("[data-automation-task-field]").value.endsWith("d")`);
 		assert.equal(await browser.evaluate(`document.querySelector('${GRID}').dataset.calendarView`), "week");
 		await browser.evaluate(FORGET);
@@ -338,11 +310,7 @@ describe("the calendar's header", { skip: SKIP }, () => {
 			}
 			for (const week of ["previous", "next"])
 				assert.equal((await box(`[data-calendar-${week}-week]`)).width, 0, `${name}: no week arrows`);
-			const wider = await browser.evaluate<string[]>(
-				`(() => { const pane = document.querySelector('${PANE}'); const { left, right } = pane.getBoundingClientRect(); ` +
-					`return [...pane.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && !e.closest("[data-calendar-menu]") && (r.left < left - 0.5 || r.right > right + 0.5); }).map((e) => e.outerHTML.slice(0, 80)); })()`,
-			);
-			assert.deepEqual(wider, [], name);
+			assert.deepEqual(await sticksOut(), [], name);
 			assert.equal(
 				await browser.evaluate(
 					`(() => { const p = document.querySelector('${PANE}'); return p.scrollWidth - p.clientWidth; })()`,
@@ -356,7 +324,7 @@ describe("the calendar's header", { skip: SKIP }, () => {
 		await fits("420 px");
 		await world.shot("header-narrow-light");
 		await focusPane();
-		await press("9");
+		await key("9");
 		await shows("days", keysOf("days", today, 9), today);
 		await fits("420 px, 9 days");
 		await browser.evaluate(FORGET);

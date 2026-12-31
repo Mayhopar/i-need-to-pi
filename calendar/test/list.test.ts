@@ -4,18 +4,16 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { ahead, has, MENU, openWorld, PANE, SKIP, says, type World } from "./world.ts";
+import { ahead, GRID, handsOn, has, MENU, openWorld, PANE, SKIP, says, WIDE, type World, wait } from "./world.ts";
 
-const GRID = `${PANE} [data-calendar-grid]`;
 const LINE = `${PANE} [data-calendar-divider]`;
 const FOLD = `${PANE} [data-calendar-list]`;
-/** A window whose pane has the list at the left. */
-const WIDE = { width: 2800, height: 900, phone: false } as const;
 const FORGET =
 	'for (const key of Object.keys(localStorage)) if (key.includes("local.calendar")) localStorage.removeItem(key)';
 
 describe("the list beside and below the calendar", { skip: SKIP }, () => {
 	let world: World;
+	const { key, middle, pull, release } = handsOn(() => world);
 	before(async () => {
 		world = await openWorld({ bundle: "looks", viewport: WIDE });
 		await world.stage();
@@ -24,32 +22,35 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await world.browser.evaluate(FORGET);
 		await world.browser.size(WIDE);
 		await world.open();
-		await world.browser.reload();
 		await world.browser.wait(has(LINE));
-		await world.still();
 	});
 	after(() => world?.close());
 
-	const settle = () => world.browser.evaluate("new Promise((done) => setTimeout(done, 80))");
-	const centre = async (selector: string) => {
-		const { x, y, width, height } = await world.browser.box(selector);
-		return { x: x + width / 2, y: y + height / 2 };
-	};
+	const settle = () => wait(80);
 	const shown = () => world.browser.evaluate<boolean>(`document.querySelector('${MENU}').getClientRects().length > 0`);
-	/** Drags the line by `dx` and `dy` with a mouse. */
-	const drag = async (dx: number, dy: number, held?: () => Promise<void>) => {
-		const { x, y } = await centre(LINE);
-		await world.dragPointer(LINE, x + dx, y + dy, held);
+	/** Drags `selector` by `dx` and `dy` with a mouse, `held` before it is let go. */
+	const drag = async (selector: string, dx: number, dy: number, held?: () => Promise<void>) => {
+		const from = await middle(selector);
+		const to = { x: from.x + dx, y: from.y + dy };
+		await pull(from, to);
+		await held?.();
+		await release(to);
 		await settle();
 	};
-	const finger = (type: string, x?: number, y?: number) =>
-		world.browser.call("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+	/** Drags it by `dy` with a finger. */
+	const swipe = async (selector: string, dy: number) => {
+		const { x, y } = await middle(selector);
+		await world.browser.swipe(x, y, x, y + dy);
+		await settle();
+	};
 
 	it("L1 is dragged left and right in a wide pane, the calendar taking the rest, and kept over a reload", async () => {
 		const { browser } = world;
 		const pane = await browser.box(PANE);
 		assert.equal((await browser.box(MENU)).width, 260);
-		await drag(120, 0);
+		const cursor = () => browser.evaluate("document.documentElement.style.cursor");
+		await drag(LINE, 120, 0, async () => assert.equal(await cursor(), "col-resize"));
+		assert.equal(await cursor(), "");
 		const [menu, grid] = [await browser.box(MENU), await browser.box(GRID)];
 		assert.ok(Math.abs(menu.width - 380) <= 1, `${menu.width}`);
 		assert.ok(Math.abs(grid.x + grid.width - pane.x - pane.width) <= 1 && grid.x >= menu.x + menu.width);
@@ -58,7 +59,7 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await browser.wait(has(LINE));
 		await world.still();
 		assert.ok(Math.abs((await browser.box(MENU)).width - 380) <= 1);
-		await drag(-1000, 0);
+		await drag(LINE, -1000, 0);
 		assert.equal(await shown(), false);
 		world.clean();
 	});
@@ -68,12 +69,8 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await browser.size(PHONE);
 		await world.open();
 		const before = await browser.box(MENU);
-		const from = await centre(LINE);
 		assert.ok((await browser.box(LINE)).height >= 20, "a finger finds it");
-		await finger("touchStart", from.x, from.y);
-		for (let step = 1; step <= 8; step++) await finger("touchMove", from.x, from.y - step * 15);
-		await finger("touchEnd");
-		await settle();
+		await swipe(LINE, -120);
 		const after = await browser.box(MENU);
 		assert.ok(Math.abs(after.height - before.height - 120) <= 2, `${before.height} to ${after.height}`);
 		await world.shotOfPane("list-phone-light");
@@ -88,11 +85,7 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		}
 		await browser.size(PHONE);
 		await settle();
-		const low = await centre(LINE);
-		await finger("touchStart", low.x, low.y);
-		for (let step = 1; step <= 10; step++) await finger("touchMove", low.x, low.y + step * 60);
-		await finger("touchEnd");
-		await settle();
+		await swipe(LINE, 600);
 		assert.equal(await shown(), false);
 		const pane = await browser.box(PANE);
 		const line = await browser.box(LINE);
@@ -106,7 +99,7 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		const pane = await browser.box(PANE);
 		const expanded = () => browser.evaluate(`document.querySelector('${FOLD}').getAttribute("aria-expanded")`);
 		assert.equal(await expanded(), "true");
-		await drag(60, 0);
+		await drag(LINE, 60, 0);
 		await browser.click(FOLD);
 		await settle();
 		assert.equal(await shown(), false);
@@ -127,10 +120,10 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		const { browser } = world;
 		await browser.click(FOLD);
 		await settle();
-		await drag(300, 0);
+		await drag(LINE, 300, 0);
 		assert.ok(await shown());
 		assert.ok(Math.abs((await browser.box(MENU)).width - 300) <= 1);
-		await drag(100, 0, async () => {
+		await drag(LINE, 100, 0, async () => {
 			assert.ok(Math.abs((await browser.box(MENU)).width - 400) <= 1, "it moves with the pointer");
 			await browser.escape();
 		});
@@ -140,37 +133,25 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 
 	it("L5 goes by the arrow keys, and Enter folds and opens it", async () => {
 		const { browser } = world;
-		const key = async (name: string) => {
-			for (const type of ["rawKeyDown", "keyUp"])
-				await browser.call("Input.dispatchKeyEvent", {
-					type,
-					key: name,
-					code: name,
-					windowsVirtualKeyCode: KEYS[name],
-				});
+		const press = async (name: string) => {
+			await key(name);
 			await settle();
 		};
 		await browser.evaluate(`document.querySelector('${LINE}').focus()`);
-		await key("ArrowRight");
-		await key("ArrowRight");
+		await press("ArrowRight");
+		await press("ArrowRight");
 		assert.equal((await browser.box(MENU)).width, 292);
-		await key("ArrowLeft");
+		await press("ArrowLeft");
 		assert.equal((await browser.box(MENU)).width, 276);
-		await key("Enter");
+		await press("Enter");
 		assert.equal(await shown(), false);
-		await key("Enter");
+		await press("Enter");
 		assert.equal((await browser.box(MENU)).width, 276);
 		world.clean();
 	});
 
 	const BAR = `${PANE} [data-calendar-bar]`;
 	const TITLE = `${PANE} [data-calendar-title]`;
-	/** Drags `selector` by `dx` and `dy` with a mouse. */
-	const pull = async (selector: string, dx: number, dy: number, held?: () => Promise<void>) => {
-		const { x, y } = await centre(selector);
-		await world.dragPointer(selector, x + dx, y + dy, held);
-		await settle();
-	};
 	const listAt = async () => {
 		const [pane, menu, grid] = [
 			await world.browser.box(PANE),
@@ -186,9 +167,9 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		const { browser } = world;
 		const pane = await browser.box(PANE);
 		assert.equal(await listAt(), "left");
-		await pull(BAR, 200, 0);
+		await drag(BAR, 200, 0);
 		assert.equal(await listAt(), "left", "not past the middle");
-		await pull(BAR, pane.width - 300, 0, async () => {
+		await drag(BAR, pane.width - 300, 0, async () => {
 			const { x, width } = await browser.box(MENU);
 			assert.ok(x > pane.x + pane.width / 2 - width, "it goes with the pointer");
 		});
@@ -197,7 +178,7 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		assert.ok(Math.abs(menu.x + menu.width - pane.x - pane.width) <= 1 && menu.width === 260);
 		await world.shotOfPane("list-right-light");
 		// The line is at its left now: to the left is larger.
-		await drag(-80, 0);
+		await drag(LINE, -80, 0);
 		assert.ok(Math.abs((await browser.box(MENU)).width - 340) <= 1);
 		await browser.reload();
 		await browser.wait(has(LINE));
@@ -215,13 +196,6 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await browser.size(PHONE);
 		await world.open();
 		assert.equal(await listAt(), "bottom");
-		const swipe = async (selector: string, dy: number) => {
-			const from = await centre(selector);
-			await finger("touchStart", from.x, from.y);
-			for (let step = 1; step <= 10; step++) await finger("touchMove", from.x, from.y + (dy * step) / 10);
-			await finger("touchEnd");
-			await settle();
-		};
 		await swipe(BAR, -420);
 		assert.equal(await listAt(), "top");
 		await world.shotOfPane("list-phone-top-light");
@@ -239,13 +213,13 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 
 	it("L9 changes places too when the calendar is dragged by its title, and not after Escape", async () => {
 		const { browser } = world;
-		await pull(TITLE, -260, 0, async () => {
+		await drag(TITLE, -260, 0, async () => {
 			await browser.escape();
 		});
 		assert.equal(await listAt(), "left");
-		await pull(TITLE, -260, 0);
+		await drag(TITLE, -260, 0);
 		assert.equal(await listAt(), "right");
-		await pull(TITLE, 260, 0);
+		await drag(TITLE, 260, 0);
 		assert.equal(await listAt(), "left");
 		world.clean();
 	});
@@ -259,7 +233,7 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await settle();
 		assert.equal(await listAt(), "right");
 		assert.equal(await label(), "Move the list to the left");
-		await pull(SWAP, -60, 0);
+		await drag(SWAP, -60, 0);
 		assert.equal(await listAt(), "right");
 		await browser.evaluate(`document.querySelector('${SWAP}').focus()`);
 		await browser.enter();
@@ -279,12 +253,12 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		await browser.wait(has(block));
 		await browser.evaluate(`document.querySelector(${JSON.stringify(block)}).scrollIntoView({ block: "center" })`);
 		await settle();
-		const yesterday = await centre(`${GRID} [data-calendar-day]`);
-		await world.dragPointer(block, yesterday.x, (await centre(block)).y);
+		const from = await middle(block);
+		const yesterday = { ...from, x: (await middle(`${GRID} [data-calendar-day]`)).x };
+		await pull(from, yesterday);
+		await release(yesterday);
 		await browser.wait(says("[data-calendar-error]", "That time is over"));
 		assert.equal(await shown(), false);
 		world.clean();
 	});
 });
-
-const KEYS: Readonly<Record<string, number>> = { ArrowLeft: 37, ArrowRight: 39, Enter: 13 };
