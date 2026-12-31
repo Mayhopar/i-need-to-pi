@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { activationVerdict, holdToArmMs } from "../gesture.ts";
+import { activationVerdict, hasTravelled, holdToArmMs, resizeVerdict } from "../gesture.ts";
 
 it("makes a drag of a press that both travelled 5 px and lasted 150 ms", () => {
 	for (const pointer of ["mouse", "pen"]) {
@@ -20,4 +20,17 @@ it("holds a touch for 450 ms, and takes 10 px of movement as a scroll", () => {
 	assert.equal(activationVerdict("touch", -6, 8, 200), "abort");
 	// The hold alone arms a touch, never its travel.
 	assert.equal(activationVerdict("touch", 5, 0, 200), "wait");
+});
+
+it("drags what a finger holds once it moved 5 px, any way", () => {
+	assert.equal(hasTravelled(0, 0), false);
+	assert.equal(hasTravelled(3, -3), false);
+	assert.equal(hasTravelled(0, 5), true);
+	assert.equal(hasTravelled(-3, -4), true);
+});
+
+it("resizes once an edge is dragged 4 px up or down, at once and never sideways", () => {
+	assert.equal(resizeVerdict("mouse", 30, 3), "wait");
+	assert.equal(resizeVerdict("mouse", 0, 4), "arm");
+	assert.equal(resizeVerdict("pen", 0, -4), "arm");
 });

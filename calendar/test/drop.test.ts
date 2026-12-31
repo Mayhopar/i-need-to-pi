@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { addDays, atMinutes } from "../dates.ts";
-import { type Dragged, dropOf, type Target } from "../drop.ts";
+import { type Dragged, dropOf, grabOf, landingOf, type Target } from "../drop.ts";
 import { minutesUnder } from "../geometry.ts";
 import type { AutomationItem, TaskItem } from "../items.ts";
+import { resizedTo } from "../resize.ts";
 
 process.env.TZ = "Europe/Berlin";
 
@@ -87,6 +88,50 @@ it("never starts at 24:00: the day's last step is 23:45", () => {
 		automation,
 		next: atMinutes(TODAY, 1425),
 	});
+});
+
+it("counts where it was grabbed from its start, in its part on a later day and over the clock change too", () => {
+	assert.equal(grabOf(atMinutes(TODAY, 600), TODAY, 607), 7);
+	assert.equal(grabOf(atMinutes(TODAY, 1410), TOMORROW, 15), 45);
+	assert.equal(grabOf(atMinutes(new Date(2027, 2, 27), 1410), new Date(2027, 2, 28), 240), 270);
+});
+
+it("moves a task taken by its part on the next day of a month as far as the pointer went", () => {
+	const task = plannedAt(atMinutes(TODAY, 1410), 60);
+	const taken = drag(task, "grid", grabOf(atMinutes(TODAY, 1410), TOMORROW, 1410));
+	assert.deepEqual(dropOf(taken, month(TOMORROW), NOW), NOTHING);
+	assert.deepEqual(dropOf(taken, month(addDays(TODAY, 3)), NOW), {
+		kind: "plan",
+		task,
+		plan: { start: atMinutes(addDays(TODAY, 2), 1410), minutes: 60 },
+	});
+});
+
+it("previews where a drop would lie: also where it is now, or where it is refused, and nowhere on the menu", () => {
+	const task = plannedAt(atMinutes(TODAY, 600));
+	assert.deepEqual(landingOf(drag(task), time(TODAY, 600)), task.plan);
+	assert.deepEqual(landingOf(drag(open, "menu"), time(TODAY, 608)), { start: atMinutes(TODAY, 615), minutes: 30 });
+	const automation = waiting(atMinutes(TOMORROW, 600), 15);
+	assert.deepEqual(landingOf(drag(automation), time(TODAY, 60)), { start: atMinutes(TODAY, 60), minutes: 30 });
+	assert.equal(landingOf(drag({ ...automation, phase: "paused" }), time(TODAY, 60)), undefined);
+	assert.equal(landingOf(drag(task), menu("toPlan")), undefined);
+});
+
+it("drags an edge to the grid's steps, 15 minutes at least, from midnight to midnight of its day", () => {
+	const plan = { start: atMinutes(TODAY, 600), minutes: 90 };
+	const end = (minutes: number, grab = 0) => resizedTo(plan, { edge: "end", day: TODAY, grab }, minutes);
+	const start = (minutes: number, grab = 0) => resizedTo(plan, { edge: "start", day: TODAY, grab }, minutes);
+	assert.deepEqual(end(722), { start: plan.start, minutes: 120 });
+	assert.deepEqual(end(716, -4), { start: plan.start, minutes: 120 });
+	assert.deepEqual(end(300), { start: plan.start, minutes: 15 });
+	assert.deepEqual(end(1440), { start: plan.start, minutes: 840 });
+	assert.deepEqual(start(544, 4), { start: atMinutes(TODAY, 540), minutes: 150 });
+	assert.deepEqual(start(1200), { start: atMinutes(TODAY, 675), minutes: 15 });
+	assert.deepEqual(start(0, 5), { start: atMinutes(TODAY, 0), minutes: 690 });
+	// The clock goes from 02:00 to 03:00 meanwhile: an hour less.
+	const day = new Date(2027, 2, 28);
+	const night = { start: atMinutes(day, 60), minutes: 30 };
+	assert.equal(resizedTo(night, { edge: "end", day, grab: 0 }, 240).minutes, 120);
 });
 
 it("does nothing at the same time again", () => {

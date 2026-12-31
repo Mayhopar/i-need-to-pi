@@ -1,7 +1,7 @@
 // What dropping an item does, with nothing of Pi in it: the preview and the drop both ask here, and the page only
 // carries out the answer.
 
-import { atMinutes } from "./dates.ts";
+import { addDays, atMinutes, wallMinutes } from "./dates.ts";
 import { DEFAULT_MINUTES, type Plan, STEP } from "./geometry.ts";
 import type { AutomationItem, Item, TaskItem } from "./items.ts";
 
@@ -31,12 +31,33 @@ export type Drop =
 
 const NOTHING: Drop = { kind: "nothing" };
 
+/** The `grab` of what starts at `start` and was taken at `minutes` of `day`: in a later part of it, from its start on. */
+export function grabOf(start: number, day: Date, minutes: number): number {
+	const from = new Date(start);
+	// Days are counted in UTC, where each has 24 hours.
+	const days =
+		(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) -
+			Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+		86_400_000;
+	return days * 1440 + minutes - wallMinutes(start);
+}
+
+/** Where `dragged` would lie over `target`, for the preview; nowhere on the menu, nor for what can't be moved. */
+export function landingOf({ item, grab }: Dragged, target: Target): Plan | undefined {
+	if (target.kind === "menu") return undefined;
+	if (item.kind === "task")
+		return { start: startAt(target, grab, item.plan?.start), minutes: item.plan?.minutes ?? DEFAULT_MINUTES };
+	if (item.phase !== "waiting" || item.nextAt === undefined) return undefined;
+	return { start: startAt(target, grab, item.nextAt), minutes: DEFAULT_MINUTES };
+}
+
 export function dropOf(dragged: Dragged, target: Target, now: number): Drop {
-	const { item, from, grab } = dragged;
+	const { item, from } = dragged;
+	const landing = landingOf(dragged, target);
 	if (item.kind === "automation") {
 		// Only a next run moves; onto the menu there is nothing to take off.
-		if (target.kind === "menu" || item.phase !== "waiting" || item.nextAt === undefined) return NOTHING;
-		const next = startAt(target, grab, item.nextAt);
+		if (landing === undefined || item.nextAt === undefined) return NOTHING;
+		const next = landing.start;
 		if (isSame(next, item.nextAt)) return NOTHING;
 		return next < now + SOONEST ? { kind: "refused", why: "past" } : { kind: "next", automation: item, next };
 	}
@@ -44,9 +65,8 @@ export function dropOf(dragged: Dragged, target: Target, now: number): Drop {
 		const off = from === "grid" || (from === "menu" && target.section === "toPlan");
 		return item.plan && off ? { kind: "unplan", task: item } : NOTHING;
 	}
-	const start = startAt(target, grab, item.plan?.start);
-	if (item.plan && isSame(start, item.plan.start)) return NOTHING;
-	return { kind: "plan", task: item, plan: { start, minutes: item.plan?.minutes ?? DEFAULT_MINUTES } };
+	if (landing === undefined || (item.plan && isSame(landing.start, item.plan.start))) return NOTHING;
+	return { kind: "plan", task: item, plan: landing };
 }
 
 /**
@@ -56,7 +76,9 @@ export function dropOf(dragged: Dragged, target: Target, now: number): Drop {
 function startAt(target: Exclude<Target, { kind: "menu" }>, grab: number, had: number | undefined): number {
 	if (target.kind === "time")
 		return atMinutes(target.day, Math.min(Math.round((target.minutes - grab) / STEP) * STEP, LAST));
-	return had === undefined ? atMinutes(target.day, MORNING) : onDay(target.day, had);
+	if (had === undefined) return atMinutes(target.day, MORNING);
+	// Taken by the part it has on a later day, it starts as many days before.
+	return onDay(addDays(target.day, -Math.floor(grab / 1440)), had);
 }
 
 /** The moment on `day` at which the clock reads what it does at `at`, to the millisecond. */

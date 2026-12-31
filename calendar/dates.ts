@@ -59,6 +59,12 @@ export function dayKey(date: Date): string {
 	return `${String(date.getFullYear()).padStart(4, "0")}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** The day `dayKey` names `key`. */
+export function dayOf(key: string): Date {
+	const [year = 0, month = 1, date = 1] = key.split("-").map(Number);
+	return new Date(year, month - 1, date);
+}
+
 /**
  * The moment the clock reads `minutes` on `day`; 1440 is the next day's 00:00, and minutes below 0 are the day
  * before's. In an hour the clock skips it is as much later (02:30 reads 03:30), in one it repeats the first of the two.

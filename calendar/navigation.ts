@@ -5,7 +5,7 @@
 
 import { bool, nullable, obj, oneOf } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sameDay } from "./dates.ts";
 import { DAY_COUNT, DAY_COUNTS, daysOf, defaultView, step, type View, viewOfKey, withoutWeekends } from "./views.ts";
 
@@ -65,12 +65,22 @@ export function useNavigation(
 	const { count, weekends, weekNumbers } = settings;
 	const days = useMemo(() => shownDays(view, date, count, weekends), [view, date, count, weekends]);
 
+	// What had the focus when a key changed the days may have gone with them, and the focus with it: the keys go on working.
+	const focused = useRef<Element>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: it goes away with the days or the view.
+	useLayoutEffect(() => {
+		if (focused.current?.isConnected === false && document.activeElement === document.body)
+			pane.current?.focus({ preventScroll: true });
+		focused.current = undefined;
+	}, [days, view]);
+
 	const change = (changes: Partial<Settings>) => setSettings((before) => ({ ...before, ...changes }));
 	const choose = (view: View) => change({ view });
 	const chooseDays = (count: Settings["count"]) => change({ view: "days", count });
 	const toggleWeekends = () => setSettings((before) => ({ ...before, weekends: !before.weekends }));
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.defaultPrevented || isTyping(event.target)) return;
+		focused.current = document.activeElement ?? undefined;
 		if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "e") {
 			event.preventDefault();
 			toggleWeekends();

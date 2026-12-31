@@ -18,12 +18,16 @@ import type { TaskId } from "../tasks/contract.ts";
 import styles from "./calendar.module.css";
 import { Calendar } from "./calendar.tsx";
 import { type CalendarData, useCalendarData } from "./data.tsx";
+import { useDrag } from "./drag.tsx";
+import type { Drop } from "./drop.ts";
+import { Follower } from "./ghost.tsx";
 import type { Place } from "./grid.tsx";
 import type { Item } from "./items.ts";
 import { Menu } from "./menu.tsx";
 import { isTyping, useNavigation } from "./navigation.ts";
 import { useNow } from "./now.ts";
 import { OpenItem } from "./open.tsx";
+import { useResize } from "./resize.tsx";
 import type { Open } from "./route.ts";
 import { AutomationKind } from "./vendor/automation/contract.ts";
 
@@ -68,6 +72,9 @@ function Overview({
 	const { keys, ...navigation } = useNavigation(hover.ref, date);
 	const open = (item: Item) => onOpen(openOf(item));
 	const selection = useSelected(hover.ref, data, open);
+	const { dragging, follower, press } = useDrag(hover.ref, data.items, (drop) => carryOut(drop, data));
+	// Cast: a task's id is the board's own.
+	const resize = useResize(({ id }, plan) => data.plan(id as TaskId, plan));
 	const handlers = {
 		...hover,
 		onKeyDown: (event: KeyboardEvent) => {
@@ -87,6 +94,11 @@ function Overview({
 						onOpen: open,
 						// Cast: a task's id is the board's own.
 						onTick: ({ id }) => data.tick(id as TaskId),
+						dragging,
+						canMove: data.canMove,
+						onPress: (event, item, grab) => press(event, item, "grid", grab),
+						resizing: resize.resizing,
+						onPressEdge: resize.press,
 					}}
 					navigation={navigation}
 					now={now}
@@ -94,14 +106,19 @@ function Overview({
 				/>
 				<Menu
 					data={data}
+					dragged={dragging?.item.key}
 					lit={lit}
 					now={now}
 					onCreate={() => setMaking(true)}
 					onDay={navigation.show}
 					onOpen={open}
+					onPress={(event, item) => {
+						if (data.canMove(item)) press(event, item, "menu", 0);
+					}}
 					selected={selection.selected}
 				/>
 			</div>
+			<Follower dragging={dragging} follower={follower} />
 			{making ? (
 				<AddThing
 					onAdded={(added) => {
@@ -122,6 +139,26 @@ function openOf(item: Item): Open {
 	return item.kind === "task"
 		? { kind: "task", task: item.id as Extract<Open, { kind: "task" }>["task"] }
 		: ({ kind: "automation", workspace: item.workspace, thing: item.id } as Open);
+}
+
+/** Does what a drop comes to. The casts: a task's id is the board's own. */
+function carryOut(drop: Drop, data: CalendarData) {
+	switch (drop.kind) {
+		case "plan":
+			data.plan(drop.task.id as TaskId, drop.plan);
+			break;
+		case "unplan":
+			data.plan(drop.task.id as TaskId, null);
+			break;
+		case "next":
+			data.reschedule(drop.automation, drop.next);
+			break;
+		case "refused":
+			data.refuse(drop.why);
+			break;
+		case "nothing":
+			break;
+	}
 }
 
 /** What a press selects: a month's entries lead to their day instead. */

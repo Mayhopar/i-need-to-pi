@@ -8,6 +8,7 @@ import { dayKey } from "./dates.ts";
 import styles from "./grid.module.css";
 import { type Item, piecesOn } from "./items.ts";
 import { lanesOf } from "./lanes.ts";
+import { Preview } from "./preview.tsx";
 
 export function Column({
 	day,
@@ -18,11 +19,21 @@ export function Column({
 	readonly items: readonly Item[];
 	readonly marks: Marks;
 }) {
-	const pieces = useMemo(() => piecesOn(day, items), [day, items]);
-	const lanes = useMemo(() => lanesOf(pieces), [pieces]);
+	const { dragging, resizing } = marks;
+	const planned = useMemo(() => piecesOn(day, items), [day, items]);
+	const lanes = useMemo(() => lanesOf(planned), [planned]);
+	// Its neighbours keep their places until it is let go.
+	const pieces = useMemo(
+		() =>
+			resizing === undefined
+				? planned
+				: [...planned.filter(({ item }) => item.key !== resizing.key), ...piecesOn(day, [resizing])],
+		[planned, day, resizing],
+	);
 	return (
 		<div className={styles.column} data-calendar-day={dayKey(day)}>
 			<Hours />
+			{dragging?.landing ? <Preview day={day} kind={dragging.item.kind} landing={dragging.landing} /> : null}
 			{pieces.map((piece) => (
 				<Block key={piece.key} lane={lanes.get(piece.key)} marks={marks} piece={piece} />
 			))}

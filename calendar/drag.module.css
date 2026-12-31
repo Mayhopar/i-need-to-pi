@@ -1,0 +1,42 @@
+/* What is seen of a drag: the dashed preview (preview.tsx) and the card under the pointer (ghost.tsx). Sizes are those of
+ * `DropPreviewBox` and `DragGhost.tsx` of the owner's Calendar app; colours are named in calendar.module.css. */
+
+.preview {
+	position: absolute;
+	inset-inline: 4px;
+	box-sizing: border-box;
+	border: 2px dashed var(--calendar-fill);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--calendar-fill) 30%, transparent);
+	pointer-events: none;
+}
+
+.follower {
+	position: fixed;
+	z-index: 100;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	inline-size: 240px;
+	block-size: 32px;
+	overflow: hidden;
+	padding: 4px 8px;
+	border-radius: 8px;
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.04),
+		0 8px 24px rgb(0 0 0 / 0.06);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.875rem;
+	line-height: 1.43;
+	opacity: 0.95;
+	pointer-events: none;
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

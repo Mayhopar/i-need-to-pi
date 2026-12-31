@@ -104,6 +104,32 @@
 	opacity: 0.6;
 }
 
+.block[data-calendar-dragged] {
+	opacity: 0.4;
+}
+
+/* His grips, in the words so that a press on them is the block's: over the rest of it, under the checkbox. On the
+ * lowest blocks they leave room to take the block itself. */
+.edge {
+	position: absolute;
+	inset-inline: 0;
+	z-index: 1;
+	block-size: min(8px, 30%);
+	cursor: ns-resize;
+}
+
+.edge[data-calendar-resize="start"] {
+	inset-block-start: 0;
+}
+
+.edge[data-calendar-resize="end"] {
+	inset-block-end: 0;
+}
+
+.edge:hover {
+	background: rgba(var(--calendar-ink), 0.2);
+}
+
 /* His ring, over the neighbours. */
 .block[data-calendar-selected],
 .chip[data-calendar-selected] {
@@ -171,10 +197,10 @@
 	text-decoration: line-through;
 }
 
-/* Over what takes the press of the block. */
+/* Over what takes the press of the block, and its edges. */
 .check {
 	position: relative;
-	z-index: 1;
+	z-index: 2;
 	display: grid;
 	flex: none;
 	place-items: center;

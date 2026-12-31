@@ -19,9 +19,21 @@ export function holdToArmMs(pointerType: string): number | null {
 	return pointerType === "touch" ? HOLD_MS : null;
 }
 
+/** Whether a finger that held has moved since: what it holds is dragged only then, and let go as it was before. */
+export function hasTravelled(dx: number, dy: number): boolean {
+	return Math.hypot(dx, dy) >= DRAG_PX;
+}
+
 /** What a press that is no drag yet does on a move. A touch is armed by its timer (`holdToArmMs`), never here. */
 export function activationVerdict(pointerType: string, dx: number, dy: number, elapsedMs: number): Activation {
-	const travelled = Math.hypot(dx, dy);
-	if (holdToArmMs(pointerType) !== null) return travelled < HOLD_SLOP_PX ? "wait" : "abort";
-	return travelled >= DRAG_PX && elapsedMs >= DRAG_MS ? "arm" : "wait";
+	if (holdToArmMs(pointerType) !== null) return Math.hypot(dx, dy) < HOLD_SLOP_PX ? "wait" : "abort";
+	return hasTravelled(dx, dy) && elapsedMs >= DRAG_MS ? "arm" : "wait";
+}
+
+/** Pixels an edge is dragged before it resizes: a press on it is a press on the block. */
+const RESIZE_PX = 4;
+
+/** As `activationVerdict`, for an edge: only a mouse or a pen takes one, and at once. */
+export function resizeVerdict(_pointerType: string, _dx: number, dy: number): Activation {
+	return Math.abs(dy) >= RESIZE_PX ? "arm" : "wait";
 }

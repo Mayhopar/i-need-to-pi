@@ -39,6 +39,7 @@ export const messages = calendarPlugin.messages({
 		quiet: "Paused and done",
 		fold: (group: string) => `Fold ${group}`,
 		unplan: "Take off the calendar",
+		past: "That time is over: an automation runs again a minute from now at the soonest.",
 		create: "New automation",
 		more: "Show more",
 		moreItems: (count: number) => `+${count} more`,

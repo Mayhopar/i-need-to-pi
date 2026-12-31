@@ -101,6 +101,11 @@
 	margin: 1px;
 	padding: 4px 4px 4px 28px;
 	border-radius: 8px;
+	user-select: none;
+}
+
+.row[data-calendar-dragged] {
+	opacity: 0.4;
 }
 
 .row[data-lit] {

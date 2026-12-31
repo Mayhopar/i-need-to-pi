@@ -52,7 +52,16 @@ export function automationItem(
 		readonly name: string;
 		readonly summary: Summary | null;
 	},
-	{ chat, every }: { readonly chat?: string | undefined; readonly every?: number | undefined },
+	{
+		chat,
+		every,
+		nextAt,
+	}: {
+		readonly chat?: string | undefined;
+		readonly every?: number | undefined;
+		/** Its next run as it says itself, 0 for none: the list may still have the one before. */
+		readonly nextAt?: number | undefined;
+	},
 ): AutomationItem {
 	const { id, workspace, name, summary } = row;
 	return {
@@ -63,7 +72,7 @@ export function automationItem(
 		name,
 		chat,
 		phase: summary?.phase ?? null,
-		nextAt: summary?.nextAt,
+		nextAt: nextAt || summary?.nextAt,
 		every: summary?.once ? 0 : every,
 		once: summary?.once ?? false,
 		failed: summary?.failed ?? false,
@@ -76,6 +85,14 @@ export function replanned<Card extends { readonly id: string; readonly plan?: Pl
 	{ task, plan }: { readonly task: string; readonly plan: Plan | null },
 ): readonly Card[] {
 	return cards.map((card) => (card.id === task ? { ...card, plan: plan ?? undefined } : card));
+}
+
+/** `items` with one automation's next run at `next`, until the automation says the same. */
+export function rescheduled(
+	items: readonly AutomationItem[],
+	{ automation, next }: { readonly automation: string; readonly next: number },
+): readonly AutomationItem[] {
+	return items.map((item) => (item.id === automation ? { ...item, nextAt: next } : item));
 }
 
 /** `cards` with one task moved to `column`, until the board says the same. */

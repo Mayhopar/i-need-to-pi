@@ -2,21 +2,23 @@
 // of items.ts, and the one place that changes them. A change shows at once and goes back if it is refused, with the
 // refusal's words.
 
-import { type IdOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
+import { epochOf, type IdOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import {
 	type Hold,
 	useAction,
 	useHeld,
 	useHeldEach,
+	useMessages,
 	useRegistry,
 	useSelection,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic } from "react";
+import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic, useState } from "react";
 import { Board, type Card, type Plan, type TaskId } from "../tasks/contract.ts";
 import { TasksPane } from "../tasks/own.web.ts";
-import { automationItem, type Item, moved, replanned, taskItem } from "./items.ts";
+import { type AutomationItem, automationItem, type Item, moved, replanned, rescheduled, taskItem } from "./items.ts";
+import { messages } from "./messages.ts";
 import { calendarPlugin } from "./plugin.ts";
 import { tickedColumn } from "./tick.ts";
 import { AutomationKind, type AutomationSummary, Automations } from "./vendor/automation/contract.ts";
@@ -44,6 +46,12 @@ export type CalendarData = {
 	readonly plan: (task: TaskId, plan: Plan | null) => void;
 	/** Moves a task to Done, or a done one back to where it was. */
 	readonly tick: (task: TaskId) => void;
+	/** Moves an automation's next run. */
+	readonly reschedule: (automation: AutomationItem, next: number) => void;
+	/** Whether a drag may move an item: a task, and an automation that waits and that the reader may change. */
+	readonly canMove: (item: Item) => boolean;
+	/** Says why the calendar itself won't do what was asked. */
+	readonly refuse: (why: "past") => void;
 	/** Why the last change was refused. */
 	readonly error: string | undefined;
 };
@@ -52,14 +60,30 @@ export function useCalendarData(): CalendarData {
 	const tasks = useTasks();
 	const automations = useAutomations();
 	const items = useMemo(() => [...tasks.items, ...automations.items], [tasks.items, automations.items]);
+	const { t } = useMessages(messages);
+	/** What was changed last: the refusal shown is that one's. */
+	const [last, setLast] = useState<"task" | "automation" | "past">("task");
+	const errors = { task: tasks.error, automation: automations.error, past: t("past") };
 	return {
 		items,
 		tasks: tasks.source,
 		automations: automations.source,
 		more: automations.more,
-		plan: tasks.plan,
-		tick: tasks.tick,
-		error: tasks.error ?? automations.error,
+		plan: (task, plan) => {
+			setLast("task");
+			tasks.plan(task, plan);
+		},
+		tick: (task) => {
+			setLast("task");
+			tasks.tick(task);
+		},
+		reschedule: (automation, next) => {
+			setLast("automation");
+			automations.reschedule(automation, next);
+		},
+		canMove: (item) => (item.kind === "task" ? tasks.source.kind === "ready" : automations.canMove(item)),
+		refuse: setLast,
+		error: errors[last] ?? automations.listError,
 	};
 }
 
@@ -137,15 +161,42 @@ function useAutomations() {
 		TIMING,
 	);
 	const chats = useTargetNames({ workspaces: rows.map(({ workspace }) => workspace) }).workspaces;
-	const items = useMemo(() => {
-		const every = new Map(
-			waiting.map(({ id }, index) => {
-				const hold = timings[index];
-				return [id, hold?.kind === "ready" ? hold.held.data.timing.every : undefined];
-			}),
-		);
-		return rows.map((row) => automationItem(row, { chat: chats.get(row.workspace)?.name, every: every.get(row.id) }));
-	}, [rows, waiting, timings, chats]);
+	/** Those that wait, held, by their ids. */
+	const held = useMemo(
+		() =>
+			new Map<string, Extract<(typeof timings)[number], { kind: "ready" }>["held"]>(
+				waiting.flatMap(({ id }, index) => {
+					const hold = timings[index];
+					return hold?.kind === "ready" ? [[id, hold.held] as const] : [];
+				}),
+			),
+		[waiting, timings],
+	);
+	const [items, guess] = useOptimistic(
+		useMemo(
+			() =>
+				rows.map((row) => {
+					const timing = held.get(row.id)?.data.timing;
+					return automationItem(row, {
+						chat: chats.get(row.workspace)?.name,
+						every: timing?.every,
+						nextAt: timing?.nextAt,
+					});
+				}),
+			[rows, held, chats],
+		),
+		rescheduled,
+	);
+	const change = useAction();
+	const reschedule = ({ id }: AutomationItem, next: number) => {
+		const edit = held.get(id)?.can.edit;
+		if (edit === undefined) return;
+		startTransition(async () => {
+			guess({ automation: id, next });
+			await change.overlap((ctx) => edit.change({ next: epochOf(next) }, ctx));
+		});
+	};
+	const canMove = ({ id, nextAt }: AutomationItem) => nextAt !== undefined && held.get(id)?.can.edit !== undefined;
 
 	// The list has those that wait first: it is read on until the last of them is in, the rest when asked for.
 	const more = useAction();
@@ -162,7 +213,10 @@ function useAutomations() {
 		source: sourceOf(list),
 		items,
 		more: hasMore && !unread ? { load, pending: more.pending } : undefined,
-		error: more.error,
+		reschedule,
+		canMove,
+		error: change.error,
+		listError: more.error,
 	};
 }
 

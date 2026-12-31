@@ -3,10 +3,17 @@
 
 import { useEffect, useState } from "react";
 import { inkChannels } from "./contrast.ts";
+import type { Item } from "./items.ts";
 
-// What `--calendar-accent` and `--calendar-now` are (calendar.module.css).
+// What `--calendar-accent`, `--calendar-now` and `--calendar-automation` are (calendar.module.css).
 export const ACCENT = "var(--semantic-color-background-fill-primary-information)";
 export const NOW = "var(--semantic-color-background-fill-primary-negative)";
+const AUTOMATION = "var(--semantic-color-border-positive)";
+
+/** The full colour of a kind of item, which its preview and the card under the pointer have. */
+export function fillOf(kind: Item["kind"]): string {
+	return kind === "task" ? ACCENT : AUTOMATION;
+}
 
 /**
  * The ink that reads on `fill` (a CSS colour) as it is painted now, as "r, g, b" for an `rgba()` of any strength; read

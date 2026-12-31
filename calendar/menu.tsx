@@ -4,7 +4,7 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useMemo, useState } from "react";
+import { type PointerEvent, type ReactNode, useMemo, useState } from "react";
 import type { TaskId } from "../tasks/contract.ts";
 import type { CalendarData, Source } from "./data.tsx";
 import { addDays, dayKey, sameDay } from "./dates.ts";
@@ -20,23 +20,29 @@ type MenuProps = {
 	readonly lit: ReadonlySet<string>;
 	/** The item selected on the calendar, by its key. */
 	readonly selected: string | undefined;
+	/** The item dragged, by its key. */
+	readonly dragged: string | undefined;
 	readonly now: number;
 	readonly onOpen: (item: Item) => void;
+	/** A row was pressed: it may become a drag. */
+	readonly onPress: (event: PointerEvent, item: Item) => void;
 	/** A day's heading was pressed. */
 	readonly onDay: (day: Date) => void;
 	readonly onCreate: () => void;
 };
 
-export function Menu({ data, lit, selected, now, onOpen, onDay, onCreate }: MenuProps) {
+export function Menu({ data, lit, selected, dragged, now, onOpen, onPress, onDay, onCreate }: MenuProps) {
 	const { t } = useMessages(messages);
 	const { planned, toPlan, quiet } = useMemo(() => menuOf(data.items, now), [data.items, now]);
 	const row = (item: Item, when?: string) => (
 		<Row
+			dragged={item.key === dragged}
 			item={item}
 			key={item.key}
 			lit={lit.has(item.key)}
 			now={now}
 			onOpen={() => onOpen(item)}
+			onPress={(event) => onPress(event, item)}
 			// Cast: a task's id is the board's own.
 			onUnplan={() => data.plan(item.id as TaskId, null)}
 			selected={item.key === selected}
@@ -180,7 +186,9 @@ function Row({
 	now,
 	lit,
 	selected,
+	dragged,
 	onOpen,
+	onPress,
 	onUnplan,
 }: {
 	readonly item: Item;
@@ -189,7 +197,9 @@ function Row({
 	readonly now: number;
 	readonly lit: boolean;
 	readonly selected: boolean;
+	readonly dragged: boolean;
 	readonly onOpen: () => void;
+	readonly onPress: (event: PointerEvent) => void;
 	readonly onUnplan: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -197,9 +207,11 @@ function Row({
 	return (
 		<li
 			className={styles.row}
+			data-calendar-dragged={dragged ? "" : undefined}
 			data-calendar-item={item.key}
 			data-calendar-selected={selected ? "" : undefined}
 			data-lit={lit ? "" : undefined}
+			onPointerDown={onPress}
 		>
 			<button className={styles.open} onClick={onOpen} title={status || undefined} type="button">
 				<span className={styles.icon}>{item.kind === "task" ? <TaskIcon /> : <AutomationIcon />}</span>
@@ -217,6 +229,7 @@ function Row({
 					className={styles.unplan}
 					data-calendar-unplan=""
 					onClick={onUnplan}
+					onPointerDown={(event) => event.stopPropagation()}
 					title={t("unplan")}
 				>
 					<UnplanIcon />

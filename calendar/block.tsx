@@ -1,12 +1,16 @@
 // The blocks of the hour grid: a task's after `EventBlock.tsx` of the owner's Calendar app, an automation's after its
 // `GoogleEventBlock.tsx`. And what every entry of the calendar shares: how it is marked, and what a press on it does.
 
-import { type ReactNode, useRef } from "react";
+import { type PointerEvent, type ReactNode, useRef } from "react";
 import { Checkbox } from "./checkbox.tsx";
+import { minutesIn } from "./drag.ts";
+import type { Dragging } from "./drag.tsx";
+import { grabOf } from "./drop.ts";
 import { boxOf } from "./geometry.ts";
 import styles from "./grid.module.css";
 import { type Item, type Piece, type TaskItem, titleOf } from "./items.ts";
 import { type Lane, laneStyle } from "./lanes.ts";
+import type { Resizing } from "./resize.tsx";
 
 /** What the calendar's entries show besides themselves, and what is done with them. */
 export type Marks = {
@@ -17,6 +21,15 @@ export type Marks = {
 	readonly onSelect: (item: Item) => void;
 	readonly onOpen: (item: Item) => void;
 	readonly onTick: (task: TaskItem) => void;
+	/** What is dragged now, and where it would land. */
+	readonly dragging: Dragging | undefined;
+	/** Whether an item can be dragged at all; of an automation, only its next run. */
+	readonly canMove: (item: Item) => boolean;
+	/** What shows `item` was pressed: it may become a drag. `grab`: how many minutes under its start. */
+	readonly onPress: (event: PointerEvent, item: Item, grab: number) => void;
+	/** The task whose edge is dragged, as long as it would be. */
+	readonly resizing: Resizing | undefined;
+	readonly onPressEdge: (event: PointerEvent, piece: Piece, edge: "start" | "end") => void;
 };
 
 /** The attributes of an element that shows `item`. */
@@ -81,7 +94,7 @@ export function Block({
 	readonly lane: Lane | undefined;
 	readonly marks: Marks;
 }) {
-	const { item, at, computed, first } = piece;
+	const { item, at, day, computed, first, last } = piece;
 	const box = boxOf(piece);
 	const time = new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 	return (
@@ -89,6 +102,12 @@ export function Block({
 			{...markedAs(item, marks)}
 			className={`${styles.block} ${item.kind === "task" ? styles.task : styles.automation}`}
 			data-calendar-computed={computed ? "" : undefined}
+			data-calendar-dragged={!computed && marks.dragging?.item.key === item.key ? "" : undefined}
+			onPointerDown={(event) => {
+				const column = event.currentTarget.parentElement;
+				if (computed || column === null || !marks.canMove(item)) return;
+				marks.onPress(event, item, grabOf(at, day, minutesIn(column, event.clientY)));
+			}}
 			style={{ ...box, ...laneStyle(lane) }}
 		>
 			{item.kind === "task" ? (
@@ -98,7 +117,28 @@ export function Block({
 				<span className={styles.title}>{titleOf(item)}</span>
 				{/* What goes on from the day before did not start here. */}
 				{box.height > TIME_OVER && first ? <span className={styles.time}>{time}</span> : null}
+				{item.kind === "task" && first ? <Edge edge="start" marks={marks} piece={piece} /> : null}
+				{item.kind === "task" && last ? <Edge edge="end" marks={marks} piece={piece} /> : null}
 			</Press>
 		</div>
+	);
+}
+
+/** An edge of a planned task, to drag. It lies in what is pressed: a press on it that goes nowhere is one on the block. */
+function Edge({
+	edge,
+	marks,
+	piece,
+}: {
+	readonly edge: "start" | "end";
+	readonly marks: Marks;
+	readonly piece: Piece;
+}) {
+	return (
+		<span
+			className={styles.edge}
+			data-calendar-resize={edge}
+			onPointerDown={(event) => marks.onPressEdge(event, piece, edge)}
+		/>
 	);
 }

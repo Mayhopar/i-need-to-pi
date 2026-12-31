@@ -5,6 +5,7 @@ import {
 	addMonths,
 	atMinutes,
 	dayKey,
+	dayOf,
 	daysFrom,
 	isoWeek,
 	isWeekend,
@@ -24,6 +25,7 @@ it("starts a day at its 00:00 and names it by the local calendar", () => {
 	const late = new Date(2027, 2, 28, 23, 59);
 	assert.equal(startOfDay(late).getTime(), new Date(2027, 2, 28).getTime());
 	assert.equal(dayKey(late), "2027-03-28");
+	assert.equal(dayOf("2027-03-28").getTime(), new Date(2027, 2, 28).getTime());
 	assert.equal(dayKey(new Date("2027-01-04T23:30:00Z")), "2027-01-05");
 });
 

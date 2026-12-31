@@ -235,6 +235,29 @@ describe("the month", { skip: SKIP }, () => {
 		world.clean();
 	});
 
+	it("M2 goes on with the keys after what had the focus went away with the days", async () => {
+		const { browser } = world;
+		const tomorrow = new Date(ahead(1, 0));
+		const task = await world.task("Shut the gate", plan(ahead(1, 11)));
+		await key("7");
+		await waitCount("[data-calendar-day]", 7);
+		const block = `${onDay(tomorrow)} ${itemOf("task", task)}`;
+		await browser.wait(has(block));
+		await browser.evaluate(`document.querySelector('${block} button').focus()`);
+		// Today alone, then the days of the month: neither has the block.
+		await key("d");
+		await viewIs("day");
+		await key("m");
+		await viewIs("month");
+		// What stays keeps it.
+		await browser.evaluate("document.querySelector('[data-calendar-today]').focus()");
+		await key("d");
+		await viewIs("day");
+		assert.equal(await browser.evaluate("document.activeElement.matches('[data-calendar-today]')"), true);
+		await remove(task);
+		world.clean();
+	});
+
 	it("M3 lights the entries of what is hovered in the menu, its row for an entry, and +N more for what it hides", async () => {
 		const { browser } = world;
 		const weekly = itemOf(

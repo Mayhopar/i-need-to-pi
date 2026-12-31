@@ -54,7 +54,9 @@
 	transition: background-color 150ms;
 }
 
-.day:hover {
+/* The day a drop would land on looks as one under the pointer. */
+.day:hover,
+.day[data-calendar-ghost] {
 	background: var(--calendar-elevated);
 }
 
@@ -97,6 +99,11 @@
 
 .chip {
 	transition: background-color 150ms;
+	user-select: none;
+}
+
+.movable {
+	cursor: grab;
 }
 
 .task {
@@ -114,6 +121,10 @@
 .chip[data-calendar-done] {
 	opacity: 0.7;
 	text-decoration: line-through;
+}
+
+.chip[data-calendar-dragged] {
+	opacity: 0.5;
 }
 
 /* The hour grid's ring, for what was selected there. */

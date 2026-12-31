@@ -11,6 +11,7 @@ import {
 	moved,
 	piecesOn,
 	replanned,
+	rescheduled,
 	type TaskItem,
 	taskItem,
 	titleOf,
@@ -128,6 +129,9 @@ it("takes an automation's row with its chat and its interval, which one that run
 	const every = (once: boolean, known?: number) =>
 		automationItem({ ...row, summary: { ...summary, once } }, { every: known }).every;
 	assert.deepEqual([every(true), every(false), every(false, 15)], [0, undefined, 15]);
+	// What it says itself is newer than the list; 0 is no run.
+	const next = (nextAt?: number) => automationItem({ ...row, summary }, { nextAt }).nextAt;
+	assert.deepEqual([next(5), next(0), next()], [5, NOW, NOW]);
 	const unheard = automationItem({ ...row, summary: null }, {});
 	assert.deepEqual([unheard.phase, unheard.nextAt, unheard.failed], [null, undefined, false]);
 });
@@ -251,4 +255,9 @@ it("shows a task in the column it was moved to", () => {
 		{ id: "b", column: "review" },
 	];
 	assert.deepEqual(moved(cards, { task: "a", column: "done" }), [{ id: "a", column: "done" }, cards[1]]);
+});
+
+it("shows one automation's next run where it was moved", () => {
+	const items = [automation("a", { nextAt: 1, every: 15 }), automation("b", { nextAt: 2 })];
+	assert.deepEqual(rescheduled(items, { automation: "a", next: 9 }), [{ ...items[0], nextAt: 9 }, items[1]]);
 });
