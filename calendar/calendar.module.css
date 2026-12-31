@@ -31,7 +31,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The calendar above, the menu below it, and between them the line that splits the pane. */
+/* The calendar above, the menu below it or over it, and between them the line that splits the pane. */
 .overview {
 	position: relative;
 	display: flex;
@@ -39,6 +39,24 @@
 	block-size: 100%;
 	/* It takes the focus of a press on nothing, for the keys: no ring says so. */
 	outline: none;
+}
+
+.overview[data-below="start"] {
+	flex-direction: column-reverse;
+}
+
+/* The one dragged to the other side goes with the pointer, over the other. */
+.overview > [data-carried] {
+	z-index: 3;
+	background: var(--calendar-canvas);
+	box-shadow:
+		0 0 0 1px var(--calendar-border),
+		0 0 24px rgb(0 0 0 / 35%);
+}
+
+.overview[data-carrying],
+.overview[data-carrying] * {
+	cursor: grabbing;
 }
 
 .calendar {
@@ -112,10 +130,14 @@
 	background: var(--calendar-canvas);
 }
 
-/* Wide, the menu is at the left. */
+/* Wide, the menu is at the left, or at the right. */
 @container (min-width: 720px) {
-	.overview {
+	.overview[data-beside] {
 		flex-direction: row-reverse;
+	}
+
+	.overview[data-beside="end"] {
+		flex-direction: row;
 	}
 
 	.divider {

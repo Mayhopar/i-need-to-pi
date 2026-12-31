@@ -1,7 +1,7 @@
 // The app beside a chat: the calendar with the menu of everything planned, or the task or automation opened from them.
 // Narrow, the calendar is above the menu; wide, the menu is at its left, as in `DesktopLayout.tsx` of the owner's
-// Calendar app; the line between them is dragged, and the menu folded (split.tsx). What is hovered or focused on one side
-// is lit on both.
+// Calendar app; either is dragged to the other side, the line between them too, and the menu folds (split.tsx). What is
+// hovered or focused on one side is lit on both.
 
 import { AddThing, ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -87,7 +87,7 @@ function Overview({
 	};
 	return (
 		<>
-			<div className={styles.overview} {...handlers} style={split.style} tabIndex={-1}>
+			<div className={styles.overview} {...handlers} {...split.root} tabIndex={-1}>
 				<Calendar
 					items={data.items}
 					list={split}
@@ -112,7 +112,6 @@ function Overview({
 				<Menu
 					data={data}
 					dragged={dragging?.item.key}
-					folded={split.folded}
 					lit={lit}
 					now={now}
 					onCreate={() => setMaking(true)}
@@ -122,6 +121,7 @@ function Overview({
 						if (data.canMove(item)) press(event, item, "menu", 0);
 					}}
 					selected={selection.selected}
+					split={split}
 				/>
 				{split.folded && data.error !== undefined ? (
 					<div className={styles.refusal} data-calendar-error="">

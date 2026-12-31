@@ -1,6 +1,6 @@
 // The calendar's header: the list's button, the title, the view button with its menu, Today and the arrows. After
 // `CalendarHeader.tsx` of the owner's Calendar app, but that a month has no week arrows and its single ones go a month,
-// and that his has no list to fold.
+// and that his has no list to fold and its title is no handle.
 
 import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, type ReactNode, useRef, useState } from "react";
@@ -15,6 +15,8 @@ import {
 	ChevronsRightIcon,
 	PanelBottomIcon,
 	PanelLeftIcon,
+	PanelRightIcon,
+	PanelTopIcon,
 } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import type { Navigation } from "./navigation.ts";
@@ -26,26 +28,34 @@ export function Header({
 	list,
 }: {
 	readonly navigation: Navigation;
-	readonly list: Pick<ListSplit, "side" | "folded" | "toggle">;
+	readonly list: Pick<ListSplit, "side" | "at" | "folded" | "toggle" | "panels">;
 }) {
 	const { t } = useMessages(messages);
 	const { view, date, shift, today } = navigation;
 	const month = view === "month";
 	const title = titleOf(view, date);
+	const ListIcon = LIST_ICONS[list.side][list.at];
 	return (
 		<header className={styles.header}>
 			<button
 				aria-expanded={!list.folded}
 				aria-label={t(list.folded ? "showList" : "hideList")}
 				className={styles.arrow}
+				data-at={list.side === "beside" ? list.at : undefined}
 				data-calendar-list=""
 				onClick={list.toggle}
 				title={t(list.folded ? "showList" : "hideList")}
 				type="button"
 			>
-				{list.side === "beside" ? <PanelLeftIcon /> : <PanelBottomIcon />}
+				<ListIcon />
 			</button>
-			<h2 className={styles.title} data-calendar-title="" title={title}>
+			<h2
+				className={styles.title}
+				data-calendar-title=""
+				data-handle={list.folded ? undefined : ""}
+				onPointerDown={list.panels.calendar.onHandle}
+				title={title}
+			>
 				{title}
 			</h2>
 			<div className={styles.controls}>
@@ -99,6 +109,12 @@ export function Header({
 		</header>
 	);
 }
+
+/** The list's button shows where the list is. */
+const LIST_ICONS = {
+	beside: { start: PanelLeftIcon, end: PanelRightIcon },
+	below: { start: PanelTopIcon, end: PanelBottomIcon },
+} as const;
 
 /** The views with a row of their own, and the keys that choose them. */
 const VIEWS = [

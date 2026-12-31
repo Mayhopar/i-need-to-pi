@@ -1,12 +1,26 @@
-// How the pane is split between the list and the calendar: the list beside the calendar, as wide as its line was dragged,
-// or below it, as tall; and folded away at the edge. After `useResizablePanel.ts` of the owner's Calendar app, whose list
-// is only ever beside. Nothing of Pi or React in it.
+// How the pane is split between the list and the calendar: the two side by side, the list as wide as the line between them
+// was dragged, or one over the other, as tall; which of them comes first; and the list folded away at the edge. After
+// `useResizablePanel.ts` of the owner's Calendar app, whose list is always at the left. Nothing of Pi or React in it.
 
-/** `width` beside the calendar in px, `share` of the height below it (none chosen yet: what it needs, up to 40%). */
-export type Split = { readonly width: number; readonly share: number | null; readonly folded: boolean };
+/** The list beside the calendar, or over or under it. */
 export type Side = "beside" | "below";
+/** Where the list is: `start` at the left or the top, `end` at the right or the bottom. */
+export type At = "start" | "end";
+export type Panel = "list" | "calendar";
 
-export const SPLIT: Split = { width: 260, share: null, folded: false };
+/**
+ * `width` of the list beside the calendar in px, its `share` of the height over or under it (none chosen yet: what it
+ * needs, up to 40%), and where it is in either arrangement.
+ */
+export type Split = {
+	readonly width: number;
+	readonly share: number | null;
+	readonly folded: boolean;
+	readonly beside: At;
+	readonly below: At;
+};
+
+export const SPLIT: Split = { width: 260, share: null, folded: false, beside: "start", below: "end" };
 
 /** The list's share of the height until one is chosen; calendar.module.css and menu.module.css go by it too. */
 const SHARE = 0.4;
@@ -35,6 +49,25 @@ export function stepped(split: Split, side: Side, by: 1 | -1, room: number): Spl
 	if (split.folded) return { ...split, folded: false };
 	const size = side === "beside" ? split.width : (split.share ?? SHARE) * room;
 	return draggedTo(split, side, Math.max(LEAST[side], size + by * STEP), room);
+}
+
+/**
+ * `split` with `panel` dragged `travel` px along a pane `room` px long, of which the list has `list`: the two change places
+ * once the middle of the one dragged is past the pane's.
+ */
+export function movedBy(
+	split: Split,
+	panel: Panel,
+	travel: number,
+	{ side, list, room }: { readonly side: Side; readonly list: number; readonly room: number },
+): Split {
+	const isList = panel === "list";
+	const half = (isList ? list : room - list) / 2;
+	const isFirst = isList === (split[side] === "start");
+	const middle = (isFirst ? half : room - half) + travel;
+	if (middle === room / 2) return split;
+	const at = isList === middle < room / 2 ? "start" : "end";
+	return at === split[side] ? split : { ...split, [side]: at };
 }
 
 /** How much of the pane the list has, in whole percent. */

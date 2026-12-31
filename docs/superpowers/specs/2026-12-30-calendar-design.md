@@ -60,7 +60,10 @@ wide
 - **Layout** goes by the pane's width, never the window's. Narrow, the menu takes at most 40% of the height and each
   half scrolls by itself. Wide, the menu is 260 px at the left. The line between them is dragged (at least 180 px or 96 px
   for the menu, 320 px or 200 px for the calendar) or moved with the arrow keys; at the edge, or by the button beside the
-  title, the menu folds. A width, a share of the height and the fold are kept in this browser (`split.ts`, `split.tsx`).
+  title, the menu folds. The menu's bar and the calendar's title are handles: once the middle of the panel dragged passes
+  the pane's, the two change places (left and right, or top and bottom), and the menu's grip does it with a press. The
+  side in either arrangement, a width, a share of the height and the fold are kept in this browser (`split.ts`,
+  `split.tsx`).
 - **Menu:** planned items under their days (all before today under Earlier), To plan, then Paused and done
   (automations). A done task is nowhere in it. A press on a row opens the item, on a day's heading shows that day.
 - **Calendar:** Day, 3 Days (yesterday, the shown day, tomorrow), Week, 2 to 9 days, Month. View, number of days,
@@ -172,7 +175,8 @@ Whoever adds one adds it here, with its reason.
     and rows are nested and put in order by hand; the board has no nesting, and a title is the form's (4). Done tasks
     are not in it: it is the menu of what is planned. An automation's row also says its chat and how it repeats, as
     the Automations app did.
-21. **The menu folds, and its line is dragged up and down too.** His divider goes left and right only, and a wide list
+21. **The menu folds, goes to the other side, and its line is dragged up and down too.** His list is always at the left
+    and its divider goes left and right only, and a wide list
     becomes columns side by side. Here the menu also lies below the calendar, a pane beside a chat has no room to spare,
     and the board has the columns. The button beside the title is this app's own. His theme
     button and his phone's title bar are not there: Pi has its own.

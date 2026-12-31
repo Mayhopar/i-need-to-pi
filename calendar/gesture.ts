@@ -30,6 +30,11 @@ export function activationVerdict(pointerType: string, dx: number, dy: number, e
 	return hasTravelled(dx, dy) && elapsedMs >= DRAG_MS ? "arm" : "wait";
 }
 
+/** As `activationVerdict`, for a handle that does nothing but be dragged: any pointer takes it at once. */
+export function handleVerdict(_pointerType: string, dx: number, dy: number): Activation {
+	return hasTravelled(dx, dy) ? "arm" : "wait";
+}
+
 /** Pixels an edge is dragged before it resizes: a press on it is a press on the block. */
 const RESIZE_PX = 4;
 

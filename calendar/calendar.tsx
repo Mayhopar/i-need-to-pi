@@ -37,7 +37,9 @@ export function Calendar({
 			aria-label={t("calendarOf", titleOf("day", date))}
 			className={styles.calendar}
 			data-calendar-grid=""
+			data-carried={list.panels.calendar.carried === undefined ? undefined : ""}
 			data-calendar-view={view}
+			style={list.panels.calendar.carried}
 		>
 			<Header list={list} navigation={navigation} />
 			{view === "month" ? (

@@ -8,10 +8,11 @@ import { type PointerEvent, type ReactNode, useMemo, useState } from "react";
 import type { TaskId } from "../tasks/contract.ts";
 import type { CalendarData, Source } from "./data.tsx";
 import { addDays, dayKey, sameDay } from "./dates.ts";
-import { AutomationIcon, ChevronIcon, PlusIcon, TaskIcon, UnplanIcon } from "./icons.tsx";
+import { AutomationIcon, ChevronIcon, GripIcon, PlusIcon, TaskIcon, UnplanIcon } from "./icons.tsx";
 import { type AutomationItem, type Item, menuOf, titleOf } from "./items.ts";
 import styles from "./menu.module.css";
 import { messages } from "./messages.ts";
+import type { ListSplit } from "./split.tsx";
 import { everyWords, statusOf } from "./status.ts";
 
 type MenuProps = {
@@ -23,8 +24,8 @@ type MenuProps = {
 	/** The item dragged, by its key. */
 	readonly dragged: string | undefined;
 	readonly now: number;
-	/** Folded away: it keeps which of its groups are open. */
-	readonly folded: boolean;
+	/** Where it is; folded away, it keeps which of its groups are open. */
+	readonly split: Pick<ListSplit, "side" | "at" | "folded" | "swap" | "panels">;
 	readonly onOpen: (item: Item) => void;
 	/** A row was pressed: it may become a drag. */
 	readonly onPress: (event: PointerEvent, item: Item) => void;
@@ -33,8 +34,9 @@ type MenuProps = {
 	readonly onCreate: () => void;
 };
 
-export function Menu({ data, lit, selected, dragged, now, folded, onOpen, onPress, onDay, onCreate }: MenuProps) {
+export function Menu({ data, lit, selected, dragged, now, split, onOpen, onPress, onDay, onCreate }: MenuProps) {
 	const { t } = useMessages(messages);
+	const { folded, side, at, swap, panels } = split;
 	const { planned, toPlan, quiet } = useMemo(() => menuOf(data.items, now), [data.items, now]);
 	const row = (item: Item, when?: string) => (
 		<Row
@@ -56,7 +58,26 @@ export function Menu({ data, lit, selected, dragged, now, folded, onOpen, onPres
 	if (data.tasks.kind === "loading" || data.automations.kind === "loading")
 		return <section aria-label={t("menu")} className={styles.menu} data-calendar-menu="" hidden={folded} />;
 	return (
-		<section aria-label={t("menu")} className={styles.menu} data-calendar-menu="" hidden={folded}>
+		<section
+			aria-label={t("menu")}
+			className={styles.menu}
+			data-calendar-menu=""
+			data-carried={panels.list.carried === undefined ? undefined : ""}
+			hidden={folded}
+			style={panels.list.carried}
+		>
+			<div className={styles.bar} data-calendar-bar="" onPointerDown={panels.list.onHandle}>
+				<span className={styles.title}>{t("list")}</span>
+				<button
+					aria-label={t(MOVES[side][at])}
+					data-calendar-swap=""
+					onClick={swap}
+					title={t(MOVES[side][at])}
+					type="button"
+				>
+					<GripIcon />
+				</button>
+			</div>
 			<div className={styles.scroll}>
 				<Lack kind="tasks" source={data.tasks} text={t("noTasks")} />
 				<Lack kind="automations" source={data.automations} text={t("noAutomations")} />
@@ -128,6 +149,12 @@ export function Menu({ data, lit, selected, dragged, now, folded, onOpen, onPres
 		</section>
 	);
 }
+
+/** What the bar's button does, by where the list is. */
+const MOVES = {
+	beside: { start: "moveToRight", end: "moveToLeft" },
+	below: { start: "moveToBottom", end: "moveToTop" },
+} as const;
 
 /** Why one kind of item is not in the menu. */
 function Lack({

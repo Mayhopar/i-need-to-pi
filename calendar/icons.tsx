@@ -60,6 +60,21 @@ export const PanelLeftIcon = () => (
 	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M9 3v18"]} />
 );
 
+/** Lucide's panel-right: the list at its right. */
+export const PanelRightIcon = () => (
+	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M15 3v18"]} />
+);
+
+/** Lucide's panel-top: the list over it. */
+export const PanelTopIcon = () => (
+	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 9h18"]} />
+);
+
+/** Lucide's grip-vertical, its dots drawn by the line's round ends: what is dragged by it. */
+export const GripIcon = () => (
+	<Icon paths={["M9 5h.01", "M9 12h.01", "M9 19h.01", "M15 5h.01", "M15 12h.01", "M15 19h.01"]} stroke={2.5} />
+);
+
 /** Lucide's panel-bottom: the list below it. */
 export const PanelBottomIcon = () => (
 	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 15h18"]} />

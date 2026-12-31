@@ -9,7 +9,7 @@ It lives beside a chat, in its right panel. Open it from the **Apps** list (the 
 ## What it shows
 
 - **The calendar.** A day, 3 days, a week, 2 to 9 days or a month. Tasks are solid blocks as long as their plan. An automation's next run is a tinted block with an edge at its left; its later runs are paler. One that runs more than 4 times a day has its next run and one entry a day at the top.
-- **The menu.** Everything planned under its day, then **To plan** (tasks without a date), then **Paused and done** (automations that wait for nothing). It lies under the calendar in a narrow pane and at its left in a wide one. Drag the line between them to give it more or less room; the button beside the title, or the line dragged to the edge, folds it away.
+- **The menu.** Everything planned under its day, then **To plan** (tasks without a date), then **Paused and done** (automations that wait for nothing). It lies under the calendar in a narrow pane and at its left in a wide one. Drag it by its bar, or the calendar by its title, to put it on the other side: left or right, in a narrow pane and on a phone top or bottom. Drag the line between them to give it more or less room; the button beside the title, or the line dragged to the edge, folds it away. Where and how large it is, is kept in this browser.
 - **Point at an item** on either side and it lights up on the other.
 - **A finished task** stays on the calendar, struck through, and leaves the menu.
 

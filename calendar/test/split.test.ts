@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { draggedTo, SPLIT, shareOf, sideOf, stepped } from "../split.ts";
+import { draggedTo, movedBy, SPLIT, shareOf, sideOf, stepped } from "../split.ts";
 
 it("has the list beside the calendar from 720 px on, and below it under that", () => {
 	assert.equal(sideOf(719), "below");
@@ -46,4 +46,23 @@ it("says how much of the pane the list has, in percent", () => {
 	assert.equal(shareOf(SPLIT, "beside", 1300), 20);
 	assert.equal(shareOf(SPLIT, "below", 390), 40);
 	assert.equal(shareOf({ ...SPLIT, folded: true }, "below", 390), 0);
+});
+
+it("changes places once the panel dragged passes the middle, and only on the side it is on", () => {
+	const wide = { side: "beside", list: 260, room: 1000 } as const;
+	// The list's middle is at 130: 370 on it is the pane's.
+	assert.equal(movedBy(SPLIT, "list", 360, wide).beside, "start");
+	assert.deepEqual(movedBy(SPLIT, "list", 380, wide), { ...SPLIT, beside: "end" });
+	// The calendar's is at 630, and it goes the other way.
+	assert.equal(movedBy(SPLIT, "calendar", -120, wide).beside, "start");
+	assert.deepEqual(movedBy(SPLIT, "calendar", -140, wide), { ...SPLIT, beside: "end" });
+	assert.equal(movedBy(SPLIT, "calendar", 400, wide).beside, "start");
+	const swapped = { ...SPLIT, beside: "end" } as const;
+	assert.deepEqual(movedBy(swapped, "list", -380, wide), SPLIT);
+	assert.deepEqual(movedBy(swapped, "calendar", 140, wide), SPLIT);
+
+	const phone = { side: "below", list: 300, room: 750 } as const;
+	assert.equal(movedBy(SPLIT, "list", -200, phone).below, "end");
+	assert.deepEqual(movedBy(SPLIT, "list", -240, phone), { ...SPLIT, below: "start" });
+	assert.deepEqual(movedBy(SPLIT, "calendar", 160, phone), { ...SPLIT, below: "start" });
 });

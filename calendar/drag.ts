@@ -78,6 +78,7 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 			const next = verdict(pointerType, last.x - start.x, last.y - start.y, event.timeStamp - timeStamp);
 			if (next === "abort") stop();
 			if (next !== "arm") return;
+			clearTimeout(hold);
 			arm("dragging");
 		}
 		if (state === "held" && hasTravelled(last.x - held.x, last.y - held.y)) state = "dragging";

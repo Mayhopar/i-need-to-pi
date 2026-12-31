@@ -25,6 +25,18 @@
 	white-space: nowrap;
 }
 
+/* The calendar is dragged to the other side by it. */
+.title[data-handle] {
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+/* On the list's side of the header. */
+.header > .arrow[data-at="end"] {
+	order: 1;
+}
+
 .controls {
 	display: flex;
 	flex: none;

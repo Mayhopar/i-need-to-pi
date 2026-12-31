@@ -163,6 +163,111 @@ describe("the list beside and below the calendar", { skip: SKIP }, () => {
 		world.clean();
 	});
 
+	const BAR = `${PANE} [data-calendar-bar]`;
+	const TITLE = `${PANE} [data-calendar-title]`;
+	/** Drags `selector` by `dx` and `dy` with a mouse. */
+	const pull = async (selector: string, dx: number, dy: number, held?: () => Promise<void>) => {
+		const { x, y } = await centre(selector);
+		await world.dragPointer(selector, x + dx, y + dy, held);
+		await settle();
+	};
+	const listAt = async () => {
+		const [pane, menu, grid] = [
+			await world.browser.box(PANE),
+			await world.browser.box(MENU),
+			await world.browser.box(GRID),
+		];
+		const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+		if (near(menu.width, pane.width)) return menu.y < grid.y && near(menu.y, pane.y) ? "top" : "bottom";
+		return menu.x < grid.x && near(menu.x, pane.x) ? "left" : "right";
+	};
+
+	it("L7 is dragged to the right by its bar and stays there, its line and its button on that side", async () => {
+		const { browser } = world;
+		const pane = await browser.box(PANE);
+		assert.equal(await listAt(), "left");
+		await pull(BAR, 200, 0);
+		assert.equal(await listAt(), "left", "not past the middle");
+		await pull(BAR, pane.width - 300, 0, async () => {
+			const { x, width } = await browser.box(MENU);
+			assert.ok(x > pane.x + pane.width / 2 - width, "it goes with the pointer");
+		});
+		assert.equal(await listAt(), "right");
+		const menu = await browser.box(MENU);
+		assert.ok(Math.abs(menu.x + menu.width - pane.x - pane.width) <= 1 && menu.width === 260);
+		await world.shotOfPane("list-right-light");
+		// The line is at its left now: to the left is larger.
+		await drag(-80, 0);
+		assert.ok(Math.abs((await browser.box(MENU)).width - 340) <= 1);
+		await browser.reload();
+		await browser.wait(has(LINE));
+		await world.still();
+		assert.equal(await listAt(), "right");
+		assert.ok((await browser.box(FOLD)).x > (await browser.box(TITLE)).x);
+		await browser.click(FOLD);
+		await settle();
+		assert.ok((await browser.box(GRID)).width >= pane.width - 8);
+		world.clean();
+	});
+
+	it("L8 is dragged to the top with a finger on a phone, and back to the bottom", async () => {
+		const { browser } = world;
+		await browser.size(PHONE);
+		await world.open();
+		assert.equal(await listAt(), "bottom");
+		const swipe = async (selector: string, dy: number) => {
+			const from = await centre(selector);
+			await finger("touchStart", from.x, from.y);
+			for (let step = 1; step <= 10; step++) await finger("touchMove", from.x, from.y + (dy * step) / 10);
+			await finger("touchEnd");
+			await settle();
+		};
+		await swipe(BAR, -420);
+		assert.equal(await listAt(), "top");
+		await world.shotOfPane("list-phone-top-light");
+		const before = (await browser.box(MENU)).height;
+		await swipe(LINE, 90);
+		assert.ok(Math.abs((await browser.box(MENU)).height - before - 90) <= 2, "down is larger now");
+		await swipe(BAR, 480);
+		assert.equal(await listAt(), "bottom");
+		// A wide pane keeps its own side.
+		await browser.size(WIDE);
+		await world.open();
+		assert.equal(await listAt(), "left");
+		world.clean();
+	});
+
+	it("L9 changes places too when the calendar is dragged by its title, and not after Escape", async () => {
+		const { browser } = world;
+		await pull(TITLE, -260, 0, async () => {
+			await browser.escape();
+		});
+		assert.equal(await listAt(), "left");
+		await pull(TITLE, -260, 0);
+		assert.equal(await listAt(), "right");
+		await pull(TITLE, 260, 0);
+		assert.equal(await listAt(), "left");
+		world.clean();
+	});
+
+	it("L10 changes places by its button, for a keyboard, and a drag of it is no press", async () => {
+		const { browser } = world;
+		const SWAP = `${PANE} [data-calendar-swap]`;
+		const label = () => browser.evaluate(`document.querySelector('${SWAP}').getAttribute("aria-label")`);
+		assert.equal(await label(), "Move the list to the right");
+		await browser.click(SWAP);
+		await settle();
+		assert.equal(await listAt(), "right");
+		assert.equal(await label(), "Move the list to the left");
+		await pull(SWAP, -60, 0);
+		assert.equal(await listAt(), "right");
+		await browser.evaluate(`document.querySelector('${SWAP}').focus()`);
+		await browser.enter();
+		await settle();
+		assert.equal(await listAt(), "left");
+		world.clean();
+	});
+
 	it("L6 says a refusal also while the list is folded", async () => {
 		const { browser } = world;
 		const id = await world.automation("Feed the fish", { first: ahead(1, 9), every: 1440 });
