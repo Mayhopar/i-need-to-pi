@@ -2,7 +2,7 @@
 
 # I need to Pi
 
-A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a live map of your agents, a design tool, private chat with the people you build with and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
+A calm, clean look for [Pi Roam](https://github.com/earendil-works/pi), and what you want beside a chat: your plan limits, a task board, a browser for the app you are building, a live map of your agents, a design tool, private chat with the people you build with and a panel that watches pipeline runs. Projects open from the Mac's own folder window. One install.
 
 ![A tour of I need to Pi: the look, a chat marked as unread, the limits, the apps beside a chat, the task board, two areas made one, the agent graph and the pipeline's panel](docs/tour.gif)
 
@@ -37,7 +37,7 @@ Installed it before 0.0.3 (the numbers were 1.0.0 to 1.8.0 then)? There is no ca
 
 ## What's inside
 
-Ten plugins, each with its own switch:
+Eleven plugins, each with its own switch:
 
 | Plugin | What it does |
 | --- | --- |
@@ -45,6 +45,7 @@ Ten plugins, each with its own switch:
 | **[Framelift](framelift/README.md)** | The window's frame, the sidebar, the icons, and the apps beside a chat |
 | **[Limits](limits/README.md)** | How much of your Claude and Codex plans is used |
 | **[Tasks](tasks/README.md)** | A five-column board for you and your agents, beside a chat |
+| **[Browser](browser/README.md)** | The app you are building, beside the chat. Point at what is wrong and send it to Pi |
 | **[Agent Graph](graph/README.md)** | A live map of what every agent is doing |
 | **[Pig](pig/README.md)** | Mini Figma in Pi, for you and your agent. Short for Pigma |
 | **[Talk](talk/README.md)** | Private chat with the people you build with, under your agent chats |
@@ -98,6 +99,19 @@ One board for this Pi: Backlog, In progress, Blocked, Review, Done.
 It lives beside a chat: open it from the Apps list, or pin it and use its button in the top bar.
 
 ![The task board beside a chat](docs/tasks.png)
+
+## Browser
+
+The app you are building, open beside the chat. It runs there, and you can use it.
+
+- **Ask:** "Run this project and open it in the browser."
+- **Use it.** Click, type, scroll. Pi waits until you press **Hand back to Pi**.
+- **Point at what is wrong.** Press Comment, click the thing, write, send. Pi gets your words, a picture and which element you meant.
+- **Try it as a phone,** a tablet or any other size.
+
+The first time you press **Install**, and it gets a browser of its own. [Sign-ins, what it protects, limits](browser/README.md).
+
+![A shop open beside the chat that built it, a comment on its button: "Too grey. Use the orange of the chair."](docs/browser.png)
 
 ## Agent Graph
 
@@ -170,13 +184,16 @@ Talk about it in the [thread on Discord](https://discord.com/channels/1456806362
 
 - **Limits uses the Claude and Codex accounts you connected to Pi**, only to ask Anthropic and OpenAI how much you've used. Your sign-in goes only to its own company and is never stored. The numbers come from addresses neither company documents, so they may stop working one day.
 - **Version asks GitHub once a day** for this repository's [changelog](version/CHANGELOG.md). It sends nothing about you or your Pi. Turn it off on the Plugins page and it asks no more.
+- **Browser downloads nothing until you press Install.** Then it gets Playwright (3 MB, from the npm registry) and Chromium (about 200 MB, from Playwright's servers). Chromium goes to Playwright's own folder, `~/Library/Caches/ms-playwright` on a Mac. It's separate from your own browser.
+- **Browser keeps sites' sign-ins** on the computer Pi runs on, in `forktheseguys.browser/` in Pi's data directory. All chats of a project share them, and agents can act on pages you are signed in to. Use test accounts.
 - **Pipeline only reads.** It reads the run's files and asks git, on the machine the chat works on. It never stops, merges or cleans up anything.
 - The Mac app draws the buttons at the top left and the window's corners. No plugin can change those.
 - Had [pi-roam-facelift](https://github.com/Mayhopar/pi-roam-facelift) installed? Remove it first; it's included here.
+- Had `npm:pi-roam-browser` installed? Remove it first; Browser is made from it. Its sign-ins don't come along.
 - Tested on Pi Roam 1.10.0 on macOS.
 
 ## Credits
 
-The dark look comes from [Paradev](https://github.com/paradevai/paradev), the design tool is [plain](https://github.com/forktheseguys/plain), most icons are from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
+The dark look comes from [Paradev](https://github.com/paradevai/paradev), the design tool is [plain](https://github.com/forktheseguys/plain), Browser is a fork of [Pi Roam Browser](https://github.com/rolandkakonyi/pi-roam-browser) by [Roland Kákonyi](https://github.com/rolandkakonyi), most icons are from [Lucide](https://lucide.dev); Pipeline's icons were drawn for it. [MIT](LICENSE), with [third-party notices](THIRD-PARTY-NOTICES.md). Not affiliated with Earendil, Anthropic or OpenAI.
 
 The pictures and the tour show a staged demo, not real work: `docs/shots/` works the bundle on Pi Roam's own test server, takes them there and draws the window around them.

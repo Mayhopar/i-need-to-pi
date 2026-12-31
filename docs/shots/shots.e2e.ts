@@ -1,23 +1,25 @@
 // Takes the README's pictures: the whole bundle on Pi Roam's own test server, in headless Chromium, with a staged
 // demo (a project, its chats, tasks on the board, a session with tool calls and a subagent, plan limits, and a
-// checkout with made-up pipeline runs). The raw pictures go to `SHOTS_OUT` (else `/tmp/i-need-to-pi-shots/raw/`), the
+// checkout with made-up pipeline runs, and a made-up shop on localhost for the browser). The raw pictures go to `SHOTS_OUT` (else `/tmp/i-need-to-pi-shots/raw/`), the
 // page drawn as the Mac app's (a title bar of its own, the app's controls' room kept free) at twice the size;
 // `frame.py` beside this file then draws the Mac app's window around them and writes `docs/*.png`.
 //
-// The last case films a tour: it works the page as a person would and takes a frame after each step (`film-*.png`,
+// One case films a tour: it works the page as a person would and takes a frame after each step (`film-*.png`,
 // with `film.json`: how long each shows, where the pointer was, the caption and how close the camera is). `tour.py`
 // makes `docs/tour.gif` of them.
 //
 // Nothing of the bundle is changed: it is copied to a temporary folder, and there the Limits worker is given two
 // made-up accounts to report (the real one asks Anthropic and OpenAI with the accounts signed in to Pi).
 //
-// Needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node, git and a Chromium (`CHROMIUM_BIN`):
+// Needs Pi Roam installed beside the bundle (`node_modules`), Pi's Node, git and a Chromium (`CHROMIUM_BIN`). The Browser
+// plugin gets the Playwright and Chromium its own tests use (`browser/test/kit.ts`), fetched the first time:
 //   CHROMIUM_BIN=… PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning \
 //     --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=300000 docs/shots/shots.e2e.ts
 //   python3 docs/shots/frame.py && python3 docs/shots/tour.py
 
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -50,11 +52,24 @@ import {
 	testModelProvider,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { givePlaywright, localServer } from "../../browser/test/kit.ts";
 import { Board } from "../../tasks/own.ts";
 
 const OUT = process.env.SHOTS_OUT ?? "/tmp/i-need-to-pi-shots/raw";
 const BUNDLE = join(import.meta.dirname, "../..");
-const PLUGINS = ["facelift", "framelift", "limits", "tasks", "graph", "pipeline", "open-project", "pig", "version"];
+const PLUGINS = [
+	"facelift",
+	"framelift",
+	"limits",
+	"tasks",
+	"browser",
+	"graph",
+	"pipeline",
+	"open-project",
+	"pig",
+	"talk",
+	"version",
+];
 
 /** The window: the size most pictures are taken at, and one wide enough for the pipeline's panel at its full width. */
 const VIEW = { width: 1440, height: 900, phone: false } as const;
@@ -79,6 +94,32 @@ const TOGGLE = "[data-frame-panel-toggle]";
 
 const RUN = "resume-0ac3";
 const OLD = "20261224-012048-c54e";
+
+/** A chair of the shop's, drawn. */
+const chair = (wood: string, seat: string, back: string) =>
+	`<svg viewBox="0 0 120 130" fill="none" stroke="${wood}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M34 74 26 122M86 74l8 48M42 74l-2 36M78 74l2 36"/>${back}<rect x="26" y="66" width="68" height="13" rx="6.5" fill="${seat}" stroke="none"/></svg>`;
+const ROUND = '<path d="M34 68V40a26 26 0 0 1 52 0v28M60 14v52"/>';
+const LADDER = '<path d="M34 68 30 14M86 68l4-54M32 24h56M33 42h54"/>';
+const SHELL = '<path d="M32 68C18 22 40 12 60 12s42 10 28 56"/>';
+
+/** The page the browser's picture shows: a shop that doesn't exist. */
+const SHOP = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Webshop</title><style>
+* { box-sizing: border-box; margin: 0 }
+body { min-height: 100vh; background: #f6f1e7; color: #2b2520; font: 15px/1.5 system-ui; -webkit-font-smoothing: antialiased }
+header { display: flex; align-items: center; gap: 24px; padding: 22px 32px; font-size: 14px }
+header b { margin-right: auto; font: 600 19px Georgia, serif } header span { opacity: .7 }
+section { display: flex; align-items: center; margin: 4px 32px 28px; padding: 40px 36px; border-radius: 20px; background: #e9dcc5 }
+section div { flex: 1 } section svg { width: 190px }
+h1 { max-width: 300px; font: 500 42px/1.08 Georgia, serif; letter-spacing: -.02em } section p { margin: 14px 0 24px; max-width: 260px; opacity: .75 }
+#shop { padding: 12px 22px; border: 0; border-radius: 99px; background: #8f8b84; color: #fff; font: 500 14px system-ui }
+main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 0 32px 32px }
+article div { display: grid; place-items: center; height: 244px; margin-bottom: 12px; border-radius: 16px; background: #fffaf0 } article svg { height: 156px }
+article b { display: block; font-weight: 500 } article span { opacity: .6 }
+</style></head><body><header><b>Webshop</b><span>Chairs</span><span>Tables</span><span>Cart (2)</span></header>
+<section><div><h1>Chairs worth sitting down for</h1><p>Solid oak, made one at a time. Yours for decades.</p><button id="shop">See the chairs</button></div>${chair("#7a4a26", "#c4552d", SHELL)}</section>
+<main><article><div>${chair("#7a4a26", "#d9a441", ROUND)}</div><b>Arch</b><span>€240</span></article>
+<article><div>${chair("#3d3a36", "#5d7a68", LADDER)}</div><b>Ladder</b><span>€190</span></article>
+<article><div>${chair("#a87443", "#c4552d", SHELL)}</div><b>Shell</b><span>€310</span></article></main></body></html>`;
 
 type Script = Parameters<typeof testModelProvider>[1]["script"];
 
@@ -124,6 +165,9 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 	let home: WorkspaceId;
 	const chats: Record<string, SessionId> = {};
 	let shown: View = VIEW;
+	/** The shop, on this computer, and its address. */
+	let shop: Server;
+	let shopUrl: string;
 
 	const js = <T>(code: string) => page.browser.evaluate<T>(code);
 	const waitFor = (selector: string) =>
@@ -180,7 +224,7 @@ describe("the README's pictures", { skip: BROWSER_SKIP }, () => {
 			await pause(200);
 		}
 		await js(
-			`(() => { const person = new RegExp(${JSON.stringify(PERSON)}, 'i'); const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let node = walk.nextNode(); node; node = walk.nextNode()) { const text = node.nodeValue ?? ''; if (text.includes('faux-1') || text.includes('Faux') || person.test(text)) node.nodeValue = text.replace('faux-1', 'Demo model').replace('Faux', 'demo').replace(person, 'You'); } return true; })()`,
+			`(() => { const person = new RegExp(${JSON.stringify(PERSON)}, 'i'); const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let node = walk.nextNode(); node; node = walk.nextNode()) { const text = node.nodeValue ?? ''; if (text.includes('faux-1') || text.includes('Faux') || person.test(text)) node.nodeValue = text.replace('faux-1', 'Demo model').replace('Faux', 'demo').replace(person, 'You'); else if (node.parentElement?.closest('[data-frame-account]') && text.trim().length === 1) node.nodeValue = 'Y'; } return true; })()`,
 		);
 	};
 
@@ -350,10 +394,26 @@ ${before}`,
 		await writeFile(join(runs, RUN, "tasks.json"), "{}");
 		await writeFile(stateFile(RUN), JSON.stringify(state(Date.now() / 1000, "running")));
 
+		shop = createServer((_, response) => {
+			response.setHeader("content-type", "text/html");
+			response.end(SHOP);
+		});
+		await new Promise<void>((done) => shop.listen(0, "localhost", done));
+		const at = shop.address();
+		if (at === null || typeof at === "string") throw new Error("shots: the shop has no address");
+		shopUrl = `http://localhost:${at.port}/`;
+
 		page = await openPage(
-			{ plugins: [TEST_MODEL_PROVIDER, bundle, bar], as: machineOwner, viewport: VIEW, colorScheme: "dark" },
+			{
+				...localServer,
+				plugins: [TEST_MODEL_PROVIDER, bundle, bar],
+				as: machineOwner,
+				viewport: VIEW,
+				colorScheme: "dark",
+			},
 			context,
 		);
+		await givePlaywright(join(page.server.dataDir, "forktheseguys.browser"));
 		await size(VIEW);
 		await page.server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
@@ -370,7 +430,12 @@ ${before}`,
 				);
 			};
 			// Listed newest first: made in the order the sidebar shows them from its foot up.
-			chats.header = await session(home, "Fix the header", ["Done."]);
+			chats.header = await session(home, "Fix the header", [
+				callAnswer("codemode", {
+					code: `await tools.forktheseguys__browser__tools__navigate({ url: "${shopUrl}" }); return "open";`,
+				}),
+				"The header is one quiet line now, and the shop is open beside us. Press **Comment** and click what should change next.",
+			]);
 			chats.notes = await session(home, "Write the release notes", ["Done."]);
 			chats.login = await session(home, "Fix login", [
 				callAnswer("codemode", { code: "return 1" }),
@@ -430,6 +495,8 @@ ${before}`,
 
 	after(async () => {
 		await page?.close(context);
+		shop?.closeAllConnections();
+		shop?.close();
 		await rm(scratch, { recursive: true, force: true });
 	});
 
@@ -820,5 +887,39 @@ ${before}`,
 			join(OUT, "film.json"),
 			JSON.stringify({ width: FILM.width, height: FILM.height, frames: film }, null, "\t"),
 		);
+	});
+
+	it("the browser beside the chat, a comment on its page", async () => {
+		const pane = "[data-browser-pane]";
+		await size(VIEW);
+		await scheme("dark");
+		await page.open(address("header"));
+		await waitFor("[data-coding-session]");
+		// The agent opens the shop itself, which brings the panel.
+		await say("header", "Make the header calmer, then show me the shop");
+		await waitFor(`${pane}[data-browser-state="page"]`);
+		await page.browser.wait(
+			`document.querySelector('[data-coding-session]').innerText.includes('click what should change next')`,
+		);
+		await dress();
+		await divider();
+		await page.browser.drag("[data-shots-divider]", SIDEBAR + 8 + 400, 480);
+		await page.browser.click(`${pane} [data-browser-comment]`);
+		await waitFor(`${pane} [data-browser-comment][aria-pressed=true]`);
+		// The page has the panel's size, and its picture is the sharp one.
+		const screen = `${pane} [data-browser-screen]`;
+		await page.browser.wait(
+			`(() => { const image = document.querySelector(${JSON.stringify(`${screen} img`)}); return image?.complete === true && Math.abs(image.naturalWidth / image.getBoundingClientRect().width - 2) < 0.01; })()`,
+		);
+		const at = (await box(screen))!;
+		// The shop's button, near the start of the page: a press on it says what the comment is on.
+		const point = { x: at.x + 130, y: at.y + 304, button: "left", clickCount: 1 };
+		await pointer(point.x, point.y);
+		await page.browser.call("Input.dispatchMouseEvent", { ...point, type: "mousePressed", buttons: 1 });
+		await page.browser.call("Input.dispatchMouseEvent", { ...point, type: "mouseReleased", buttons: 0 });
+		await page.browser.wait(`document.activeElement?.matches('${pane} [data-browser-card] textarea') === true`);
+		await page.browser.call("Input.insertText", { text: "Too grey. Use the orange of the chair." });
+		await pause(600);
+		await shot("browser-dark");
 	});
 });
