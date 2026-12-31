@@ -1,12 +1,14 @@
 // Takes the README's pictures: the whole bundle on Pi Roam's own test server, in headless Chromium, with a staged
-// demo (a project, its chats, tasks on the board, a session with tool calls and a subagent, plan limits, and a
-// checkout with made-up pipeline runs, and a made-up shop on localhost for the browser). The raw pictures go to `SHOTS_OUT` (else `/tmp/i-need-to-pi-shots/raw/`), the
-// page drawn as the Mac app's (a title bar of its own, the app's controls' room kept free) at twice the size;
-// `frame.py` beside this file then draws the Mac app's window around them and writes `docs/*.png`.
+// demo (a project, its chats, tasks on the board, a session with tool calls and a subagent, plan limits, a checkout
+// with made-up pipeline runs, and a made-up shop on localhost for Browser). The raw pictures go to `SHOTS_OUT` (else
+// `/tmp/i-need-to-pi-shots/raw/`), the page drawn as the Mac app's (a title bar of its own, the app's controls' room
+// kept free) at twice the size; `frame.py` beside this file then draws the Mac app's window around them and writes
+// `docs/*.png`.
 //
-// One case films a tour: it works the page as a person would and takes a frame after each step (`film-*.png`,
-// with `film.json`: how long each shows, where the pointer was, the caption and how close the camera is). `tour.py`
-// makes `docs/tour.gif` of them.
+// Two cases film: a tour, and a comment on a page in Browser. They work the page as a person would and take a frame
+// after each step (`film-*.png` and `browser-*.png`, with `film.json` and `browser.json`: how long each shows, where
+// the pointer was, the caption and how close the camera is). `tour.py` makes `docs/tour.gif` of them, and the README's
+// short ones, `docs/browser.webp` and `docs/unread.webp`.
 //
 // Nothing of the bundle is changed: it is copied to a temporary folder, and there the Limits worker is given two
 // made-up accounts to report (the real one asks Anthropic and OpenAI with the accounts signed in to Pi).
@@ -102,7 +104,7 @@ const ROUND = '<path d="M34 68V40a26 26 0 0 1 52 0v28M60 14v52"/>';
 const LADDER = '<path d="M34 68 30 14M86 68l4-54M32 24h56M33 42h54"/>';
 const SHELL = '<path d="M32 68C18 22 40 12 60 12s42 10 28 56"/>';
 
-/** The page the browser's picture shows: a shop that doesn't exist. */
+/** The page the browser's pictures show: a shop that doesn't exist. It follows its `shop.css`, as a dev server's page does. */
 const SHOP = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Webshop</title><style>
 * { box-sizing: border-box; margin: 0 }
 body { min-height: 100vh; background: #f6f1e7; color: #2b2520; font: 15px/1.5 system-ui; -webkit-font-smoothing: antialiased }
@@ -111,11 +113,14 @@ header b { margin-right: auto; font: 600 19px Georgia, serif } header span { opa
 section { display: flex; align-items: center; margin: 4px 32px 28px; padding: 40px 36px; border-radius: 20px; background: #e9dcc5 }
 section div { flex: 1 } section svg { width: 190px }
 h1 { max-width: 300px; font: 500 42px/1.08 Georgia, serif; letter-spacing: -.02em } section p { margin: 14px 0 24px; max-width: 260px; opacity: .75 }
-#shop { padding: 12px 22px; border: 0; border-radius: 99px; background: #8f8b84; color: #fff; font: 500 14px system-ui }
+#shop { padding: 12px 22px; border: 0; border-radius: 99px; color: #fff; font: 500 14px system-ui; transition: background .3s }
 main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 0 32px 32px }
 article div { display: grid; place-items: center; height: 244px; margin-bottom: 12px; border-radius: 16px; background: #fffaf0 } article svg { height: 156px }
 article b { display: block; font-weight: 500 } article span { opacity: .6 }
-</style></head><body><header><b>Webshop</b><span>Chairs</span><span>Tables</span><span>Cart (2)</span></header>
+</style><style id="live"></style><script>
+const follow = async () => { const css = await (await fetch("/shop.css")).text(); if (live.textContent !== css) live.textContent = css };
+addEventListener("DOMContentLoaded", () => { follow(); setInterval(follow, 400) });
+</script></head><body><header><b>Webshop</b><span>Chairs</span><span>Tables</span><span>Cart (2)</span></header>
 <section><div><h1>Chairs worth sitting down for</h1><p>Solid oak, made one at a time. Yours for decades.</p><button id="shop">See the chairs</button></div>${chair("#7a4a26", "#c4552d", SHELL)}</section>
 <main><article><div>${chair("#7a4a26", "#d9a441", ROUND)}</div><b>Arch</b><span>€240</span></article>
 <article><div>${chair("#3d3a36", "#5d7a68", LADDER)}</div><b>Ladder</b><span>€190</span></article>
@@ -364,7 +369,8 @@ ${before}`,
 		git(folder, "init", "-q", "-b", "main");
 		await writeFile(join(folder, "README.md"), "# Webshop\n");
 		await writeFile(join(folder, ".git/info/exclude"), ".pipeline\n");
-		git(folder, "add", "README.md");
+		await writeFile(join(folder, "shop.css"), "#shop {\n\tbackground: #8f8b84;\n}\n");
+		git(folder, "add", "README.md", "shop.css");
 		git(folder, "commit", "-q", "-m", "start");
 		const runs = join(folder, ".pipeline/runs");
 		await mkdir(join(runs, OLD, "worktrees"), { recursive: true });
@@ -394,9 +400,11 @@ ${before}`,
 		await writeFile(join(runs, RUN, "tasks.json"), "{}");
 		await writeFile(stateFile(RUN), JSON.stringify(state(Date.now() / 1000, "running")));
 
-		shop = createServer((_, response) => {
-			response.setHeader("content-type", "text/html");
-			response.end(SHOP);
+		shop = createServer(async (request, response) => {
+			const css = request.url === "/shop.css";
+			const body = css ? await readFile(join(folder, "shop.css")) : SHOP;
+			response.setHeader("content-type", css ? "text/css" : "text/html");
+			response.end(body);
 		});
 		await new Promise<void>((done) => shop.listen(0, "localhost", done));
 		const at = shop.address();
@@ -435,6 +443,8 @@ ${before}`,
 					code: `await tools.forktheseguys__browser__tools__navigate({ url: "${shopUrl}" }); return "open";`,
 				}),
 				"The header is one quiet line now, and the shop is open beside us. Press **Comment** and click what should change next.",
+				callAnswer("edit", { path: "shop.css", edits: [{ oldText: "#8f8b84", newText: "#c4552d" }] }),
+				"Done. The button has the chair's orange now.",
 			]);
 			chats.notes = await session(home, "Write the release notes", ["Done."]);
 			chats.login = await session(home, "Fix login", [
@@ -581,14 +591,18 @@ ${before}`,
 		}
 	});
 
-	it("the tour, filmed", async () => {
-		/**
-		 * What the picture shows of the scene, the window on its meadow: `zoom` is how many times closer than the whole
-		 * scene it is, `x` and `y` the page's px at its top left. Below 0 or past the page's end is the meadow: a closer
-		 * camera keeps the window's edge and some of it in the picture.
-		 */
-		type Camera = { readonly x: number; readonly y: number; readonly zoom: number };
-		const whole: Camera = { x: 0, y: 0, zoom: 1 };
+	/**
+	 * What the picture shows of the scene, the window on its meadow: `zoom` is how many times closer than the whole
+	 * scene it is, `x` and `y` the page's px at its top left. Below 0 or past the page's end is the meadow: a closer
+	 * camera keeps the window's edge and some of it in the picture.
+	 */
+	type Camera = { readonly x: number; readonly y: number; readonly zoom: number };
+	const whole: Camera = { x: 0, y: 0, zoom: 1 };
+	const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+	const withText = (selector: string, text: string, inside = "") =>
+		`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.includes(${JSON.stringify(text)}))${inside === "" ? "" : `?.querySelector(${JSON.stringify(inside)})`}`;
+	/** A film: `name-*.png`, one for each frame, and `name.json`, what `tour.py` makes a picture of them by. */
+	const filming = (name: string) => {
 		const film: object[] = [];
 		let at = { x: 800, y: 500 };
 		let down = false;
@@ -601,7 +615,7 @@ ${before}`,
 				format: "png",
 				optimizeForSpeed: true,
 			})) as { readonly data: string };
-			const file = `film-${String(film.length).padStart(3, "0")}.png`;
+			const file = `${name}-${String(film.length).padStart(3, "0")}.png`;
 			await writeFile(join(OUT, file), Buffer.from(data, "base64"));
 			film.push({ file, ms, x: at.x, y: at.y, click: how.click === true, look, ...scene });
 		};
@@ -630,9 +644,6 @@ ${before}`,
 			const to = (await found(expression))!;
 			await glide(to.x + to.width / 2 + dx, to.y + to.height / 2 + dy, ms);
 		};
-		const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
-		const withText = (selector: string, text: string, inside = "") =>
-			`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.includes(${JSON.stringify(text)}))${inside === "" ? "" : `?.querySelector(${JSON.stringify(inside)})`}`;
 		const button = (type: "mousePressed" | "mouseReleased", which: "left" | "right" = "left") =>
 			page.browser.call("Input.dispatchMouseEvent", {
 				type,
@@ -664,6 +675,36 @@ ${before}`,
 			await dress();
 			await pointer(at.x, at.y);
 		};
+		return {
+			take,
+			caption,
+			glide,
+			onto,
+			button,
+			press,
+			grab,
+			drop,
+			go,
+			/** The pointer put somewhere, unseen. */
+			put: async (x: number, y: number) => {
+				at = { x, y };
+				await pointer(x, y);
+			},
+			/** The page in another look from here on. */
+			wear: async (value: "dark" | "light") => {
+				look = value;
+				await scheme(value);
+			},
+			end: () =>
+				writeFile(
+					join(OUT, `${name}.json`),
+					JSON.stringify({ width: FILM.width, height: FILM.height, frames: film }, null, "\t"),
+				),
+		};
+	};
+
+	it("the tour, filmed", async () => {
+		const { take, caption, glide, onto, button, press, grab, drop, go, put, wear, end } = filming("film");
 		const said = (text: string) =>
 			`document.querySelector('[data-coding-session]')?.innerText.includes(${JSON.stringify(text)}) === true`;
 		const exists = (selector: string) => js<boolean>(`${one(selector)} !== null`);
@@ -692,7 +733,7 @@ ${before}`,
 		await page.browser.click(TOGGLE);
 		await waitGone("[data-coding-session] [data-frame-apps]");
 		await waitFor("[data-limits-ring]");
-		await pointer(at.x, at.y);
+		await put(800, 500);
 		await pause(500);
 
 		// The look, and a chat in the sidebar pointed at.
@@ -865,7 +906,7 @@ ${before}`,
 		};
 		for (const [name, nextStatus, nextOver, nextAgo] of later) {
 			await fresh(nextStatus, nextOver, nextAgo, () => sidebar(false));
-			await pointer(at.x, at.y);
+			await put(FILM.width - 520, 430);
 			await pause(200);
 			caption("Pipeline", says[name]!, right);
 			await take(1500);
@@ -875,23 +916,25 @@ ${before}`,
 		caption("Dark and light", "It follows your system");
 		await go(address("build"), said("Want me to remove it?"));
 		await sidebar(true);
-		at = { x: 800, y: 500 };
-		await pointer(at.x, at.y);
+		await put(800, 500);
 		await pause(400);
 		await take(800);
-		look = "light";
-		await scheme("light");
+		await wear("light");
 		await take(2000);
-		await scheme("dark");
-		await writeFile(
-			join(OUT, "film.json"),
-			JSON.stringify({ width: FILM.width, height: FILM.height, frames: film }, null, "\t"),
-		);
+		await wear("dark");
+		await end();
 	});
 
 	it("the browser beside the chat, a comment on its page", async () => {
 		const pane = "[data-browser-pane]";
-		await size(VIEW);
+		const screen = `${pane} [data-browser-screen]`;
+		/** The page's own picture is there, the sharp one. */
+		const sharp = () =>
+			page.browser.wait(
+				`(() => { const image = document.querySelector(${JSON.stringify(`${screen} img`)}); return image?.complete === true && Math.abs(image.naturalWidth / image.getBoundingClientRect().width - 2) < 0.01; })()`,
+			);
+		const { take, caption, glide, onto, press, put, end } = filming("browser");
+		await size(FILM);
 		await scheme("dark");
 		await page.open(address("header"));
 		await waitFor("[data-coding-session]");
@@ -904,22 +947,49 @@ ${before}`,
 		await dress();
 		await divider();
 		await page.browser.drag("[data-shots-divider]", SIDEBAR + 8 + 400, 480);
-		await page.browser.click(`${pane} [data-browser-comment]`);
+		await put(640, 470);
+		await sharp();
+
+		caption("Browser", "The app you are building, beside the chat");
+		await take(1500);
+		// Closer: the page, its toolbar and its foot.
+		const near: Camera = { x: 700, y: -20, zoom: 1.45 };
+		caption("Browser", "Press Comment, and click what is wrong", near, true);
+		await onto(one(`${pane} [data-browser-comment]`), 600);
+		await press();
 		await waitFor(`${pane} [data-browser-comment][aria-pressed=true]`);
-		// The page has the panel's size, and its picture is the sharp one.
-		const screen = `${pane} [data-browser-screen]`;
-		await page.browser.wait(
-			`(() => { const image = document.querySelector(${JSON.stringify(`${screen} img`)}); return image?.complete === true && Math.abs(image.naturalWidth / image.getBoundingClientRect().width - 2) < 0.01; })()`,
-		);
+		await pause(300);
+		await take(500);
 		const at = (await box(screen))!;
 		// The shop's button, near the start of the page: a press on it says what the comment is on.
-		const point = { x: at.x + 130, y: at.y + 304, button: "left", clickCount: 1 };
-		await pointer(point.x, point.y);
-		await page.browser.call("Input.dispatchMouseEvent", { ...point, type: "mousePressed", buttons: 1 });
-		await page.browser.call("Input.dispatchMouseEvent", { ...point, type: "mouseReleased", buttons: 0 });
+		await glide(at.x + 130, at.y + 304, 720);
+		await press();
 		await page.browser.wait(`document.activeElement?.matches('${pane} [data-browser-card] textarea') === true`);
-		await page.browser.call("Input.insertText", { text: "Too grey. Use the orange of the chair." });
+		await pause(400);
+		await take(400);
+		caption("Browser", "Write what should change", near);
+		for (const text of ["Too grey.", " Use the", " orange of", " the chair."]) {
+			await page.browser.call("Input.insertText", { text });
+			await pause(120);
+			await take(240);
+		}
+		await pause(400);
+		await take(700);
+		await size(VIEW);
 		await pause(600);
+		await sharp();
 		await shot("browser-dark");
+		await size(FILM);
+		await onto(one(`${pane} [data-browser-card] [data-browser-send]`), 420);
+		await press();
+		caption("Browser", "Pi gets your words, a picture and the element", whole, true);
+		await page.browser.wait(`${one("[data-coding-session]")}.innerText.includes("has the chair's orange now")`);
+		// The page follows its file, and its sharp picture comes once it holds still.
+		await pause(2500);
+		await sharp();
+		await take(1600);
+		caption("Browser", "And fixes it, while you watch", { x: 640, y: 24, zoom: 1.95 }, true);
+		await take(2600);
+		await end();
 	});
 });

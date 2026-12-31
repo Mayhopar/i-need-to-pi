@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes `docs/tour.gif`, the README's first picture, of the film `shots.e2e.ts` took.
+"""Makes the README's moving pictures of the films `shots.e2e.ts` took: `docs/tour.gif`, the whole tour, and short ones
+of one thing each, `docs/browser.webp` and `docs/unread.webp`. `python3 tour.py browser unread` makes only those named.
 
 A frame of the film is the page whole. Here it gets the Mac app's controls and stands as a window on the meadow, with
 the pointer drawn where it was: that is the scene. The camera the frame names sees the scene whole or a part of it
@@ -9,7 +10,7 @@ caption is no part of the scene: it lies over the picture, always in one place a
 Every frame is drawn in one palette. While the camera stands still the meadow is drawn once, so what stays the same from
 one frame to the next costs nothing in the file; only the camera's moves write the whole picture again.
 
-Reads `SHOTS_OUT` (else /tmp/i-need-to-pi-shots/raw), writes `docs/tour.gif`. Needs what `frame.py` needs.
+Reads `SHOTS_OUT` (else /tmp/i-need-to-pi-shots/raw), writes into `docs/`. Needs what `frame.py` needs.
 """
 
 import json
@@ -281,11 +282,40 @@ def palette(frames: list[Frame], backs: list[tuple[Image.Image, Image.Image]]) -
     return holder
 
 
-def main() -> None:
-    script = RAW / "film.json"
+def film_of(name: str) -> dict:
+    script = RAW / f"{name}.json"
     if not script.is_file():
-        sys.exit(f"no film in {RAW}: run shots.e2e.ts first")
-    film = json.loads(script.read_text())
+        sys.exit(f"no {script.name} in {RAW}: run shots.e2e.ts first")
+    return json.loads(script.read_text())
+
+
+def cut(name: str) -> dict:
+    """The frames of the picture `name`: a film of its own, or a part of the tour's."""
+    if name == "browser":
+        return film_of("browser")
+    tour = film_of("film")
+    frames = tour["frames"]
+    if name == "unread":
+        part = [dict(shot) for shot in frames if shot["title"] == "Mark as unread"]
+        # It starts again right after: what it shows, the dot, stays for a moment.
+        part[-1]["ms"] *= 2
+        return {**tour, "frames": part}
+    end = next(at for at, shot in enumerate(frames) if shot["title"] == "Dark and light")
+    return {**tour, "frames": frames[:end] + film_of("browser")["frames"] + frames[end:]}
+
+
+def short(name: str) -> None:
+    """A short one, which the README shows in place: WebP is a fifth of a GIF, and every browser that shows GitHub reads it."""
+    film = cut(name)
+    drawn = Stage(film).film(film["frames"])
+    out = DOCS / f"{name}.webp"
+    first, *rest = [frame.picture for frame in drawn]
+    first.save(out, save_all=True, append_images=rest, duration=[frame.ms for frame in drawn], loop=0, quality=82, method=6)
+    print(f"{out.name}: {WIDTH}x{HEIGHT}, {sum(frame.ms for frame in drawn) / 1000:.1f} s, {out.stat().st_size // 1024} KB")
+
+
+def make(name: str) -> None:
+    film = cut(name)
     stage = Stage(film)
     drawn = stage.film(film["frames"])
     still = {frame.view: stage.sight(frame.view) for frame in drawn if frame.still}
@@ -330,20 +360,21 @@ def main() -> None:
         kept.append(frame)
         written.append(step)
         times.append(ms)
-    out = DOCS / "tour.gif"
+    out = DOCS / f"{name}.gif"
     # Named here, the palette is written once and not with every frame.
     written[0].save(out, save_all=True, append_images=written[1:], duration=times, loop=0, disposal=1, optimize=False,
                     palette=bytes(listed))
-    print(f"tour.gif: {WIDTH}x{HEIGHT}, {len(kept)} frames, {sum(times) / 1000:.1f} s, {out.stat().st_size // 1024} KB")
+    print(f"{out.name}: {WIDTH}x{HEIGHT}, {len(kept)} frames, {sum(times) / 1000:.1f} s, {out.stat().st_size // 1024} KB")
     # Read back, it must show what was drawn.
     with Image.open(out) as gif:
         if gif.n_frames != len(kept):
-            sys.exit(f"tour.gif: {gif.n_frames} frames read back, {len(kept)} drawn")
+            sys.exit(f"{out.name}: {gif.n_frames} frames read back, {len(kept)} drawn")
         for index, frame in enumerate(kept):
             gif.seek(index)
             if ImageChops.difference(gif.convert("RGB"), frame.convert("RGB")).getbbox() is not None:
-                sys.exit(f"tour.gif: frame {index} reads back differently")
+                sys.exit(f"{out.name}: frame {index} reads back differently")
 
 
 if __name__ == "__main__":
-    main()
+    for each in sys.argv[1:] or ["tour", "browser", "unread"]:
+        make(each) if each == "tour" else short(each)
