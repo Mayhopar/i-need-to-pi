@@ -3,13 +3,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
-import type { BrowserState } from "../protocol.ts";
+import type { BrowserState, Region } from "../protocol.ts";
 import {
 	addressOf,
+	cardPlace,
+	dragged,
 	drawnSize,
 	drawsTabs,
 	firstLine,
 	fullAddress,
+	type Note,
+	outlined,
+	pinPlaces,
+	placeNow,
 	shortAddress,
 	shownOf,
 	sizeOf,
@@ -119,4 +125,72 @@ test("a test server's wait for the Radius it was started without is no error, an
 	const others = [waits("parked_long", "registry forktheseguys.browser.runtime"), { kind: "page" }];
 	const server = { errors: [...radius, ...others] } as unknown as TestServer;
 	assert.deepEqual(serverErrors(server), others);
+});
+
+test("a press is a point and a drag an area, whichever way it goes", () => {
+	assert.equal(dragged({ x: 10, y: 10 }, { x: 13, y: 60 }), undefined);
+	assert.deepEqual(dragged({ x: 50, y: 60 }, { x: 10, y: 20 }), { x: 10, y: 20, width: 40, height: 40 });
+});
+
+test("a comment's place moves with its element, and is only on its own tab, address and size", () => {
+	const url = "http://localhost/";
+	const region = { x: 10, y: 100, width: 50, height: 20 };
+	const annotation = { url, region, viewport: { width: 500, height: 700 }, scroll: { x: 0, y: 40 } };
+	const note: Note = {
+		id: 1,
+		tab: "0",
+		annotation: { ...annotation, screenshot: "", comment: "" },
+		anchor: { selector: "#a", at: { x: 0, y: 90 } },
+	};
+	const place = (more: Partial<BrowserState>) => placeNow(note, state([url], more));
+	// Until the page says where its element is, its scroll does.
+	assert.deepEqual(place({ scroll: { x: 0, y: 70 } }), { ...region, y: 70 });
+	const view = { x: 0, y: 0, width: 500, height: 700 };
+	const seen = (x: number, y: number, view: Region) =>
+		place({ scroll: { x: 0, y: 70 }, places: { "#a": { x, y, view } } });
+	assert.deepEqual(seen(5, 90, view), { ...region, x: 15 });
+	// In a list that scrolls by itself: what of it is seen there, if anything is.
+	assert.deepEqual(seen(0, 90, { ...view, y: 110 }), { ...region, y: 110, height: 10 });
+	assert.equal(seen(0, 90, { ...view, y: 120 }), undefined);
+	assert.equal(place({ places: { "#a": null } }), undefined);
+	// Its frame shows another page.
+	assert.equal(place({ places: { "#a": { x: 0, y: 90, view, frame: `${url}two` } } }), undefined);
+	// A flat line is something to point at too.
+	const line = { ...note, annotation: { ...note.annotation, region: { ...region, height: 0 } } };
+	const at = placeNow(line, state([url], { places: { "#a": { x: 0, y: 90, view } } }));
+	assert.deepEqual(at, { ...region, y: 96, height: 8 });
+	assert.equal(place({ viewport: { width: 501, height: 700 } }), undefined);
+	assert.equal(placeNow(note, state([`${url}two`])), undefined);
+	assert.equal(placeNow(note, state([url, url])), undefined);
+});
+
+test("outlines and pins stay in view, and no pin lies on another", () => {
+	const view = { width: 300, height: 200 };
+	assert.deepEqual(outlined({ x: -50, y: -50, width: 900, height: 900 }, 0.5, view), {
+		x: 4,
+		y: 4,
+		width: 292,
+		height: 192,
+	});
+	assert.equal(outlined({ x: 0, y: 500, width: 10, height: 10 }, 1, view), undefined);
+	const corner = { x: 290, y: 190, width: 5, height: 5 };
+	const pins = pinPlaces([corner, corner, corner], view);
+	for (const [index, { x, y }] of pins.entries()) {
+		assert.ok(x >= 0 && x + 22 <= view.width && y >= 0 && y + 22 <= view.height, JSON.stringify(pins));
+		assert.ok(!pins.slice(0, index).some((other) => Math.abs(other.x - x) < 22 && Math.abs(other.y - y) < 22));
+	}
+});
+
+test("the card stands beside its place and inside the stage, or along its foot", () => {
+	const room = { width: 700, height: 600 };
+	const places: Region[] = [0, 200, 400, 560].flatMap((y) =>
+		[0, 300, 640].flatMap((x) => [20, 400, 700].map((width) => ({ x, y, width, height: 40 }))),
+	);
+	for (const place of places) {
+		const at = cardPlace(place, room) ?? assert.fail("no place");
+		const top = at.top ?? room.height - (at.bottom ?? 0) - 184;
+		assert.ok(at.left >= 8 && at.left + 272 <= 692 && top >= 8 && top + 184 <= 592, JSON.stringify({ place, at }));
+	}
+	assert.equal(cardPlace(undefined, room), undefined);
+	assert.equal(cardPlace({ x: 0, y: 0, width: 20, height: 20 }, { width: 316, height: 700 }), undefined);
 });

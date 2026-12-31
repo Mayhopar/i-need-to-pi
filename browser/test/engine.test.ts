@@ -10,7 +10,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { BrowserEngine } from "../engine.ts";
 import type { BrowserContext } from "../playwright.ts";
-import type { BrowserState, Command, Scope } from "../protocol.ts";
+import type { BrowserState, Command, Region, Scope } from "../protocol.ts";
 import { testChromium } from "./kit.ts";
 
 const chromium = await testChromium();
@@ -132,6 +132,346 @@ test("Chromium renders revisioned JPEG frames, accepts input and captures matchi
 	assert.match(annotation!.screenshot, /^\/9j\//);
 	const region = { x: 11, y: 15, width: 104, height: 67 };
 	assert.deepEqual((await human({ action: "annotate", ...region })).annotation!.region, region);
+});
+
+test("says where commented elements are now, to the owner alone and without taking over", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const pins = ["#button", "#gone"];
+	const places = async () => (await human({ action: "state", pins })).state!;
+	const before = await places();
+	assert.equal(before.control, "idle");
+	assert.equal(before.places!["#gone"], null);
+	await evaluate("scrollTo(0, 30)");
+	assert.equal((await places()).places!["#button"]!.y, before.places!["#button"]!.y - 30);
+	await evaluate("document.querySelector('#button').style.display = 'none'");
+	assert.equal((await places()).places!["#button"], null);
+	assert.equal(((await run({ action: "tabs" })).result as BrowserState).places, undefined);
+	await assert.rejects(run({ action: "state", pins }), /reserved/);
+	// The first of several with one id is not the one that was pressed.
+	await evaluate(
+		`document.body.insertAdjacentHTML("beforeend", '<i id="text" style="position:fixed;top:300px;left:0">x</i>')`,
+	);
+	const { anchor } = await human({ action: "annotate", x: 2, y: 308 });
+	assert.notEqual(anchor!.selector, "#text");
+	assert.equal(anchor!.at.y, 300);
+});
+
+test("says where commented elements are whatever their names are, and what of them a list shows", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate(`document.body.innerHTML = \`
+		<div id="list" style="position:absolute;top:100px;left:50px;width:160px;height:120px;overflow:auto">
+			<p style="margin:0;height:40px"></p><p id="row" style="margin:0;height:30px">Row</p><p style="height:400px"></p>
+			<b id="out" style="position:fixed;top:400px;left:0">Out</b></div>
+		<div id="cut" style="position:absolute;top:300px;left:50px;width:60px;height:20px;overflow:hidden;transform:scale(2);transform-origin:0 0">
+			<i id="long" style="display:block;width:200px;height:90px">Long</i></div>
+		<div style="position:absolute;top:500px;left:50px"><o:p style="display:block;width:90px;height:30px">Word</o:p></div>\``);
+	const word = (await human({ action: "annotate", x: 60, y: 510 })).anchor!;
+	assert.match(word.selector, /o\\:p/);
+	const pins = [word.selector, "o:p", "#row", "#out", "#long"];
+	const places = async () => (await human({ action: "state", pins })).state!.places!;
+	const before = await places();
+	assert.equal(before[word.selector]!.y, 500);
+	// One that can't be asked after has no answer, and stops no other.
+	assert.equal(before["o:p"], undefined);
+	assert.equal(before["#row"]!.y, 140);
+	const { view } = before["#row"]!;
+	assert.deepEqual([view.x, view.y, view.height], [50, 100, 120]);
+	assert.ok(before["#out"]!.view.height > 400);
+	assert.deepEqual(before["#long"]!.view, { x: 50, y: 300, width: 120, height: 40 });
+	await human({ action: "evaluate", script: "document.querySelector('#list').scrollTop = 200" });
+	const { y, view: still } = (await places())["#row"]!;
+	assert.equal(y, -60);
+	assert.deepEqual(still, view);
+	await human({ action: "evaluate", script: "document.querySelector('#list').scrollTop = 0" });
+	// An area in the list goes with its row, one around the list stays with the page.
+	const area = async (region: Region) => (await human({ action: "annotate", ...region })).anchor!.selector;
+	assert.equal(await area({ x: 60, y: 135, width: 80, height: 40 }), "#row");
+	assert.equal(await area({ x: 40, y: 90, width: 180, height: 130 }), "#list");
+});
+
+test("says where what is in an SVG is, whole, and lets no box without a size hide it", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate(`document.body.innerHTML = \`<style>svg{display:block;position:absolute;left:20px;width:300px;height:300px}</style>
+		<svg viewBox="0 0 100 100" style="top:0"><svg x="20" y="20" width="60" height="60"><rect id="inner" width="50" height="50"/></svg></svg>
+		<svg viewBox="0 0 100 100" style="top:300px"><foreignObject x="10" y="10" width="80" height="20">
+			<div id="fo" style="height:20px">Label</div></foreignObject>
+			<line id="flat" x1="10" x2="90" y1="60" y2="60" stroke="black" stroke-width="4"/></svg>
+		<div style="position:absolute;top:0;left:400px;width:0;height:0;overflow:hidden"><div id="none"
+			style="width:50px;height:50px"></div></div>
+		<div style="position:absolute;top:100px;left:400px;width:100px;height:60px;overflow:hidden">
+			<svg viewBox="0 0 100 100" style="left:0"><rect id="cut" width="100" height="100"/></svg></div>\``);
+	const places = (await human({ action: "state", pins: ["#inner", "#fo", "#flat", "#none", "#cut"] })).state!.places!;
+	const window = { x: 0, y: 0, ...(await human({ action: "state" })).state!.viewport };
+	assert.deepEqual(places["#inner"], { x: 80, y: 60, view: window });
+	assert.deepEqual(places["#fo"], { x: 50, y: 330, view: window });
+	assert.deepEqual(places["#flat"]!.view, window);
+	assert.deepEqual(places["#none"]!.view, window);
+	assert.deepEqual(places["#cut"]!.view, { x: 400, y: 100, width: 100, height: 60 });
+	const pressed = async (x: number, y: number) => (await human({ action: "annotate", x, y })).annotation!.region;
+	assert.deepEqual(await pressed(100, 80), { x: 80, y: 60, width: 150, height: 150 });
+	assert.deepEqual(await pressed(60, 340), { x: 50, y: 330, width: 240, height: 60 });
+});
+
+test("names the element that was pressed, also in a form whose fields have the names of its properties", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const fields = ["children", "id", "parentElement", "localName", "clientWidth", "getBoundingClientRect"];
+	await evaluate(`document.body.innerHTML = \`<form style="width:300px;margin:0;padding:20px">
+		<p id="g1" style="height:40px;margin:0">Guests</p><p class="when" style="height:40px;margin:0">When</p>
+		${fields.map((name) => `<input type="hidden" name="${name}">`).join("")}</form>\``);
+	const [x, y] = (await evaluate(`(() => { const r = document.querySelector(".when").getBoundingClientRect();
+		return [r.x + 20, r.y + 20]; })()`)) as [number, number];
+	const { anchor, annotation } = await human({ action: "annotate", x, y });
+	const matched = await human({
+		action: "evaluate",
+		script: `document.querySelector(${JSON.stringify(anchor!.selector)}).className`,
+	});
+	assert.equal(matched.result, "when", anchor!.selector);
+	assert.equal(JSON.parse(annotation!.element!).selector, anchor!.selector);
+	const { places } = (await human({ action: "state", pins: [anchor!.selector] })).state!;
+	assert.equal(places![anchor!.selector]!.y, annotation!.region.y);
+	// The form itself has these names as well.
+	const form = await human({ action: "annotate", x, y: y - 65 });
+	assert.match(form.anchor!.selector, /form:nth-child\(\d+\)$/);
+	const at = (await human({ action: "state", pins: [form.anchor!.selector] })).state!.places!;
+	assert.equal(at[form.anchor!.selector]!.x, form.anchor!.at.x);
+});
+
+test("names what was pressed inside a component, and says where it is as the component's own list scrolls", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const buttons = (name: string) => Array.from({ length: 20 }, (_, n) => `<button>${name} ${n}</button>`).join("");
+	const css = `<style>main{height:500px;overflow:auto;background:white}button{margin:20px;height:40px;display:block}</style>`;
+	await evaluate(`(() => {
+		document.body.style.margin = 0;
+		document.body.innerHTML = \`<my-app style="display:block"><main><button>Not shown</button></main></my-app>
+			<my-list style="position:absolute;top:0;left:300px;width:200px"><p id="row" style="height:40px;margin:0">Given</p>
+				<p style="height:600px;margin:0">Rest</p></my-list>
+			<my-shut style="position:absolute;top:600px;left:0;width:100px;height:40px"></my-shut>\`;
+		const shadow = (host, html, mode = "open") => {
+			const root = host.attachShadow({ mode });
+			root.innerHTML = html;
+			return root;
+		};
+		const app = shadow(document.querySelector("my-app"), \`${css}<h1>Chairs</h1><main>${buttons("Buy")}</main>\`);
+		// A component in the component, whose button gets its words from outside, and has an id that is there outside as well.
+		app.querySelector("main").insertAdjacentHTML("afterbegin", "<my-button id='a >> b' style='display:block'>Pay now</my-button>");
+		shadow(app.querySelector("my-button"), "<style>button{width:200px;height:60px}</style><button id='row'><slot></slot></button>");
+		shadow(document.querySelector("my-list"), "<div id='box' style='height:120px;overflow:auto'><slot></slot></div>");
+		shadow(document.querySelector("my-shut"), "<b>Shut</b>", "closed");
+		window.pressed = [];
+		for (const button of app.querySelectorAll("button")) button.onclick = () => pressed.push(button.textContent);
+	})()`);
+	const inside = `document.querySelector("my-app").shadowRoot`;
+	const ask = async (script: string) => (await human({ action: "evaluate", script })).result;
+	const boxOf = async (element: string) =>
+		(await ask(
+			`(({ x, y, width, height }) => ({ x, y, width, height }))(${element}.getBoundingClientRect())`,
+		)) as Region;
+	const place = async (selector: string) =>
+		(await human({ action: "state", pins: [selector] })).state!.places![selector]!;
+	const press = async (x: number, y: number) => {
+		const { anchor, annotation } = await human({ action: "annotate", x, y });
+		return { anchor: anchor!, region: annotation!.region, element: JSON.parse(annotation!.element!) };
+	};
+
+	const box = await boxOf(`${inside}.querySelectorAll("button")[2]`);
+	const buy = await press(box.x + 10, box.y + 10);
+	assert.deepEqual([buy.element.tag, buy.element.text], ["button", "Buy 2"]);
+	assert.deepEqual(buy.region, box);
+	const list = await boxOf(`${inside}.querySelector("main")`);
+	const before = await place(buy.anchor.selector);
+	assert.equal(before.y, box.y);
+	assert.deepEqual([before.view.y, before.view.height], [list.y, 500]);
+	await ask(`${inside}.querySelector("main").scrollTop = 100`);
+	assert.deepEqual(await place(buy.anchor.selector), { ...before, y: box.y - 100 });
+	// The agent's tools take the same selector, and find that one alone.
+	await human({ action: "click", selector: buy.element.selector });
+	assert.deepEqual(await ask("pressed"), ["Buy 2"]);
+	await ask(`${inside}.querySelector("main").scrollTop = 0`);
+
+	const pay = await boxOf(`${inside}.querySelector("my-button").shadowRoot.querySelector("button")`);
+	const inner = await press(pay.x + 5, pay.y + 5);
+	assert.deepEqual([inner.element.tag, inner.element.text], ["button", "Pay now"]);
+	assert.equal((await place(inner.anchor.selector)).y, pay.y);
+	await human({ action: "click", selector: inner.element.selector });
+
+	// What was given to a component is cut off by the component's list.
+	const given = await press(310, 10);
+	assert.deepEqual([given.element.selector, given.element.text], ["#row", "Given"]);
+	assert.deepEqual((await place("#row")).view.height, 120);
+	// An area around that list is on the page, one in it on the row.
+	const area = async (region: Region) => (await human({ action: "annotate", ...region })).anchor!;
+	assert.equal((await area({ x: 305, y: 5, width: 100, height: 30 })).selector, "#row");
+	const around = await area({ x: 290, y: 0, width: 220, height: 130 });
+	assert.match(around.selector, /my-list:nth-child\(\d+\) >> #box$/);
+	assert.equal((await place(around.selector)).y, around.at.y);
+	// A closed one keeps to itself.
+	assert.equal((await press(10, 610)).element.tag, "my-shut");
+});
+
+test("names what was pressed in a frame, and says where it is as the frame scrolls", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const buttons = `<style>body{margin:0}button{display:block;width:90px;height:40px}</style>
+		<button>Cancel</button><button onclick="this.textContent='Bought'">Buy</button><div style="height:2000px"></div>`;
+	// One as a gallery has it, one drawn at half its size with an edge, a frame and a component in it, and a foreign one.
+	await evaluate(`(async () => {
+		document.body.innerHTML = \`<style>iframe{position:absolute;border:0}</style><form name="host"></form>
+			<iframe id="plain" style="top:62px;left:24px;width:300px;height:400px"></iframe>
+			<iframe id="small" style="top:60px;left:400px;width:400px;height:400px;border:10px solid;padding:20px;transform:scale(.5);transform-origin:0 0"></iframe>
+			<iframe id="shut" sandbox style="top:500px;left:24px;width:100px;height:50px"></iframe>\`;
+		const show = (frame, html) => new Promise((done) => { frame.onload = done; frame.srcdoc = html; });
+		await show(document.querySelector("#plain"), ${JSON.stringify(buttons)});
+		await show(document.querySelector("#small"), "<style>body{margin:0}</style><iframe style='margin:20px;border:0;width:200px;height:100px'></iframe><my-app style='display:block'></my-app><svg id='art' style='display:block;width:80px;height:80px'><rect width='80' height='80'/></svg>");
+		const inner = document.querySelector("#small").contentDocument;
+		await show(inner.querySelector("iframe"), ${JSON.stringify(buttons)});
+		inner.querySelector("my-app").attachShadow({ mode: "open" }).innerHTML = "<p style='margin:0;height:60px'>Given <b>here</b></p>";
+		return 1;
+	})()`);
+	const ask = (script: string) => human({ action: "evaluate", script });
+	const press = async (region: { x: number; y: number; width?: number; height?: number }) => {
+		const { anchor, annotation } = await human({ action: "annotate", ...region });
+		return { anchor: anchor!, region: annotation!.region, element: JSON.parse(annotation!.element!) };
+	};
+	const place = async (selector: string) =>
+		(await human({ action: "state", pins: [selector] })).state!.places![selector]!;
+
+	const buy = await press({ x: 40, y: 120 });
+	assert.deepEqual([buy.element.tag, buy.element.text], ["button", "Buy"]);
+	assert.deepEqual(buy.region, { x: 24, y: 102, width: 90, height: 40 });
+	const before = await place(buy.anchor.selector);
+	assert.deepEqual([before.x, before.y, before.view], [24, 102, { x: 24, y: 62, width: 300, height: 400 }]);
+	// An area in the frame goes with what is in it, one around the frame stays with the page.
+	assert.equal((await press({ x: 26, y: 104, width: 80, height: 34 })).anchor.selector, buy.anchor.selector);
+	assert.equal((await press({ x: 10, y: 50, width: 330, height: 420 })).anchor.selector, "#plain");
+	await ask(`document.querySelector("#plain").contentWindow.scrollTo(0, 60)`);
+	assert.equal((await place(buy.anchor.selector)).y, 42);
+	// The agent's tools take the same selector.
+	await human({ action: "click", selector: buy.element.selector });
+	assert.equal(
+		(await ask(`document.querySelector("#plain").contentDocument.querySelectorAll("button")[1].textContent`)).result,
+		"Bought",
+	);
+
+	// The small one's content begins at 400 + (10 + 20) / 2, and the one in it 20 / 2 further.
+	const deep = await press({ x: 430, y: 110 });
+	assert.deepEqual([deep.element.tag, deep.element.text], ["button", "Buy"]);
+	assert.deepEqual(deep.region, { x: 425, y: 105, width: 45, height: 20 });
+	assert.deepEqual((await place(deep.anchor.selector)).view, { x: 425, y: 85, width: 100, height: 50 });
+	const boxOf = async (what: string) =>
+		(
+			await ask(`(() => { const r = document.querySelector("#small").contentDocument.${what}.getBoundingClientRect();
+				return { x: 415 + r.x / 2, y: 75 + r.y / 2, width: r.width / 2, height: r.height / 2 }; })()`)
+		).result as Region;
+	const app = await boxOf(`querySelector("my-app")`);
+	const given = await press({ x: app.x + 100, y: app.y + 20 });
+	assert.deepEqual([given.element.tag, given.element.text], ["p", "Given here"]);
+	assert.deepEqual(given.region, app);
+	assert.equal((await place(given.anchor.selector)).y, app.y);
+	const art = await boxOf(`querySelector("#art")`);
+	const drawn = await press({ x: art.x + 10, y: art.y + 10 });
+	assert.equal(drawn.element.tag, "rect");
+	assert.deepEqual((await place(drawn.anchor.selector)).view, { x: 415, y: 75, width: 200, height: 200 });
+	// One of another origin keeps to itself.
+	assert.deepEqual((await press({ x: 40, y: 520 })).element.tag, "iframe");
+});
+
+test("does not cut off what is in the top layer by what it stands in", async (t) => {
+	const { url, run, human, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate(`document.body.innerHTML = \`<div style="overflow:hidden;transform:translateX(0);width:200px;height:60px">Slide
+		<div popover id="tip" style="width:200px;height:120px;padding:0;border:0"><p id="x" style="height:30px;margin:0">Free delivery</p>
+			<i id="far" style="position:absolute;top:300px">Far</i></div>
+		<dialog id="ask" style="padding:0;border:0;overflow:visible"><p id="sure" style="height:30px;width:90px;margin:0">Sure?</p></dialog>
+		<dialog id="note" style="padding:0;border:0"><p id="flat" style="height:30px;width:90px;margin:0">Note</p></dialog>
+		<div id="full"><p id="all" style="height:30px;margin:0">All</p></div></div>\`;
+		document.querySelector("#tip").showPopover()`);
+	const view = async (id: string) => (await human({ action: "state", pins: [id] })).state!.places![id]!.view;
+	const whole = { x: 0, y: 0, ...(await human({ action: "state" })).state!.viewport };
+	const box = async (id: string) =>
+		(
+			await human({
+				action: "evaluate",
+				script: `(({ x, y, width, height }) => ({ x, y, width, height }))(document.querySelector("${id}").getBoundingClientRect())`,
+			})
+		).result;
+	assert.deepEqual(await view("#tip"), whole);
+	// The popover scrolls by itself, and cuts off what is in it.
+	assert.deepEqual(await view("#x"), await box("#tip"));
+	await human({ action: "evaluate", script: `document.querySelector("#ask").showModal()` });
+	assert.deepEqual(await view("#sure"), whole);
+	// One that is not modal stands in its parent like anything else.
+	await human({
+		action: "evaluate",
+		script: `document.querySelector("#ask").close(); document.querySelector("#note").show()`,
+	});
+	assert.ok((await view("#flat")).height <= 60);
+	// What fills the screen lies above it too.
+	await human({ action: "evaluate", script: `document.querySelector("#full").requestFullscreen().then(() => {})` });
+	assert.deepEqual(await view("#all"), whole);
+});
+
+test("knows every box that places and cuts off what is absolute or fixed in it", async (t) => {
+	const { url, human } = await fixture(t);
+	await human({ action: "navigate", url });
+	const makes = [
+		"transform",
+		"translate",
+		"rotate",
+		"scale",
+		"perspective",
+		"filter",
+		"backdrop-filter",
+		"offset-path",
+	];
+	const styles = [
+		"translate:0 0",
+		"rotate:0deg",
+		"scale:1",
+		"transform:translateX(0)",
+		"perspective:100px",
+		"filter:blur(0)",
+		"backdrop-filter:blur(0)",
+		"transform-style:preserve-3d",
+		"offset-path:path('M0 0')",
+		"contain:layout",
+		"contain:paint",
+		"contain:strict",
+		"contain:content",
+		"contain:size",
+		"content-visibility:auto",
+		"container-type:size",
+		"position:relative",
+		"opacity:.9",
+		"clip-path:inset(0)",
+		...[...makes, "contain", "transform-style", "position", "opacity"].map((name) => `will-change:${name}`),
+	];
+	// The box itself scrolls, or stands in one that does.
+	const boxes = styles.flatMap((style) => [
+		[`${style};overflow:auto`, ""],
+		["overflow:auto", style],
+		["overflow:auto", `display:contents;${style}`],
+	]);
+	for (const [outer, inner] of boxes) {
+		// What moves with the scroll is cut off by the box, and nothing else is.
+		const script = `(() => {
+			document.body.innerHTML = \`<div id="box" style="margin:120px 0 0 80px;width:200px;height:120px;${outer}"><div style="height:600px;${inner}">
+				<b id="absolute" style="position:absolute;top:20px;left:0">A</b>
+				<b id="fixed" style="position:fixed;top:20px;left:0">F</b></div></div>\`;
+			const at = () => ["absolute", "fixed"].map((id) => document.getElementById(id).getBoundingClientRect().y);
+			const from = at();
+			document.querySelector("#box").scrollTop = 50;
+			return at().map((y, index) => y !== from[index]);
+		})()`;
+		const moves = (await human({ action: "evaluate", script })).result;
+		const { places } = (await human({ action: "state", pins: ["#absolute", "#fixed"] })).state!;
+		const cut = ["#absolute", "#fixed"].map((id) => places![id]!.view.height === 120);
+		assert.deepEqual(cut, moves, `${outer} / ${inner}`);
+	}
 });
 
 test("project authentication persists, tabs are conversation-scoped and other profiles stay isolated", async (t) => {

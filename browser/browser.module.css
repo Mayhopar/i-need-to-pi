@@ -201,7 +201,7 @@
 	box-shadow: 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary);
 }
 
-.screen[data-inspecting] {
+.screen[data-watching] {
 	cursor: crosshair;
 }
 
@@ -268,7 +268,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	inline-size: fit-content;
 	max-inline-size: 30rem;
-	max-block-size: calc(100% - 2 * var(--semantic-dimension-space-padding-medium));
+	max-block-size: calc(var(--free, 100%) - 2 * var(--semantic-dimension-space-padding-medium));
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-x-small)
 		var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
@@ -283,6 +283,157 @@
 .failure > span {
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
+}
+
+/* Comments, over the page. Only what can be pressed takes the pointer. */
+.over {
+	position: absolute;
+	overflow: clip;
+	pointer-events: none;
+}
+
+/* Seen on any page: the fill, a ring of the canvas colour around it, and a hairline of the text's around that. */
+.outline,
+.pin {
+	position: absolute;
+	box-sizing: border-box;
+	box-shadow:
+		0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-background-canvas),
+		0 0 0 calc(2 * var(--semantic-dimension-border-width-default)) var(--semantic-color-text-primary);
+}
+
+.outline {
+	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-background-fill-primary-information);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.pin {
+	display: grid;
+	place-items: center;
+	inline-size: 22px;
+	block-size: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.pin:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(2 * var(--semantic-dimension-border-width-default));
+}
+
+/* Beside what it is about; without room there, along the stage's foot. */
+.card {
+	position: absolute;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 272px;
+	max-block-size: calc(100% - 2 * var(--semantic-dimension-space-padding-medium));
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow: auto;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow:
+		0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary),
+		var(--semantic-shadow-popup);
+}
+
+.card[data-browser-card="foot"] {
+	inset-inline: var(--semantic-dimension-space-padding-medium);
+	inset-block-end: var(--semantic-dimension-space-padding-medium);
+	inline-size: auto;
+}
+
+/* A failure and the card don't cover each other. One along the foot has the less room, down to where it scrolls. */
+.failure[data-above] {
+	inset-block: var(--semantic-dimension-space-padding-medium) auto;
+}
+
+.stage:has(.failure) .card[data-browser-card="foot"] {
+	max-block-size: calc(100% - var(--notice, 0px) - 3 * var(--semantic-dimension-space-padding-medium));
+}
+
+.stage:has(.card[data-browser-card="foot"]) .failure {
+	max-block-size: max(4rem, var(--free, 100%) - 2 * var(--semantic-dimension-space-padding-medium));
+}
+
+.cardHead,
+.cardFoot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.cardHead {
+	justify-content: space-between;
+	color: var(--semantic-color-text-secondary);
+}
+
+.cardFoot {
+	justify-content: flex-end;
+}
+
+.writing {
+	resize: none;
+}
+
+/* The comments that wait. */
+.kept {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 20rem;
+	max-inline-size: calc(100vw - 2 * var(--semantic-dimension-space-padding-medium));
+	padding: var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.kept ul {
+	max-block-size: 16rem;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.kept li {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.kept .choice {
+	flex: 1;
+	justify-content: flex-start;
+	min-inline-size: 0;
+}
+
+.number {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.about,
+.about .quiet {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.about .quiet {
+	display: block;
 }
 
 /* What is said without a page. */
@@ -437,8 +588,56 @@
 	white-space: nowrap;
 }
 
-.foot .handBack {
+.foot .handBack,
+.foot .count {
 	flex: none;
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.along {
+	display: inline-flex;
+	color: var(--semantic-color-text-secondary);
+}
+
+.words .short {
+	display: none;
+}
+
+@container browser (max-width: 36rem) {
+	.foot[data-kept] .long {
+		display: none;
+	}
+
+	.foot[data-kept] .short {
+		display: inline;
+	}
+}
+
+@container browser (max-width: 26rem) {
+	.words .long {
+		display: none;
+	}
+
+	.words .short {
+		display: inline;
+	}
+
+	/* Three buttons need the whole row. */
+	.foot[data-kept] {
+		padding-inline-start: var(--semantic-dimension-space-padding-medium);
+		gap: var(--semantic-dimension-space-gap-x-small);
+	}
+
+	.foot[data-kept] .count {
+		margin-inline-end: auto;
+	}
+
+	.foot[data-kept]:has(.handBack) .words {
+		display: none;
+	}
 }
 
 /* Fingers get Elanor's larger controls, and the foot the room for them. */

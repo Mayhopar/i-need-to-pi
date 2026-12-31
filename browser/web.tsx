@@ -2,20 +2,29 @@
 // the agent tools' switches in Settings (Agent tools).
 // From Pi Roam Browser (MIT, Roland Kákonyi), see THIRD-PARTY-NOTICES.md.
 
-import { checkValue, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { checkValue, defineFacet, type SessionId, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { CheckRow, plugin, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { CheckRow, plugin, useAction, useHeld, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { type SwitchLabel, switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { ConversationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
-import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type AttachReport,
+	ComposerParts,
+	SessionParts,
+	type SidePartProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useMemo, useState } from "react";
 import styles from "./browser.module.css";
+import { feedback } from "./feedback.ts";
 import { BrowserIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { BROWSER_SWITCHES, Browser, BrowserToolsKind } from "./own.ts";
 import { BrowserPane, Waiting } from "./pane.tsx";
 import { browserPlugin } from "./plugin.ts";
-import type { Command, Reply } from "./protocol.ts";
-import { Refused, Starting } from "./said.tsx";
+import type { Annotation, Command, Reply } from "./protocol.ts";
+import { Refused, refusedHint, Starting } from "./said.tsx";
 
 /** The panel; its piece of the address is the conversation whose tabs it shows, none for the main one. */
 const Pane = plugin(browserPlugin.name).sidePart<ConversationKey | undefined>("pane");
@@ -75,6 +84,15 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 	const hold = useHeld(Browser, { session }, NONE);
 	const browser = hold.kind === "ready" ? hold.held.plain : undefined;
 	const { overlap } = useAction(browser);
+	const { t } = useMessages(messages);
+	const feed = useHeld(AgentConversation, { session, conversation }, NONE);
+	const sender = feed.kind === "ready" ? feed.held : undefined;
+	const submit = useAction(sender);
+	// The composer's own way to add files: a comment's picture comes as any other picture does.
+	const files = useRegistry(ComposerParts)?.get("pi.files.attach")?.value;
+	const Attacher = files?.slot === "attach" ? files.component : undefined;
+	const [upload, setUpload] = useState<AttachReport>({ kind: "loading" });
+	const where = useMemo(() => ({ workspace: session, session, conversation }), [session, conversation]);
 	if (browser === undefined)
 		return hold.kind === "loading" ? (
 			<Waiting shown="starting">
@@ -90,5 +108,26 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 		if (result.kind === "failed") throw new Error(result.error);
 		return JSON.parse(result.value);
 	}
-	return <BrowserPane run={run} />;
+	/** Whether the chat is still the owner's alone: it may be shared since the picture was taken. */
+	async function check() {
+		const { refused } = await run({ action: "state" });
+		if (refused) throw new Error(t(refusedHint(refused)));
+	}
+	async function send(annotations: Annotation[], message: string) {
+		const channel = sender?.can.send;
+		if (!channel) throw new Error(t("noWriting"));
+		if (upload.kind === "none") throw new Error(upload.why);
+		if (!Attacher || upload.kind !== "attach") throw new Error(t("noPictures"));
+		await check();
+		const parts = await feedback(annotations, message, upload.attach);
+		await check();
+		const result = await submit.run((ctx) => channel.submit({ parts, whenBusy: "steer", requestId: uuidv7() }, ctx));
+		if (result.kind !== "done") throw new Error(result.kind === "failed" ? result.error : t("oneAtATime"));
+	}
+	return (
+		<>
+			{Attacher ? <Attacher report={setUpload} where={where} /> : null}
+			<BrowserPane chat={`${session}:${conversation}`} run={run} send={send} />
+		</>
+	);
 }

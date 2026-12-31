@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { diagnostics, pageAction } from "./browser-page.ts";
+import { diagnostics, elementPlaces, pageAction } from "./browser-page.ts";
 import type { BrowserContext, BrowserType, CDPSession, Page, ScreencastFrame } from "./playwright.ts";
 import type { BrowserState, Command, Point, Reply, Scope, Viewport } from "./protocol.ts";
 
@@ -479,11 +479,16 @@ class Project {
 	}
 
 	/** What the owner's panel gets. Only here is said that the browser ended, and where it was. */
-	private async ownState(group: Group, since?: number, watch = false): Promise<Reply> {
+	private async ownState(
+		group: Group,
+		since?: number,
+		watch = false,
+		places?: BrowserState["places"],
+	): Promise<Reply> {
 		// Before the wait: tabs that were still there don't go with an end that came after them.
 		const ended = this.ended.get(group.conversation);
 		const loading = group.active?.busy || undefined;
-		return { state: { ...(await this.state(group, since, watch)), ended, loading } };
+		return { state: { ...(await this.state(group, since, watch)), ended, loading, places } };
 	}
 
 	async run(scope: Scope, command: Command): Promise<Reply> {
@@ -549,6 +554,7 @@ class Project {
 	private async act(group: Group, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
 		if (command.action === "state") {
 			const tab = group.active;
+			let places: BrowserState["places"];
 			try {
 				if (tab?.fitPane && command.pane) {
 					const resized = tab.resize(command.pane);
@@ -556,11 +562,18 @@ class Project {
 					await briefly(resized);
 				}
 				await tab?.watch();
+				if (tab && command.pins?.length) {
+					const asked = elementPlaces(tab.page, command.pins).then((now) => {
+						places = now;
+					});
+					// A page that loads or never rests doesn't answer: the pins go by its scroll then.
+					await briefly(asked.catch(() => {}));
+				}
 			} catch (error) {
 				// It crashed or closed meanwhile. The answer says so.
 				if (group.active === tab) throw error;
 			}
-			return this.ownState(group, command.since, true);
+			return this.ownState(group, command.since, true, places);
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
 		if (command.action === "switch" || command.action === "close") {

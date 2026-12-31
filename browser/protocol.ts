@@ -1,7 +1,7 @@
 // What the panel, the server and the agents' tools say to each other: the commands, and what comes back.
 // From Pi Roam Browser (MIT, Roland Kákonyi), see THIRD-PARTY-NOTICES.md.
 
-import { int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { arr, int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 
 export type Scope = { project: string; conversation: string; folder: string; agent: boolean };
 export type Point = { x: number; y: number };
@@ -29,8 +29,17 @@ export type Annotation = {
 	comment: string;
 };
 
+/**
+ * Where an element is, and what of the window shows it: a list that scrolls by itself shows its rows only in its own box. `frame`: the
+ * address in the frame it stands in, if it is in one.
+ */
+export type Place = Point & { view: Region; frame?: string };
+export type Anchor = { selector: string; at: Point; frame?: string };
+
 const position = { x: num(), y: num() };
-const selector = str({ min: 1, max: 16384 });
+/** The longest selector there is an answer to. */
+export const SELECTOR_MAX = 16384;
+const selector = str({ min: 1, max: SELECTOR_MAX });
 const panel = oneOf("console", "errors", "network");
 export type Panel = Static<typeof panel>;
 
@@ -63,8 +72,16 @@ export const parameters = {
 	download: file,
 } as const;
 
+/** How many commented elements the panel asks after at once. */
+export const PINS_MAX = 100;
+
 export const Command = union([
-	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
+	obj({
+		action: lit("state"),
+		since: opt(int()),
+		pane: opt(obj(parameters.resize)),
+		pins: opt(arr(selector, { max: PINS_MAX })),
+	}),
 	obj({ action: oneOf("install", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), ...position, width: opt(num()), height: opt(num()) }),
 	obj({ action: oneOf("back", "forward", "reload", "tabs", "screenshot", "read") }),
@@ -95,6 +112,8 @@ export type BrowserState = {
 	control: "agent" | "human" | "idle";
 	revision: number;
 	frame?: string;
+	/** Where the elements asked after with `pins` are now; null: not on the page, or not drawn. Only for the owner. */
+	places?: Record<string, Place | null>;
 	/** An address is on its way, the page before it still in front. Only for the owner. */
 	loading?: boolean;
 	/** The browser closed without being asked to, and the last address of this conversation. Only for the owner. */
@@ -106,6 +125,8 @@ export type Reply = {
 	/** Whose lines `result` has, for `diagnostics`. */
 	tab?: string;
 	annotation?: Annotation;
+	/** The element a comment moves with, and where it was. */
+	anchor?: Anchor;
 	screenshot?: string;
 	installation?: Installation;
 	refused?: Refused;

@@ -4,6 +4,7 @@
 import { Button, IconButton, Input, Tooltip } from "@earendil-works/elanor-react";
 import {
 	AddIcon,
+	ChatBubbleIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	CloseSmallIcon,
@@ -43,12 +44,14 @@ function Tool({
 	label,
 	data,
 	className,
+	pressed,
 	onClick,
 	children,
 }: {
 	readonly label: string;
 	readonly data: Record<`data-${string}`, string>;
 	readonly className?: string | undefined;
+	readonly pressed?: boolean;
 	readonly onClick: () => void;
 	readonly children: ReactNode;
 }) {
@@ -56,6 +59,7 @@ function Tool({
 		<Tip label={label}>
 			<IconButton
 				aria-label={label}
+				aria-pressed={pressed}
 				className={className}
 				density="compact"
 				hierarchy="tertiary"
@@ -296,11 +300,15 @@ export function Toolbar({
 	state,
 	act,
 	failed,
+	commenting,
+	onComment,
 	onDrawer,
 }: {
 	readonly state: BrowserState;
 	readonly act: Act;
 	readonly failed: boolean;
+	readonly commenting: boolean;
+	readonly onComment: () => void;
 	readonly onDrawer: (drawer: Drawer) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -339,6 +347,15 @@ export function Toolbar({
 				<AddIcon />
 			</Tool>
 			<Size act={act} state={state} />
+			<Tool
+				className={styles.tool}
+				data={{ "data-browser-comment": "" }}
+				label={t("comment")}
+				onClick={onComment}
+				pressed={commenting}
+			>
+				<ChatBubbleIcon />
+			</Tool>
 			<Menu.Root
 				popup={{
 					...popup,

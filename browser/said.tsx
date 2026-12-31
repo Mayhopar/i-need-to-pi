@@ -137,8 +137,10 @@ export function Said({
 	}
 }
 
+export const refusedHint = (why: Reply["refused"]) =>
+	why === "shared" ? "refusedShared" : why === "folder" ? "refusedFolder" : "denied";
+
 export function Refused({ why }: { readonly why: Reply["refused"] }) {
 	const { t } = useMessages(messages);
-	const hint = why === "shared" ? "refusedShared" : why === "folder" ? "refusedFolder" : "denied";
-	return <Calm hint={t(hint)} title={t("refused")} />;
+	return <Calm hint={t(refusedHint(why))} title={t("refused")} />;
 }

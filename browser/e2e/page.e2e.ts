@@ -23,6 +23,7 @@ import {
 	type OpenedPage,
 	openPage,
 	owner,
+	person,
 	ROOT_CONVERSATION,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
@@ -94,8 +95,12 @@ window.WebSocket = class extends WebSocket {
 
 const LOOKS = (["dark", "light"] as const).filter((look) => (process.env.BROWSER_LOOKS ?? look).includes(look));
 
-for (const colorScheme of LOOKS) {
-	describe(`Browser beside a chat (${colorScheme})`, { skip: BROWSER_SKIP }, () => {
+/** The install case has a `fetch` of its own, which is the whole process's: one look after the other. */
+let installing = Promise.resolve();
+
+/** One look's cases, in their order, on a server and a page of their own. */
+function look(colorScheme: (typeof LOOKS)[number]) {
+	describe(`Browser beside a chat (${colorScheme})`, { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		let page: OpenedPage;
 		let folder: string;
 		let chat: string;
@@ -176,10 +181,11 @@ for (const colorScheme of LOOKS) {
 		};
 		const viewport = (who: "agent" | "owner" = "agent") =>
 			inPage<{ width: number; height: number }>("({ width: innerWidth, height: innerHeight })", who);
+		/** ">>" leads into a component's shadow root. */
 		const middleOf = (selector: string, who: "agent" | "owner" = "agent") =>
 			inPage<[number, number]>(
 				`(() => {
-				const r = document.querySelector("${selector}").getBoundingClientRect();
+				const r = document.querySelector("${selector.split(" >> ").join('").shadowRoot.querySelector("')}").getBoundingClientRect();
 				return [Math.floor(r.x + r.width / 2), Math.floor(r.y + r.height / 2)];
 			})()`,
 				who,
@@ -238,6 +244,10 @@ for (const colorScheme of LOOKS) {
 		/** The narrowest panel with one tab, the shop's, and nobody in control. */
 		const narrowShop = async () => {
 			await page.browser.size({ width: 1100, height: 800, phone: false });
+			// A case that failed while commenting takes no other with it.
+			await page.browser.evaluate(
+				`document.querySelector('${PANE} [data-browser-comment][aria-pressed=true]')?.click()`,
+			);
 			await run("owner", { action: "navigate", url: `http://${url}/` });
 			const { tabs, active } = (await run("owner", { action: "state" })).state ?? assert.fail("no state");
 			for (const { id } of tabs) if (id !== active) await run("owner", { action: "close", tab: id });
@@ -309,6 +319,10 @@ for (const colorScheme of LOOKS) {
 					response.setHeader("content-type", "text/html");
 					response.end(`<!doctype html><title>Second page</title><h1 id="second">Two</h1>
 						<script>console.log("only stools here")</script>`);
+				} else if (path === "/frame") {
+					response.setHeader("content-type", "text/html");
+					response.end(`<!doctype html><title>Frame</title><style>button { display: block; width: 90px; height: 40px }</style>
+						<body style="margin:0"><button>Cancel</button><button>Buy</button><div style="height:2000px"></div>`);
 				} else if (path === "/never") {
 					asked.push(path);
 				} else if (path === "/shown") {
@@ -363,7 +377,7 @@ for (const colorScheme of LOOKS) {
 				);
 				const provider = await testModelProvider(
 					page.server,
-					{ workspace: project.workspace, by: page.as, script: ["Here."] },
+					{ workspace: project.workspace, by: page.as, script: Array(8).fill("Here.") },
 					context,
 				);
 				const made = await makeWorkspace(
@@ -420,6 +434,12 @@ for (const colorScheme of LOOKS) {
 			await new Promise<void>((done) => registry.listen(0, "localhost", done));
 			const address = registry.address();
 			assert(address && typeof address !== "string");
+			const turn = installing;
+			let done = () => {};
+			installing = new Promise((next) => {
+				done = next;
+			});
+			await turn;
 			const { fetch } = globalThis;
 			globalThis.fetch = (input, init) =>
 				fetch(input === PLAYWRIGHT.url ? `http://localhost:${address.port}` : input, init);
@@ -447,6 +467,7 @@ for (const colorScheme of LOOKS) {
 				await shown("blank");
 			} finally {
 				globalThis.fetch = fetch;
+				done();
 				registry.closeAllConnections();
 				registry.close();
 			}
@@ -1068,9 +1089,812 @@ for (const colorScheme of LOOKS) {
 			await narrowShop();
 		});
 
+		const commenting = (on: boolean) =>
+			page.browser.wait(
+				`document.querySelector('${PANE} [data-browser-comment]')?.getAttribute("aria-pressed") === "${on}"`,
+			);
+		const CARD = `${PANE} [data-browser-card]`;
+		/** Waits for the card, its field with the focus, whole inside the stage and with all its buttons. */
+		const card = async (where: "beside" | "foot") => {
+			await page.browser.wait(`document.activeElement?.matches('${CARD} textarea')`);
+			assert.deepEqual(
+				await page.browser.evaluate(`(() => {
+					const card = document.querySelector('${CARD}');
+					const stage = card.parentElement.getBoundingClientRect();
+					const box = card.getBoundingClientRect();
+					const cut = [card, ...card.querySelectorAll("button, textarea")].filter((e) => {
+						const r = e.getBoundingClientRect();
+						return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom ||
+							r.left < stage.left || r.right > stage.right || r.top < stage.top || r.bottom > stage.bottom;
+					});
+					return [card.dataset.browserCard, card.scrollHeight - card.clientHeight, cut.length];
+				})()`),
+				[where, 0, 0],
+			);
+		};
+		const write = (text: string) => page.browser.call("Input.insertText", { text });
+		/** Erases the letter before the caret. */
+		const erase = () =>
+			page.browser.call("Input.dispatchKeyEvent", {
+				type: "rawKeyDown",
+				key: "Backspace",
+				code: "Backspace",
+				windowsVirtualKeyCode: 8,
+			});
+		const count = (selector: string, wanted: number) =>
+			page.browser.wait(`document.querySelectorAll(${JSON.stringify(`${PANE} ${selector}`)}).length === ${wanted}`);
+		/** Points at something on the page while commenting, and writes. */
+		const comment = async (selector: string, text: string, where: "beside" | "foot" = "beside") => {
+			await press(...(await middleOf(selector, "owner")), await viewport("owner"));
+			await card(where);
+			await write(text);
+		};
+		const gone = (selector: string) =>
+			page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
+		const startComment = async () => {
+			await page.browser.click(`${PANE} [data-browser-comment]`);
+			await commenting(true);
+			await control("human");
+		};
+		/** What the person sent last, once the chat shows this in it. */
+		const inChat = async (has: string) => {
+			const last = `[...document.querySelectorAll('[aria-label="Conversation"] [role=article], [aria-label="Conversation"] article')]
+				.filter((e) => e.innerText.includes(${JSON.stringify(has)})).at(-1)`;
+			await page.browser.wait(`${last} !== undefined`);
+			await page.browser.wait(`${last}.outerHTML.includes("browser-1.jpg")`);
+			return page.browser.evaluate<{ text: string; html: string }>(
+				`(() => { const e = ${last}; return { text: e.innerText, html: e.outerHTML }; })()`,
+			);
+		};
+		/** Where a pin's outline or the pin itself begins, on the shown page. */
+		const pinAt = (number: number) =>
+			page.browser.evaluate<[number, number]>(`(() => {
+				const pin = document.querySelector('${PANE} [data-browser-pin="${number}"]').getBoundingClientRect();
+				const page = document.querySelector('${SCREEN}').getBoundingClientRect();
+				return [pin.x + pin.width / 2 - page.x, pin.y + pin.height / 2 - page.y];
+			})()`);
+		const wideShop = async () => {
+			await narrowShop();
+			await page.browser.size({ width: 1600, height: 960, phone: false });
+			await page.browser.wait(`document.querySelector('${PANE}').offsetWidth > 416`);
+			await fitted();
+		};
+
+		/** Pi has one layout for a phone and one for a wide window: the panel is a new one in each. */
+		const turn = async (width: number, height: number, phone = true) => {
+			await page.browser.evaluate(`document.querySelector('${PANE}').setAttribute("data-test-before", "")`);
+			await page.browser.size({ width, height, phone });
+			await page.browser.wait(`document.querySelector('${PANE}:not([data-test-before])') !== null`);
+			await shown("page");
+		};
+
+		it("a comment goes to the chat with its picture", async () => {
+			const { browser } = page;
+			await wideShop();
+			await inPage("presses.length = 0");
+			await startComment();
+			assert.match(await browser.text(FOOT), /Click what you mean, or drag around it/);
+			await shot("comment-start");
+			const size = await viewport("owner");
+			await comment("#hero", "Say it warmer");
+			await sleep(500);
+			await shot("comment");
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text, html } = await inChat("Say it warmer");
+			assert.match(text, /#hero/);
+			assert.ok(text.includes(`"width":${size.width},"height":${size.height}`), text);
+			assert.doesNotMatch(html, /browser-2\.jpg/);
+			assert.doesNotMatch(text, /\/9j\//);
+			await commenting(false);
+			await browser.wait(`document.querySelector('${FOOT} output').textContent === "Sent to Pi."`);
+			// The page never heard of it, and Pi waits until it is handed back.
+			await control("human");
+			assert.deepEqual(await inPage("presses", "owner"), []);
+			await assert.rejects(run("agent", { action: "read" }), /human control/);
+			await gone(CARD);
+			await gone(`${PANE} [data-browser-comments]`);
+			await shot("sent");
+			await handBack();
+		});
+
+		it("comments are added, changed and removed before they are sent", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "First", "foot");
+			assert.deepEqual(await clipped(), []);
+			await sleep(300);
+			await shot("comment-narrow");
+			// With words in the card, a press on the page is nothing.
+			await press(...(await middleOf("#paint", "owner")), await viewport("owner"));
+			await sleep(400);
+			assert.equal(await browser.evaluate(`document.querySelector('${CARD} textarea').value`), "First");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await count("[data-browser-pin]", 1);
+			// An empty one goes to where the next press is, and away with Escape.
+			await press(...(await middleOf("#offer", "owner")), await viewport("owner"));
+			await card("foot");
+			await count("[data-browser-pin]", 2);
+			await browser.escape();
+			await gone(CARD);
+			await count("[data-browser-pin]", 1);
+			await comment("#offer", "Second", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await comment("#hero", "Third", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await count("[data-browser-pin]", 3);
+			assert.deepEqual(await clipped(), []);
+			await sleep(300);
+			await shot("comments-narrow");
+			// They stay without the mode, and with another tab in front.
+			await browser.click(`${PANE} [data-browser-comment]`);
+			await commenting(false);
+			await count("[data-browser-pin]", 0);
+			await browser.wait(`document.querySelector('${PANE} [data-browser-comments]').textContent === "3"`);
+			await run("owner", { action: "new", url: `http://${url}/two` });
+			await browser.wait(`document.querySelectorAll('${PANE} [data-browser-tab]').length === 2`);
+			await fitted();
+			await startComment();
+			await sleep(300);
+			await count("[data-browser-pin]", 0);
+			await browser.click(`${PANE} [data-browser-comments]`);
+			await browser.wait(`document.querySelector("[data-browser-comment-of='3']") !== null`);
+			await sleep(300);
+			await shot("comment-list-narrow");
+			await browser.click("[data-browser-remove='3']");
+			await gone("[data-browser-comment-of='3']");
+			// The list gets lower.
+			await sleep(300);
+			await browser.type("[data-browser-message]", "Please do both");
+			// One of another tab can be changed from here.
+			await browser.click("[data-browser-comment-of='2']");
+			await card("foot");
+			await write(" thoughts");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await browser.click(`${PANE} [data-browser-tab] button`);
+			await count("[data-browser-pin]", 2);
+			// The second tab's row made the room lower: the page keeps its size, and so its pins.
+			await sleep(1000);
+			assert.equal(await browser.evaluate(`document.querySelectorAll('${PANE} [data-browser-pin]').length`), 2);
+			await browser.click(`${PANE} [data-browser-pin="1"]`);
+			await card("foot");
+			await browser.wait(`document.querySelector('${CARD} textarea').value === "First"`);
+			await write(" of all");
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "rawKeyDown",
+				key: "Enter",
+				code: "Enter",
+				windowsVirtualKeyCode: 13,
+				modifiers: 2,
+			});
+			const { text, html } = await inChat("Second thoughts");
+			assert.match(text, /Please do both.*1\. First of all.*2\. Second thoughts/s);
+			assert.doesNotMatch(text, /Third/);
+			assert.match(html, /browser-2\.jpg/);
+			assert.doesNotMatch(html, /browser-3\.jpg/);
+			await gone(`${PANE} [data-browser-comments]`);
+			await narrowShop();
+		});
+
+		it("sends a message for all only with the comments it was written for", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "Old one", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await browser.click(`${PANE} [data-browser-comments]`);
+			await browser.type("[data-browser-message]", "Stale words for all");
+			// Closed, the list still says that something goes along.
+			await count("[data-browser-with-message]", 1);
+			assert.match(
+				await browser.evaluate(`document.querySelector('${PANE} [data-browser-comments]').ariaLabel`),
+				/^1 comment and a message for all$/,
+			);
+			assert.deepEqual(await clipped(), []);
+			await shot("comment-message-narrow");
+			await browser.click("[data-browser-remove='1']");
+			await gone(`${PANE} [data-browser-comments]`);
+			await sleep(300);
+			await comment("#offer", "New one", "foot");
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text } = await inChat("New one");
+			assert.doesNotMatch(text, /Stale words/);
+			await narrowShop();
+		});
+
+		it("sends what is kept also beside an empty card", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "Kept alone", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await press(...(await middleOf("#offer", "owner")), await viewport("owner"));
+			await card("foot");
+			await count("[data-browser-foot] [data-browser-send]", 1);
+			assert.deepEqual(await clipped(), []);
+			await shot("comment-empty-narrow");
+			// With words the card sends both, and the foot none.
+			await write("x");
+			await count("[data-browser-foot] [data-browser-send]", 0);
+			await erase();
+			await count("[data-browser-foot] [data-browser-send]", 1);
+			await browser.click(`${FOOT} [data-browser-send]`);
+			const { text } = await inChat("Kept alone");
+			assert.doesNotMatch(text, /2\. /);
+			// A kept one without its words is taken away, not sent with those it had.
+			await startComment();
+			await comment("#hero", "z", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await browser.click(`${PANE} [data-browser-pin="1"]`);
+			await card("foot");
+			await erase();
+			await count("[data-browser-foot] [data-browser-send]", 0);
+			assert.equal(await browser.text(`${CARD} [data-browser-add]`), "Remove");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(`${PANE} [data-browser-comments]`);
+			await narrowShop();
+		});
+
+		it("a drag comments on an area", async () => {
+			const { browser } = page;
+			await wideShop();
+			await startComment();
+			const size = await viewport("owner");
+			await mouse("mousePressed", ...(await at(200, 180, size)));
+			await mouse("mouseMoved", ...(await at(120, 100, size)), { buttons: 1 });
+			await mouse("mouseMoved", ...(await at(60, 60, size)), { buttons: 1 });
+			await mouse("mouseReleased", ...(await at(60, 60, size)));
+			await card("beside");
+			await write("All of this is loud");
+			await sleep(300);
+			await shot("comment-area");
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text } = await inChat("All of this is loud");
+			assert.ok(text.includes('"region":{"x":60,"y":60,"width":140,"height":120}'), text);
+			await control("human");
+			await handBack();
+		});
+
+		it("a pin stays with what it is on, also after a scroll", async () => {
+			const { browser } = page;
+			await wideShop();
+			// A bar that stays, and a list that scrolls by itself, on the busiest page there is.
+			await inPage(`(() => {
+				document.body.style.background = "repeating-linear-gradient(45deg, black 0 12px, white 12px 24px)";
+				document.body.insertAdjacentHTML("beforeend", \`<div id="bar" style="position:fixed;top:300px;left:300px;width:90px;height:30px;background:white">Bar</div>
+					<div id="list" style="position:absolute;top:360px;left:300px;width:160px;height:120px;overflow:auto;background:white">
+					<p style="height:40px"></p><p id="row" style="height:30px;background:black">Row</p><p style="height:400px"></p></div>
+					<div id="word" style="position:absolute;top:520px;left:300px"><o:p style="display:block;width:90px;height:30px;background:white">Word</o:p></div>\`);
+			})()`);
+			await startComment();
+			for (const [selector, text] of [
+				["#paint", "Smaller"],
+				["#bar", "Stays"],
+				["#row", "Rounder"],
+				// A name no selector has as it is.
+				["#word > :first-child", "Shorter"],
+			] as const) {
+				await comment(selector, text);
+				await browser.click(`${CARD} [data-browser-add]`);
+				await gone(CARD);
+			}
+			await count("[data-browser-pin]", 4);
+			await sleep(500);
+			await shot("pins-busy");
+			const before = [await pinAt(1), await pinAt(2), await pinAt(3), await pinAt(4)];
+			/** Waits until the pins moved this far down since. */
+			const moved = async (by: readonly number[]) => {
+				let now: number[] = [];
+				for (let turn = 0; turn < 60; turn++) {
+					now = [];
+					for (const [index, from] of before.entries())
+						now.push(Math.round((await pinAt(index + 1))[1] - from[1]));
+					if (now.every((each, index) => Math.abs(each - (by[index] ?? 0)) <= 1)) return;
+					await sleep(50);
+				}
+				assert.deepEqual(now, by);
+			};
+			await inPage(`document.querySelector("#list").scrollTop = 20`, "owner");
+			await moved([0, 0, -20, 0]);
+			const [x, y] = await at(40, 400, await viewport("owner"));
+			await mouse("mouseWheel", x, y, { deltaX: 0, deltaY: 60, button: "none", clickCount: 0 });
+			await until("scrollY", 60, "owner");
+			await moved([-60, 0, -80, -60]);
+			// Scrolled out of its list it has no pin, though the page there is in view.
+			await inPage(`document.querySelector("#list").scrollTop = 200`, "owner");
+			await gone(`${PANE} [data-browser-pin="3"]`);
+			await count("[data-browser-pin]", 3);
+			await shot("pins-list");
+			await inPage(`document.querySelector("#list").scrollTop = 20`, "owner");
+			await count("[data-browser-pin]", 4);
+			await moved([-60, 0, -80, -60]);
+			// Out of view there is none; another address and another size have none either.
+			await inPage("scrollTo(0, 900)", "owner");
+			await count("[data-browser-pin]", 1);
+			await inPage("scrollTo(0, 0)", "owner");
+			await count("[data-browser-pin]", 4);
+			await size("phone");
+			await count("[data-browser-pin]", 0);
+			await size("fit");
+			await closeSizes();
+			await fitted();
+			await count("[data-browser-pin]", 4);
+			await run("owner", { action: "navigate", url: `http://${url}/two` });
+			await count("[data-browser-pin]", 0);
+			await handBack();
+			await commenting(false);
+			await browser.click(`${PANE} [data-browser-comments]`);
+			for (let left = 4; left > 0; left--) {
+				await browser.click("[data-browser-remove='1']");
+				await gone(`[data-browser-remove='${left}']`);
+				// The list gets lower.
+				await sleep(300);
+			}
+			await gone(`${PANE} [data-browser-comments]`);
+			await narrowShop();
+		});
+
+		it("outlines what was pressed, in whatever it stands", async () => {
+			const { browser } = page;
+			await wideShop();
+			// A form with a field named "children", a popover in a box that cuts off, a list that places its badge,
+			// and a component with a list of its own.
+			await inPage(`(() => {
+				document.body.insertAdjacentHTML("beforeend", \`<div style="position:absolute;top:300px;left:24px;background:white">
+					<form><p style="height:40px;margin:0">Guests</p><p class="when" style="height:40px;margin:0">When</p>
+						<select name="children"><option>0<option>1</select></form></div>
+					<div style="position:absolute;top:440px;left:24px;transform:translateX(0);width:120px;height:20px;overflow:hidden">Slide
+						<div popover id="tip" style="inset:460px auto auto 24px;width:140px;height:60px"><p id="free" style="margin:0">Free</p></div></div>
+					<div id="shelf" style="position:absolute;top:300px;left:300px;translate:0 0;width:140px;height:120px;overflow:auto;background:white">
+						<div style="height:600px"></div><b id="badge" style="position:absolute;top:20px;left:0;width:60px;height:30px">New</b></div>
+					<p class="long" id="\${"a".repeat(17000)}" style="position:absolute;top:440px;left:300px;height:30px;margin:0;background:white">Long</p>
+					<my-cart style="position:absolute;top:560px;left:24px"></my-cart>\`);
+				document.querySelector("my-cart").attachShadow({ mode: "open" }).innerHTML = \`<div class="list"
+					style="width:160px;height:100px;overflow:auto;background:white"><p style="height:50px;margin:0">Cart</p>
+					<button class="pay" style="display:block;width:80px;height:30px">Pay</button><p style="height:300px"></p></div>\`;
+				document.querySelector("#tip").showPopover();
+			})()`);
+			await startComment();
+			for (const selector of [".when", "#free", "#badge", ".long", "my-cart >> .pay"]) {
+				await comment(selector, `On ${selector}`);
+				const [x, y] = await middleOf(selector, "owner");
+				// Also after the server said where it is now.
+				await sleep(300);
+				assert.deepEqual(
+					await browser.evaluate(`(() => {
+						const outline = document.querySelector('${PANE} [data-browser-outline]')?.getBoundingClientRect();
+						const page = document.querySelector('${SCREEN}').getBoundingClientRect();
+						if (!outline) return "none";
+						return [outline.x + outline.width / 2 - page.x - ${x}, outline.y + outline.height / 2 - page.y - ${y}]
+							.map((off) => Math.abs(off) <= 1);
+					})()`),
+					[true, true],
+					selector,
+				);
+				if (selector === "#free") await shot("comment-popover");
+				await browser.click(`${CARD} [data-browser-add]`);
+				await gone(CARD);
+			}
+			await count("[data-browser-pin]", 5);
+			// The fourth has a name too long to ask after: the page stays all the same.
+			for (let turn = 0; turn < 40; turn++) {
+				assert.equal(await browser.evaluate(`document.querySelector('${PANE}').dataset.browserState`), "page");
+				await sleep(50);
+			}
+			await inPage(`document.querySelector("#shelf").scrollTop = 100`, "owner");
+			await gone(`${PANE} [data-browser-pin="3"]`);
+			await count("[data-browser-pin]", 4);
+			await shot("pins-in-boxes");
+			await inPage(`document.querySelector("my-cart").shadowRoot.querySelector(".list").scrollTop = 200`, "owner");
+			await gone(`${PANE} [data-browser-pin="5"]`);
+			await count("[data-browser-pin]", 3);
+			await browser.click(`${PANE} [data-browser-comments]`);
+			for (let left = 5; left > 1; left--) {
+				await browser.click(`[data-browser-remove='${left}']`);
+				await gone(`[data-browser-remove='${left}']`);
+				// The list gets lower.
+				await sleep(300);
+			}
+			await browser.escape();
+			await gone("[data-browser-comment-list]");
+			await browser.click(`${FOOT} [data-browser-send]`);
+			const { text } = await inChat("On .when");
+			// The selector Pi gets means what was pressed.
+			assert.match(text, /form:nth-child\(1\) > p:nth-child\(2\)/);
+			await narrowShop();
+		});
+
+		it("a press beside a card with words in it changes nothing", async () => {
+			const { browser } = page;
+			await wideShop();
+			await startComment();
+			await comment("#hero", "Abc");
+			const field = () =>
+				browser.evaluate<unknown[]>(
+					`[document.querySelector('${CARD} textarea')?.value, document.activeElement?.tagName]`,
+				);
+			const { width, height } = await viewport("owner");
+			const corner = await at(width - 30, height - 30, { width, height });
+			/** Whether the letter still gets to the words after a press there, with real keys. */
+			const typesOn = async (letter: string, [x, y]: readonly [number, number], more: object = {}) => {
+				const [words] = await field();
+				await mouse("mousePressed", x, y, more);
+				await mouse("mouseReleased", x, y, more);
+				await key(letter, letter);
+				assert.deepEqual(await field(), [`${words}${letter}`, "TEXTAREA"], letter);
+			};
+			await typesOn("x", corner);
+			await typesOn("y", corner, { button: "right", buttons: 2 });
+			// The card's own title, and its own pin.
+			const card = await browser.box(CARD);
+			await typesOn("z", [card.x + 40, card.y + 16]);
+			const pin = await browser.box(`${PANE} [data-browser-pin="1"]`);
+			await typesOn("!", [pin.x + pin.width / 2, pin.y + pin.height / 2]);
+			// Escape drops the card, and commenting goes on.
+			await mouse("mousePressed", ...corner);
+			await mouse("mouseReleased", ...corner);
+			await browser.escape();
+			await gone(CARD);
+			await commenting(true);
+			await count("[data-browser-comments]", 0);
+			// Also from the page, where Tab leads.
+			await comment("#hero", "Def");
+			await browser.evaluate(`document.querySelector('${SCREEN}').focus()`);
+			await browser.escape();
+			await gone(CARD);
+			await commenting(true);
+			await count("[data-browser-comments]", 0);
+			// And beside a page of a fixed size.
+			await size("phone");
+			await closeSizes();
+			await comment("#hero", "Ghi", (await browser.box(PANE)).height < 480 ? "foot" : "beside");
+			const stage = await browser.box(`${PANE} [data-browser-screen]`);
+			await typesOn("j", [stage.x - 6, stage.y + 100]);
+			await browser.escape();
+			await gone(CARD);
+			await size("fit");
+			await closeSizes();
+			await narrowShop();
+		});
+
+		it("comments on what is in a frame of the page", async () => {
+			const { browser } = page;
+			await wideShop();
+			await inPage(`(() => {
+				document.body.innerHTML = '<iframe src="/frame" style="position:absolute;top:62px;left:24px;border:0;width:300px;height:400px"></iframe>';
+				return new Promise((done) => { document.querySelector("iframe").onload = () => done(1); });
+			})()`);
+			await startComment();
+			const size = await viewport("owner");
+			await press(40, 120, size);
+			await card("beside");
+			// Also after the server said where it is now.
+			await sleep(300);
+			const outline = () =>
+				browser.evaluate<number[]>(`(() => {
+					const outline = document.querySelector('${PANE} [data-browser-outline]').getBoundingClientRect();
+					const page = document.querySelector('${SCREEN}').getBoundingClientRect();
+					return [outline.x - page.x, outline.y - page.y, outline.width, outline.height].map(Math.round);
+				})()`);
+			assert.deepEqual(await outline(), [24, 102, 90, 40]);
+			await write("Say Order");
+			await shot("comment-frame");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await mouse("mousePressed", ...(await at(110, 140, size)));
+			await mouse("mouseMoved", ...(await at(60, 110, size)), { buttons: 1 });
+			await mouse("mouseReleased", ...(await at(60, 110, size)));
+			await card("beside");
+			await write("Too loud");
+			const scrolled = `document.querySelector("iframe").contentWindow.scrollTo`;
+			await inPage(`${scrolled}(0, 30)`, "owner");
+			await browser.wait(`(() => {
+				const outline = document.querySelector('${PANE} [data-browser-outline]').getBoundingClientRect();
+				const page = document.querySelector('${SCREEN}').getBoundingClientRect();
+				return Math.abs(outline.y - page.y - 80) <= 1;
+			})()`);
+			// Scrolled out of its frame it has no pin.
+			await inPage(`${scrolled}(0, 300)`, "owner");
+			await count("[data-browser-pin]", 0);
+			await inPage(`${scrolled}(0, 0)`, "owner");
+			await count("[data-browser-pin]", 2);
+			// Nor has it one while the frame shows something else.
+			await inPage(`document.querySelector("iframe").src = "/two"`, "owner");
+			await count("[data-browser-pin]", 0);
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text } = await inChat("Say Order");
+			assert.match(text, /"tag\\?":\\?"button/);
+			assert.match(text, /Buy/);
+			await narrowShop();
+		});
+
+		it("changes and sends a kept comment also without a page", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "Keep me", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await browser.click(`${PANE} [data-browser-comment]`);
+			await commenting(false);
+			const { active } = (await run("owner", { action: "state" })).state ?? assert.fail("no state");
+			await run("owner", { action: "close", tab: active });
+			await run("owner", { action: "resume" });
+			await shown("blank");
+			await control("idle");
+			const open = async () => {
+				await browser.click(`${PANE} [data-browser-comments]`);
+				await browser.click("[data-browser-comment-of='1']");
+				await card("foot");
+			};
+			await open();
+			await sleep(300);
+			await shot("comment-blank-narrow");
+			await browser.escape();
+			await gone(CARD);
+			await count("[data-browser-send]", 1);
+			await open();
+			await write(" anyway");
+			// The card and its words stay when a page comes.
+			await run("owner", { action: "new", url: `http://${url}/` });
+			await shown("page");
+			await browser.wait(`document.querySelector('${CARD} textarea')?.value === "Keep me anyway"`);
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text } = await inChat("Keep me anyway");
+			assert.match(text, /#hero/);
+			await gone(`${PANE} [data-browser-comments]`);
+			await narrowShop();
+		});
+
+		it("keeps every comment that could not be sent, and says why", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "Do not lose me", "foot");
+			// The connection breaks off under the picture.
+			const breakOff = `void (window.realSend = XMLHttpRequest.prototype.send,
+				XMLHttpRequest.prototype.send = function () { queueMicrotask(() => this.dispatchEvent(new ProgressEvent("error"))); })`;
+			await browser.evaluate(breakOff);
+			await browser.click(`${CARD} [data-browser-send]`);
+			await failure(/Not sent, your comments are still here\..*browser-1\.jpg/);
+			await browser.wait(`document.querySelector('${PANE} [data-browser-comments]').textContent === "1"`);
+			await count("[data-browser-pin]", 1);
+			assert.deepEqual(await clipped(), []);
+			// The list was open when its last comment went, and doesn't come back by itself.
+			assert.equal(await browser.evaluate(`document.querySelector("[data-browser-comment-list]")`), null);
+			await shot("not-sent-narrow");
+			await browser.evaluate("void (XMLHttpRequest.prototype.send = realSend)");
+			await shown("page");
+			await browser.click(`${FOOT} [data-browser-send]`);
+			const { text } = await inChat("Do not lose me");
+			assert.match(text, /#hero/);
+			await control("human");
+			// Taken away instead, the last one takes the failure with it.
+			await startComment();
+			await comment("#hero", "Never mind", "foot");
+			await browser.evaluate(breakOff);
+			await browser.click(`${CARD} [data-browser-send]`);
+			await failure(/Not sent/);
+			await browser.evaluate("void (XMLHttpRequest.prototype.send = realSend)");
+			await browser.click(`${PANE} [data-browser-comments]`);
+			await browser.click("[data-browser-remove='1']");
+			await gone(`${PANE} [data-browser-comments]`);
+			await gone(`${PANE} [data-browser-error]`);
+			await narrowShop();
+		});
+
+		it("comments on a phone from the stage's foot", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await browser.size({ width: 390, height: 844, phone: true });
+			await browser.wait(`document.querySelector('${PANE}')?.offsetWidth === 390`);
+			await fitted();
+			await startComment();
+			await comment("#two", "Bigger", "foot");
+			assert.deepEqual(await clipped(), []);
+			await sleep(400);
+			await shot("comment-phone");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			assert.deepEqual(await clipped(), []);
+			await shot("comments-phone");
+			await browser.click(`${PANE} [data-browser-comments]`);
+			await browser.click("[data-browser-remove='1']");
+			await gone(`${PANE} [data-browser-comments]`);
+			await browser.click(`${PANE} [data-browser-comment]`);
+			await commenting(false);
+			await browser.size({ width: 1100, height: 800, phone: false });
+			await narrowShop();
+		});
+
+		it("keeps what was written when a phone is turned", async () => {
+			const { browser } = page;
+			await narrowShop();
+			const kept = () =>
+				browser.evaluate<string>(
+					`document.querySelector('${PANE} [data-browser-comments]')?.textContent ?? "none"`,
+				);
+			const written = () => browser.evaluate<string>(`document.querySelector('${CARD} textarea')?.value ?? "none"`);
+			await turn(390, 844);
+			await fitted();
+			await startComment();
+			await comment("#hero", "Kept", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			assert.equal(await kept(), "1");
+			await comment("#two", "Half writ", "foot");
+			const size = await viewport("owner");
+			const found: string[][] = [];
+			await turn(844, 390);
+			found.push([await kept(), await written()]);
+			await shot("comment-turned");
+			await turn(390, 844);
+			found.push([await kept(), await written()]);
+			await turn(1100, 800, false);
+			found.push([await kept(), await written()]);
+			await turn(390, 844, false);
+			found.push([await kept(), await written()]);
+			assert.deepEqual(found, Array(4).fill(["1", "Half writ"]));
+			// Still commenting, on the page as it was: its size and its pins are there.
+			await commenting(true);
+			assert.deepEqual(await viewport("owner"), size);
+			await count("[data-browser-pin]", 2);
+			await browser.click(`${CARD} textarea`);
+			await write("ten");
+			await browser.click(`${CARD} [data-browser-send]`);
+			const { text } = await inChat("Half written");
+			assert.match(text, /Kept/);
+			await gone(`${PANE} [data-browser-comments]`);
+			await commenting(false);
+			await turn(1100, 800, false);
+			assert.equal(await kept(), "none");
+			await narrowShop();
+		});
+
+		it("gives the page its room again when a phone is turned while comments are sent", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await turn(390, 844);
+			await fitted();
+			/** Writes one, sends it, and turns the phone before its picture is up. */
+			const sendAndTurn = async (text: string, width: number, height: number) => {
+				await startComment();
+				await comment("#hero", text, "foot");
+				await browser.evaluate(`void (window.realSend = XMLHttpRequest.prototype.send,
+					XMLHttpRequest.prototype.send = function (...all) {
+						window.picture = { goes: () => realSend.apply(this, all), fails: () => this.dispatchEvent(new ProgressEvent("error")) };
+					})`);
+				await browser.click(`${CARD} [data-browser-send]`);
+				await browser.wait("window.picture !== undefined");
+				const size = await viewport("owner");
+				await turn(width, height);
+				// The new panel had an answer or more, and the page is still as the picture has it.
+				await sleep(500);
+				assert.deepEqual(await viewport("owner"), size);
+				await browser.evaluate("void (XMLHttpRequest.prototype.send = realSend)");
+			};
+			await sendAndTurn("Sent halfway round", 844, 390);
+			await browser.evaluate("void (picture.goes(), delete window.picture)");
+			await inChat("Sent halfway round");
+			await commenting(false);
+			await fitted();
+			await shot("sent-turned");
+			// One that failed is still being commented on: the page has its room once that ends.
+			await sendAndTurn("Not sent halfway round", 390, 844);
+			await browser.evaluate("void (picture.fails(), delete window.picture)");
+			await failure(/Not sent/);
+			await commenting(true);
+			await count("[data-browser-pin]", 1);
+			await browser.click(`${PANE} [data-browser-comment]`);
+			await commenting(false);
+			await fitted();
+			await browser.click(`${PANE} [data-browser-comments]`);
+			await browser.click("[data-browser-remove='1']");
+			await gone(`${PANE} [data-browser-comments]`);
+			await browser.size({ width: 1100, height: 800, phone: false });
+			await narrowShop();
+		});
+
+		it("a failed send and the card do not cover each other", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await browser.size({ width: 1400, height: 960, phone: false });
+			await browser.wait(`document.querySelector('${PANE}').offsetWidth > 416`);
+			await fitted();
+			await inPage(
+				`(() => { for (const [id, at] of [["low", "bottom:90px"], ["high", "top:10px"], ["mid", "top:45%"]]) {
+					const e = document.createElement("div");
+					e.id = id;
+					e.style.cssText = "position:fixed;left:20px;width:80px;height:30px;background:teal;" + at;
+					document.body.append(e);
+				} })()`,
+				"owner",
+			);
+			await startComment();
+			await browser.evaluate(`void (window.realSend = XMLHttpRequest.prototype.send,
+				XMLHttpRequest.prototype.send = function () { queueMicrotask(() => this.dispatchEvent(new ProgressEvent("error"))); })`);
+			await comment("#hero", "Not yet");
+			await browser.click(`${CARD} [data-browser-send]`);
+			await failure(/Not sent/);
+			await browser.evaluate("void (XMLHttpRequest.prototype.send = realSend)");
+			/** How many pixels of the notice's height and the card's are the same, and how much of the notice is outside. */
+			const covered = () =>
+				browser.evaluate<{ shared: number; outside: number }>(`(() => {
+					const card = document.querySelector('${CARD}').getBoundingClientRect();
+					const says = document.querySelector('${PANE} [data-browser-error]').parentElement;
+					const notice = says.getBoundingClientRect();
+					const stage = document.querySelector('${CARD}').parentElement.getBoundingClientRect();
+					return {
+						shared: Math.max(0, Math.min(card.bottom, notice.bottom) - Math.max(card.top, notice.top)),
+						outside: Math.max(0, stage.top - notice.top, notice.bottom - stage.bottom),
+					};
+				})()`);
+			const found: Record<string, unknown> = {};
+			for (const where of ["low", "high", "mid"]) {
+				await press(...(await middleOf(`#${where}`, "owner")), await viewport("owner"));
+				await card("beside");
+				await shot(`not-sent-${where}`);
+				found[where] = await covered();
+				// A reason of many lines keeps to its room too.
+				const says = `document.querySelector('${PANE} [data-browser-error]')`;
+				await browser.evaluate(
+					`void (window.short = ${says}.firstChild.data, ${says}.firstChild.data = "Too long. ".repeat(200))`,
+				);
+				await sleep(300);
+				found[`${where}, long`] = await covered();
+				await browser.evaluate(`void (${says}.firstChild.data = short)`);
+				await browser.click(`${CARD} [data-browser-discard]`);
+				await gone(CARD);
+			}
+			const none = { shared: 0, outside: 0 };
+			assert.deepEqual(found, Object.fromEntries(Object.keys(found).map((where) => [where, none])));
+			// In a low stage the card has less room instead.
+			await browser.size({ width: 1400, height: 330, phone: false });
+			// The notice lies on the pin here.
+			await browser.evaluate(`document.querySelector('${PANE} [data-browser-pin="1"]').click()`);
+			await browser.wait(`document.querySelector('${CARD}')?.dataset.browserCard === "foot"`);
+			await sleep(300);
+			await shot("not-sent-lowest");
+			assert.deepEqual(await covered(), none);
+			await browser.click(`${CARD} [data-browser-discard]`);
+			await browser.click(`${FOOT} [data-browser-send]`);
+			await inChat("Not yet");
+			await narrowShop();
+		});
+
+		it("sends nothing once the chat is not the owner's alone any more", async () => {
+			const { browser } = page;
+			await narrowShop();
+			await startComment();
+			await comment("#hero", "For Pi alone", "foot");
+			await browser.click(`${CARD} [data-browser-add]`);
+			await gone(CARD);
+			await person(page.server, { name: "Guest", in: [session] }, context);
+			await shown("refused");
+			await browser.click(`${FOOT} [data-browser-send]`);
+			await failure(/Not sent.*yours alone/);
+			await browser.wait(`document.querySelector('${PANE} [data-browser-comments]').textContent === "1"`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector('[aria-label="Conversation"]').innerText.includes("For Pi alone")`,
+				),
+				false,
+			);
+			await shot("not-sent-shared-narrow");
+		});
+
 		it("hit no error", async () => {
 			assert.deepEqual(serverErrors(page.server), []);
 			assert.deepEqual(page.server.pageErrors, []);
 		});
 	});
 }
+
+// Both at once: they mostly wait, and the check has to end in time also on a busy machine.
+describe("Browser", { concurrency: true }, () => {
+	for (const colorScheme of LOOKS) look(colorScheme);
+});
