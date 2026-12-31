@@ -3,6 +3,7 @@
 
 import { cp, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
+import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { Installer } from "../install.ts";
@@ -11,6 +12,27 @@ import type { Installation } from "../protocol.ts";
 
 /** The plugin, as a test server loads it. */
 export const ROOT = join(import.meta.dirname, "..");
+/** Undoes a test's steps once it is over, the last first: a server is closed before its folders go. */
+export function undoing(t: TestContext): (undo: () => unknown) => void {
+	const steps: (() => unknown)[] = [];
+	t.after(async () => {
+		for (const undo of steps.reverse()) await undo();
+	});
+	return (undo) => void steps.push(undo);
+}
+
+/** Sets variables of this process, which a test server is in; `undo` gets how they are set back. */
+export function environment(undo: (step: () => unknown) => void, values: Readonly<Record<string, string>>): void {
+	for (const [name, value] of Object.entries(values)) {
+		const old = process.env[name];
+		process.env[name] = value;
+		undo(() => {
+			if (old === undefined) delete process.env[name];
+			else process.env[name] = old;
+		});
+	}
+}
+
 /**
  * A test server without the built-in plugins that listen on a socket in the temporary folder: a long path to that folder,
  * as a checkout's own has, is too long for one. The browser only uses This device.
