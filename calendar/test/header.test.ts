@@ -6,9 +6,8 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { addDays, addMonths, dayKey, isoWeek } from "../dates.ts";
 import { daysOf, titleOf, type View, withoutWeekends } from "../views.ts";
-import { GRID, handsOn, has, openWorld, PANE, SKIP, WIDE, type World } from "./world.ts";
+import { COMPOSER, GRID, handsOn, has, openWorld, PANE, SKIP, WIDE, type World } from "./world.ts";
 
-const COMPOSER = '[role="textbox"][aria-label="Message"]';
 const TITLE = "[data-calendar-title]";
 const SWITCHER = "[data-calendar-switcher]";
 /** In the page: forgets what the calendar keeps in this browser, and nothing else. */

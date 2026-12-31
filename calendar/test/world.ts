@@ -41,6 +41,8 @@ export const SKIP: string | false =
 
 export const PANE = "[data-calendar-pane]";
 export const MENU = "[data-calendar-menu]";
+/** The chat's message box. */
+export const COMPOSER = '[role="textbox"][aria-label="Message"]';
 
 export type WorldOptions = {
 	/**
@@ -177,8 +179,13 @@ export async function openWorld(options: WorldOptions = {}) {
 			await browser.wait(has(PANE));
 			await world.still();
 		},
-		/** Waits until the pane is drawn whole: what it shows comes from several holds, and each may move the rest. */
+		/**
+		 * Waits until the pane is drawn whole: what it shows comes from several holds, and each may move the rest. The chat
+		 * beside it (a phone shows one of them) takes the focus once it has loaded: a key pressed before would go astray.
+		 */
 		still: async () => {
+			await browser.wait(`innerWidth < 768 || ${has(COMPOSER)}`);
+			await browser.evaluate(PAINTED);
 			const drawn = () =>
 				browser.evaluate<string>(`document.querySelector(${JSON.stringify(PANE)})?.innerHTML ?? ""`);
 			for (let before = ""; ; ) {
@@ -224,10 +231,19 @@ export async function openWorld(options: WorldOptions = {}) {
 			const { data } = (await browser.call("Page.captureScreenshot", { clip })) as { readonly data: string };
 			await writeFile(join(CALENDAR_SHOTS, `${name}.png`), Buffer.from(data, "base64"));
 		},
-		/** Neither the page nor the server reported anything. */
+		/**
+		 * Neither the page nor the server reported anything, but the calendar's wait for the board where Tasks is off: it
+		 * goes on with it once Tasks is on, and the server reports a wait after 5 s.
+		 */
 		clean: () => {
 			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
+			const awaited = bundle === "calendar" ? "local.tasks.board" : undefined;
+			assert.deepEqual(
+				server.errors.filter(
+					(it) => !(it.kind === "host" && it.error.kind === "unbound_long" && it.error.waitingFor === awaited),
+				),
+				[],
+			);
 		},
 		close: async () => {
 			await page.close(context);

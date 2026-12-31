@@ -9,9 +9,20 @@ import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { TaskId } from "../../tasks/contract.ts";
 import { dayKey } from "../dates.ts";
 import type { AutomationId } from "../vendor/automation/contract.ts";
-import { ahead, has, itemOf, MENU, openWorld, PANE, SKIP, says, type World, type WorldOptions } from "./world.ts";
+import {
+	ahead,
+	COMPOSER,
+	has,
+	itemOf,
+	MENU,
+	openWorld,
+	PANE,
+	SKIP,
+	says,
+	type World,
+	type WorldOptions,
+} from "./world.ts";
 
-const COMPOSER = '[role="textbox"][aria-label="Message"]';
 const SETTINGS = `${PANE} [data-automation-settings]`;
 const section = (name: "planned" | "toPlan" | "quiet") => `${MENU} [data-calendar-section="${name}"]`;
 const tabSays = (words: string) =>
