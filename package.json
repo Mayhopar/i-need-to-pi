@@ -1,8 +1,8 @@
 {
 	"name": "i-need-to-pi",
 	"private": true,
-	"version": "0.0.4",
-	"description": "A calm, clean look for Pi Roam, with plan limits, a task board, an agent graph, a design tool, private chat with people, a pipeline panel and the Mac's folder window for a new project.",
+	"version": "0.0.5",
+	"description": "A calm, clean look for Pi Roam, with plan limits, a task board, a calendar, a browser, an agent graph, a design tool, private chat with people, a pipeline panel and the Mac's folder window for a new project.",
 	"type": "module",
 	"license": "MIT",
 	"repository": "github:forktheseguys/i-need-to-pi",
@@ -16,6 +16,7 @@
 			"limits",
 			"tasks",
 			"calendar",
+			"browser",
 			"graph",
 			"pipeline",
 			"open-project",

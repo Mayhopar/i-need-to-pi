@@ -14,7 +14,7 @@ import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, epochOf, withTicks } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, epochOf, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -78,6 +78,30 @@ const mouseOn = (
 	});
 
 /** The world with a chat named "Issues", its calendar open. */
+/** The Automation plugin, copied to `to` for a test server to load. */
+export async function copyAutomation(to: string): Promise<string> {
+	await cp(AUTOMATION, to, {
+		recursive: true,
+		dereference: true,
+		filter: (from) => from === AUTOMATION || !LEFT_OUT.has(basename(from)),
+	});
+	return to;
+}
+
+/** An automation of the page's person in `chat`, first at `first`, then every `every` minutes (0: once). */
+export const makeAutomation = (
+	{ as, server }: OpenedPage,
+	chat: WorkspaceId,
+	name: string,
+	{ first, every }: { first: number; every: number },
+): Promise<AutomationId> =>
+	server.host.root(async (ctx) => {
+		const by = { kind: "person", person: as.person } as const;
+		const input = { task: name, every, first: epochOf(first) };
+		return (await makeThing(await ctx.get(Things, {}), AutomationKind, { workspace: chat, name, input, by }, ctx))
+			.thing;
+	}, context);
+
 export async function openWorld(options: WorldOptions = {}) {
 	const { bundle = "tasks", automation = true, viewport = DESKTOP, colorScheme = "light" } = options;
 	const copies = await mkdtemp(join(tmpdir(), "calendar-"));
@@ -85,12 +109,7 @@ export async function openWorld(options: WorldOptions = {}) {
 	try {
 		const plugins = [await copyBundle(join(copies, "bundle"), bundle)];
 		if (automation) {
-			plugins.push(join(copies, "automation"));
-			await cp(AUTOMATION, join(copies, "automation"), {
-				recursive: true,
-				dereference: true,
-				filter: (from) => from === AUTOMATION || !LEFT_OUT.has(basename(from)),
-			});
+			plugins.push(await copyAutomation(join(copies, "automation")));
 		}
 		page = await openPage(
 			{ plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme, idleMs: IDLE_MS },
@@ -138,11 +157,7 @@ export async function openWorld(options: WorldOptions = {}) {
 		plan: (task: TaskId, plan: Plan | null) => onBoard((board, ctx) => board.update({ task, plan }, ctx)),
 		/** An automation in the chat, first at `first`, then every `every` minutes (0: once). */
 		automation: (name: string, { first, every = 1440 }: { first: number; every?: number }): Promise<AutomationId> =>
-			server.host.root(async (ctx) => {
-				const input = { task: name, every, first: epochOf(first) };
-				const things = await ctx.get(Things, {});
-				return (await makeThing(things, AutomationKind, { workspace: chat, name, input, by }, ctx)).thing;
-			}, context),
+			makeAutomation(page, chat, name, { first, every }),
 		/** Runs `fn` with what Edit gives of an automation of the chat. */
 		editAutomation: (thing: AutomationId, fn: (edit: AutomationEdit, ctx: Ctx) => Promise<unknown>) =>
 			elsewhere(async (ctx) => {

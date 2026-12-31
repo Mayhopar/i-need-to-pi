@@ -2,6 +2,8 @@
 
 What is planned on this Pi, beside the chat: the tasks of the [task board](../tasks/README.md) and your automations, in one calendar for [Pi Roam](https://github.com/earendil-works/pi). It is a port of the bundle owner's own Calendar app.
 
+![The calendar beside a chat: five days with tasks and automations, and the list of what is planned](../docs/calendar.png)
+
 It lives beside a chat, in its right panel. Open it from the **Apps** list (the button at the top right of the window), where its pin keeps a Calendar button in the top bar. Without Framelift it is under **+** above the chat (Add a view → Calendar). On a phone it is a tab beside Chat.
 
 **Nothing starts by itself.** A plan only says when you mean to do a task: when its time comes, no session starts and no card moves. Automations run at their times, as they do without the calendar.

@@ -4,6 +4,12 @@ What changed in the whole bundle, by its version. Each plugin's own changelog sa
 
 The numbers started again at 0.0.3, which came after 1.8.0.
 
+## [0.0.5]
+
+- Browser: the app you are building, beside the chat. Click what is wrong, say what should change, and send it to Pi.
+- Talk: private chat with the people you build with, in the sidebar under your chats.
+- Limits show again on Pi Roam 1.12.
+
 ## [0.0.4]
 
 - Pig, short for Pigma: a mini Figma beside a chat. You and your agent draw on one canvas.
