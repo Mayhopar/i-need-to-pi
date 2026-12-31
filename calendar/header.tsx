@@ -1,5 +1,6 @@
-// The calendar's header: the title, the view button with its menu, Today and the arrows. After `CalendarHeader.tsx` of
-// the owner's Calendar app, but that a month has no week arrows and its single ones go a month.
+// The calendar's header: the list's button, the title, the view button with its menu, Today and the arrows. After
+// `CalendarHeader.tsx` of the owner's Calendar app, but that a month has no week arrows and its single ones go a month,
+// and that his has no list to fold.
 
 import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, type ReactNode, useRef, useState } from "react";
@@ -12,18 +13,38 @@ import {
 	ChevronRightIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
+	PanelBottomIcon,
+	PanelLeftIcon,
 } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import type { Navigation } from "./navigation.ts";
+import type { ListSplit } from "./split.tsx";
 import { DAY_COUNTS, titleOf } from "./views.ts";
 
-export function Header({ navigation }: { readonly navigation: Navigation }) {
+export function Header({
+	navigation,
+	list,
+}: {
+	readonly navigation: Navigation;
+	readonly list: Pick<ListSplit, "side" | "folded" | "toggle">;
+}) {
 	const { t } = useMessages(messages);
 	const { view, date, shift, today } = navigation;
 	const month = view === "month";
 	const title = titleOf(view, date);
 	return (
 		<header className={styles.header}>
+			<button
+				aria-expanded={!list.folded}
+				aria-label={t(list.folded ? "showList" : "hideList")}
+				className={styles.arrow}
+				data-calendar-list=""
+				onClick={list.toggle}
+				title={t(list.folded ? "showList" : "hideList")}
+				type="button"
+			>
+				{list.side === "beside" ? <PanelLeftIcon /> : <PanelBottomIcon />}
+			</button>
 			<h2 className={styles.title} data-calendar-title="" title={title}>
 				{title}
 			</h2>

@@ -55,6 +55,16 @@ export const ChevronsLeftIcon = () => <Icon paths={["m11 17-5-5 5-5", "m18 17-5-
 /** Lucide's chevrons-right. */
 export const ChevronsRightIcon = () => <Icon paths={["m6 17 5-5-5-5", "m13 17 5-5-5-5"]} stroke={2} />;
 
+/** Lucide's panel-left: the list beside the calendar. */
+export const PanelLeftIcon = () => (
+	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M9 3v18"]} />
+);
+
+/** Lucide's panel-bottom: the list below it. */
+export const PanelBottomIcon = () => (
+	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 15h18"]} />
+);
+
 /** Lucide's check. */
 export const CheckIcon = () => <Icon paths={["M20 6 9 17l-5-5"]} stroke={2} />;
 

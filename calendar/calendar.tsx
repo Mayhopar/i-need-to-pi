@@ -10,18 +10,21 @@ import type { Item } from "./items.ts";
 import { messages } from "./messages.ts";
 import { Month } from "./month.tsx";
 import type { Navigation } from "./navigation.ts";
+import type { ListSplit } from "./split.tsx";
 import { titleOf } from "./views.ts";
 import { Weekdays } from "./weekdays.tsx";
 
 /** The calendar as `navigation` says. */
 export function Calendar({
 	navigation,
+	list,
 	items,
 	now,
 	marks,
 	place,
 }: {
 	readonly navigation: Navigation;
+	readonly list: ListSplit;
 	readonly items: readonly Item[];
 	readonly now: number;
 	readonly marks: Marks;
@@ -36,7 +39,7 @@ export function Calendar({
 			data-calendar-grid=""
 			data-calendar-view={view}
 		>
-			<Header navigation={navigation} />
+			<Header list={list} navigation={navigation} />
 			{view === "month" ? (
 				<Month
 					date={date}

@@ -23,6 +23,8 @@ type MenuProps = {
 	/** The item dragged, by its key. */
 	readonly dragged: string | undefined;
 	readonly now: number;
+	/** Folded away: it keeps which of its groups are open. */
+	readonly folded: boolean;
 	readonly onOpen: (item: Item) => void;
 	/** A row was pressed: it may become a drag. */
 	readonly onPress: (event: PointerEvent, item: Item) => void;
@@ -31,7 +33,7 @@ type MenuProps = {
 	readonly onCreate: () => void;
 };
 
-export function Menu({ data, lit, selected, dragged, now, onOpen, onPress, onDay, onCreate }: MenuProps) {
+export function Menu({ data, lit, selected, dragged, now, folded, onOpen, onPress, onDay, onCreate }: MenuProps) {
 	const { t } = useMessages(messages);
 	const { planned, toPlan, quiet } = useMemo(() => menuOf(data.items, now), [data.items, now]);
 	const row = (item: Item, when?: string) => (
@@ -52,9 +54,9 @@ export function Menu({ data, lit, selected, dragged, now, onOpen, onPress, onDay
 	const nothing = planned.length + toPlan.length + quiet.length === 0;
 	// Both kinds at once: the second to come would move the rows of the first from under the pointer.
 	if (data.tasks.kind === "loading" || data.automations.kind === "loading")
-		return <section aria-label={t("menu")} className={styles.menu} data-calendar-menu="" />;
+		return <section aria-label={t("menu")} className={styles.menu} data-calendar-menu="" hidden={folded} />;
 	return (
-		<section aria-label={t("menu")} className={styles.menu} data-calendar-menu="">
+		<section aria-label={t("menu")} className={styles.menu} data-calendar-menu="" hidden={folded}>
 			<div className={styles.scroll}>
 				<Lack kind="tasks" source={data.tasks} text={t("noTasks")} />
 				<Lack kind="automations" source={data.automations} text={t("noAutomations")} />
@@ -112,7 +114,7 @@ export function Menu({ data, lit, selected, dragged, now, onOpen, onPress, onDay
 					</button>
 				)}
 			</div>
-			{data.error === undefined ? null : (
+			{data.error === undefined || folded ? null : (
 				<div className={styles.error} data-calendar-error="">
 					<ErrorLine text={data.error} />
 				</div>

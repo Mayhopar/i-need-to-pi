@@ -133,7 +133,7 @@ export function isTyping(target: EventTarget): boolean {
 }
 
 /** How wide `ref`'s element is, known before the first paint; one that is hidden keeps the width it had. */
-function useWidth(ref: RefObject<HTMLElement | null>): number {
+export function useWidth(ref: RefObject<HTMLElement | null>): number {
 	const [width, setWidth] = useState(0);
 	useLayoutEffect(() => {
 		const element = ref.current;

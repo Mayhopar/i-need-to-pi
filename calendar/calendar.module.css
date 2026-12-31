@@ -31,8 +31,9 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The calendar above, the menu below it. */
+/* The calendar above, the menu below it, and between them the line that splits the pane. */
 .overview {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	block-size: 100%;
@@ -50,10 +51,88 @@
 	overflow: hidden;
 }
 
+/* His: 6 px to take, a 1 px line in the middle that darkens under the pointer. Below the calendar it has a grip. */
+.divider {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	block-size: 10px;
+	outline: none;
+	cursor: row-resize;
+	touch-action: none;
+	user-select: none;
+}
+
+.divider::before {
+	position: absolute;
+	inset-block-start: calc(50% - 0.5px);
+	inset-inline: 0;
+	block-size: 1px;
+	background: var(--calendar-border);
+	content: "";
+}
+
+.divider::after {
+	position: relative;
+	inline-size: 32px;
+	block-size: 4px;
+	border-radius: 2px;
+	background: var(--calendar-border);
+	content: "";
+}
+
+.divider:is(:hover, :active)::before,
+.divider:is(:hover, :active)::after {
+	background: var(--calendar-muted);
+}
+
+.divider:focus-visible::before,
+.divider:focus-visible::after {
+	background: var(--semantic-color-focus-ring);
+}
+
+/* A finger needs more to take. */
+@media (pointer: coarse) {
+	.divider {
+		block-size: 24px;
+	}
+}
+
+/* A refusal while the list, which says it, is folded. */
+.refusal {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: 0;
+	z-index: 2;
+	padding: 4px 16px;
+	border-block-start: 1px solid var(--calendar-border);
+	background: var(--calendar-canvas);
+}
+
 /* Wide, the menu is at the left. */
 @container (min-width: 720px) {
 	.overview {
 		flex-direction: row-reverse;
+	}
+
+	.divider {
+		inline-size: 6px;
+		block-size: auto;
+		cursor: col-resize;
+	}
+
+	.divider::before {
+		inset-block: 0;
+		inset-inline: calc(50% - 0.5px) auto;
+		inline-size: 1px;
+		block-size: auto;
+	}
+
+	.divider::after {
+		display: none;
 	}
 }
 

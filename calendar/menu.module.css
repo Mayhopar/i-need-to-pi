@@ -5,20 +5,29 @@
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	max-block-size: 40%;
+	/* As tall as what is in it, up to 40%, until its line is dragged; then as tall as that says (split.ts). */
+	block-size: var(--calendar-list-share, auto);
+	min-block-size: min(96px, 40%);
+	max-block-size: var(--calendar-list-share, 40%);
 	box-sizing: border-box;
-	border-block-start: 1px solid var(--calendar-border);
 	font-size: 0.8125rem;
 	line-height: 1.43;
 }
 
 @container (min-width: 720px) {
 	.menu {
-		inline-size: 260px;
+		inline-size: var(--calendar-list-width);
+		min-inline-size: 180px;
+		/* A pane made narrower since leaves the calendar its room. */
+		max-inline-size: calc(100% - 320px);
+		block-size: auto;
+		min-block-size: 0;
 		max-block-size: none;
-		border-block-start: 0;
-		border-inline-end: 1px solid var(--calendar-border);
 	}
+}
+
+.menu[hidden] {
+	display: none;
 }
 
 /* The rows scroll; New automation and a refusal stay. */

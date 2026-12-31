@@ -1,8 +1,9 @@
 // The app beside a chat: the calendar with the menu of everything planned, or the task or automation opened from them.
 // Narrow, the calendar is above the menu; wide, the menu is at its left, as in `DesktopLayout.tsx` of the owner's
-// Calendar app. What is hovered or focused on one side is lit on both.
+// Calendar app; the line between them is dragged, and the menu folded (split.tsx). What is hovered or focused on one side
+// is lit on both.
 
-import { AddThing } from "@earendil-works/pi-roam/v1/web";
+import { AddThing, ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type FocusEvent,
@@ -29,6 +30,7 @@ import { useNow } from "./now.ts";
 import { OpenItem } from "./open.tsx";
 import { useResize } from "./resize.tsx";
 import type { Open } from "./route.ts";
+import { Divider, useSplit } from "./split.tsx";
 import { AutomationKind } from "./vendor/automation/contract.ts";
 
 export function CalendarPane({ session, route }: SidePartProps<Open | undefined>) {
@@ -70,6 +72,7 @@ function Overview({
 	const [making, setMaking] = useState(false);
 	const { lit, ...hover } = useLit();
 	const { keys, ...navigation } = useNavigation(hover.ref, date);
+	const split = useSplit(hover.ref);
 	const open = (item: Item) => onOpen(openOf(item));
 	const selection = useSelected(hover.ref, data, open);
 	const { dragging, follower, press } = useDrag(hover.ref, data.items, (drop) => carryOut(drop, data));
@@ -84,9 +87,10 @@ function Overview({
 	};
 	return (
 		<>
-			<div className={styles.overview} {...handlers} tabIndex={-1}>
+			<div className={styles.overview} {...handlers} style={split.style} tabIndex={-1}>
 				<Calendar
 					items={data.items}
+					list={split}
 					marks={{
 						lit,
 						selected: selection.selected,
@@ -104,9 +108,11 @@ function Overview({
 					now={now}
 					place={place}
 				/>
+				<Divider {...split.line} />
 				<Menu
 					data={data}
 					dragged={dragging?.item.key}
+					folded={split.folded}
 					lit={lit}
 					now={now}
 					onCreate={() => setMaking(true)}
@@ -117,6 +123,11 @@ function Overview({
 					}}
 					selected={selection.selected}
 				/>
+				{split.folded && data.error !== undefined ? (
+					<div className={styles.refusal} data-calendar-error="">
+						<ErrorLine text={data.error} />
+					</div>
+				) : null}
 			</div>
 			<Follower dragging={dragging} follower={follower} />
 			{making ? (

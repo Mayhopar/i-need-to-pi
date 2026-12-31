@@ -13,6 +13,7 @@
 }
 
 .title {
+	flex: 1 1 0;
 	overflow: hidden;
 	min-inline-size: 0;
 	margin: 0;
@@ -58,6 +59,7 @@
 
 .arrow {
 	display: flex;
+	flex: none;
 	align-items: center;
 	justify-content: center;
 	inline-size: 32px;
@@ -250,5 +252,29 @@
 		min-inline-size: 0;
 		inline-size: 100%;
 		padding-inline: 0;
+	}
+}
+
+/* A phone: the list's button beside the title leaves the whole day in view. */
+@container (max-width: 410px) {
+	.header {
+		gap: 4px;
+		padding-inline: 10px 12px;
+	}
+
+	.header > .arrow {
+		inline-size: 28px;
+	}
+
+	.controls {
+		gap: 4px;
+	}
+
+	.button {
+		padding-inline: 9px;
+	}
+
+	.controls .arrow {
+		inline-size: 30px;
 	}
 }

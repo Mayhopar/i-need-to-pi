@@ -120,7 +120,7 @@ describe("the calendar's header", { skip: SKIP }, () => {
 		await world.browser.wait(`document.querySelector('${PANE}').contains(document.activeElement)`);
 	};
 
-	it("H1 has the title left, then the view button, Today and the arrows in one row, over the days' heads", async () => {
+	it("H1 has the list's button and the title left, then the view button, Today and the arrows in one row, over the days' heads", async () => {
 		const { browser } = world;
 		await shows("week", keysOf("week", today), today);
 		const grid = await box(GRID);
@@ -141,7 +141,9 @@ describe("the calendar's header", { skip: SKIP }, () => {
 			if (index > 2) assert.deepEqual([width, height], [32, 32], name);
 			if (index > 1) assert.equal(Math.round(left - (boxes[index - 1]?.right ?? 0)), 6, name);
 		}
-		assert.equal(boxes[0]?.left, grid.left + 16);
+		const list = await box("[data-calendar-list]");
+		assert.deepEqual([list.left, list.width, list.height], [grid.left + 16, 32, 32]);
+		assert.equal(boxes[0]?.left, list.right + 8);
 		assert.equal(boxes.at(-1)?.right, grid.right - 16);
 		const style = await browser.evaluate(
 			`(() => { const { fontSize, fontWeight } = getComputedStyle(document.querySelector("${TITLE}")); ` +
