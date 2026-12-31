@@ -15,7 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { TaskId } from "../tasks/contract.ts";
+import type { Marks } from "./block.tsx";
 import styles from "./calendar.module.css";
 import { Calendar } from "./calendar.tsx";
 import { type CalendarData, useCalendarData } from "./data.tsx";
@@ -25,7 +25,7 @@ import { Follower } from "./ghost.tsx";
 import type { Place } from "./grid.tsx";
 import type { Item } from "./items.ts";
 import { Menu } from "./menu.tsx";
-import { isTyping, useNavigation } from "./navigation.ts";
+import { isTyping, useNavigation, useWidth } from "./navigation.ts";
 import { useNow } from "./now.ts";
 import { OpenItem } from "./open.tsx";
 import { useResize } from "./resize.tsx";
@@ -62,7 +62,7 @@ function Overview({
 	session,
 	onOpen,
 }: {
-	readonly date: Parameters<typeof useNavigation>[1];
+	readonly date: Parameters<typeof useNavigation>[2];
 	readonly place: Place;
 	readonly session: SidePartProps<unknown>["session"];
 	readonly onOpen: (open: Open) => void;
@@ -71,56 +71,44 @@ function Overview({
 	const now = useNow();
 	const [making, setMaking] = useState(false);
 	const { lit, ...hover } = useLit();
-	const { keys, ...navigation } = useNavigation(hover.ref, date);
-	const split = useSplit(hover.ref);
+	const width = useWidth(hover.ref);
+	const { onKeyDown, ...navigation } = useNavigation(hover.ref, width, date);
+	const split = useSplit(hover.ref, width);
 	const open = (item: Item) => onOpen(openOf(item));
 	const selection = useSelected(hover.ref, data, open);
-	const { dragging, follower, press } = useDrag(hover.ref, data.items, (drop) => carryOut(drop, data));
-	// Cast: a task's id is the board's own.
-	const resize = useResize(({ id }, plan) => data.plan(id as TaskId, plan));
+	const { dragging, follower, press } = useDrag(hover.ref, data.items, data.canMove, (drop) => carryOut(drop, data));
+	const resize = useResize(data.plan);
+	const marks: Marks = {
+		lit,
+		selected: selection.selected,
+		onSelect: selection.select,
+		onOpen: open,
+		onTick: data.tick,
+		dragging,
+		canMove: data.canMove,
+		onPress: (event, item, grab) => press(event, item, "grid", grab),
+		resizing: resize.resizing,
+		onPressEdge: resize.press,
+	};
 	const handlers = {
 		...hover,
 		onKeyDown: (event: KeyboardEvent) => {
 			selection.onKeyDown(event);
-			keys.onKeyDown(event);
+			onKeyDown(event);
 		},
 	};
 	return (
 		<>
 			<div className={styles.overview} {...handlers} {...split.root} tabIndex={-1}>
-				<Calendar
-					items={data.items}
-					list={split}
-					marks={{
-						lit,
-						selected: selection.selected,
-						onSelect: selection.select,
-						onOpen: open,
-						// Cast: a task's id is the board's own.
-						onTick: ({ id }) => data.tick(id as TaskId),
-						dragging,
-						canMove: data.canMove,
-						onPress: (event, item, grab) => press(event, item, "grid", grab),
-						resizing: resize.resizing,
-						onPressEdge: resize.press,
-					}}
-					navigation={navigation}
-					now={now}
-					place={place}
-				/>
+				<Calendar items={data.items} list={split} marks={marks} navigation={navigation} now={now} place={place} />
 				<Divider {...split.line} />
 				<Menu
 					data={data}
-					dragged={dragging?.item.key}
-					lit={lit}
+					marks={marks}
 					now={now}
 					onCreate={() => setMaking(true)}
 					onDay={navigation.show}
-					onOpen={open}
-					onPress={(event, item) => {
-						if (data.canMove(item)) press(event, item, "menu", 0);
-					}}
-					selected={selection.selected}
+					onPress={(event, item) => press(event, item, "menu", 0)}
 					split={split}
 				/>
 				{split.folded && data.error !== undefined ? (
@@ -156,10 +144,10 @@ function openOf(item: Item): Open {
 function carryOut(drop: Drop, data: CalendarData) {
 	switch (drop.kind) {
 		case "plan":
-			data.plan(drop.task.id as TaskId, drop.plan);
+			data.plan(drop.task, drop.plan);
 			break;
 		case "unplan":
-			data.plan(drop.task.id as TaskId, null);
+			data.plan(drop.task, null);
 			break;
 		case "next":
 			data.reschedule(drop.automation, drop.next);
@@ -205,8 +193,7 @@ function useSelected(root: RefObject<HTMLElement | null>, data: CalendarData, op
 			case "Delete":
 			case "Backspace":
 				if (item.kind !== "task") return;
-				// Cast: a task's id is the board's own.
-				data.plan(item.id as TaskId, null);
+				data.plan(item, null);
 				// The focus goes with the block: the keys go on working.
 				root.current?.focus({ preventScroll: true });
 				break;

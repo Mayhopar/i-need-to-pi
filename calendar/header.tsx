@@ -3,7 +3,7 @@
 // and that his has no list to fold and its title is no handle.
 
 import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentType, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import colors from "./calendar.module.css";
 import styles from "./header.module.css";
 import {
@@ -35,6 +35,23 @@ export function Header({
 	const month = view === "month";
 	const title = titleOf(view, date);
 	const ListIcon = LIST_ICONS[list.side][list.at];
+	const arrow = (
+		by: Parameters<Navigation["shift"]>[0],
+		label: "previousWeek" | "previousMonth" | "previousDay" | "nextDay" | "nextMonth" | "nextWeek",
+		name: string,
+		Icon: ComponentType,
+	) => (
+		<button
+			aria-label={t(label)}
+			className={styles.arrow}
+			data-week={Math.abs(by) === 7 ? "" : undefined}
+			onClick={() => shift(by)}
+			type="button"
+			{...{ [`data-calendar-${name}`]: "" }}
+		>
+			<Icon />
+		</button>
+	);
 	return (
 		<header className={styles.header}>
 			<button
@@ -63,48 +80,10 @@ export function Header({
 				<button className={styles.button} data-calendar-today="" onClick={today} type="button">
 					{t("today")}
 				</button>
-				{month ? null : (
-					<button
-						aria-label={t("previousWeek")}
-						className={styles.arrow}
-						data-calendar-previous-week=""
-						data-week=""
-						onClick={() => shift(-7)}
-						type="button"
-					>
-						<ChevronsLeftIcon />
-					</button>
-				)}
-				<button
-					aria-label={t(month ? "previousMonth" : "previousDay")}
-					className={styles.arrow}
-					data-calendar-previous=""
-					onClick={() => shift(-1)}
-					type="button"
-				>
-					<ChevronLeftIcon />
-				</button>
-				<button
-					aria-label={t(month ? "nextMonth" : "nextDay")}
-					className={styles.arrow}
-					data-calendar-next=""
-					onClick={() => shift(1)}
-					type="button"
-				>
-					<ChevronRightIcon />
-				</button>
-				{month ? null : (
-					<button
-						aria-label={t("nextWeek")}
-						className={styles.arrow}
-						data-calendar-next-week=""
-						data-week=""
-						onClick={() => shift(7)}
-						type="button"
-					>
-						<ChevronsRightIcon />
-					</button>
-				)}
+				{month ? null : arrow(-7, "previousWeek", "previous-week", ChevronsLeftIcon)}
+				{arrow(-1, month ? "previousMonth" : "previousDay", "previous", ChevronLeftIcon)}
+				{arrow(1, month ? "nextMonth" : "nextDay", "next", ChevronRightIcon)}
+				{month ? null : arrow(7, "nextWeek", "next-week", ChevronsRightIcon)}
 			</div>
 		</header>
 	);
@@ -140,7 +119,7 @@ function ViewSwitcher({ navigation }: { readonly navigation: Navigation }) {
 	const { view, count, choose, chooseDays, weekends, weekNumbers } = navigation;
 	const close = () => popup.onOpenChange(false);
 
-	const submenu = (name: "days" | "settings", label: string, row: { active?: boolean }, children: ReactNode) => (
+	const submenu = (name: "days" | "settings", label: string, active: boolean, children: ReactNode) => (
 		<div
 			className={styles.parent}
 			// A finger's press comes as an enter too, right before its click.
@@ -149,7 +128,7 @@ function ViewSwitcher({ navigation }: { readonly navigation: Navigation }) {
 			}}
 		>
 			<Row
-				{...row}
+				active={active}
 				expanded={sub === name}
 				label={label}
 				onClick={() => setSub(sub === name && !beside ? undefined : name)}
@@ -206,7 +185,7 @@ function ViewSwitcher({ navigation }: { readonly navigation: Navigation }) {
 						{submenu(
 							"days",
 							t("numberOfDays"),
-							{ active: view === "days" },
+							view === "days",
 							DAY_COUNTS.map((days) => (
 								<Row
 									active={view === "days" && count === days}
@@ -224,7 +203,7 @@ function ViewSwitcher({ navigation }: { readonly navigation: Navigation }) {
 						{submenu(
 							"settings",
 							t("viewSettings"),
-							{},
+							false,
 							// The menu stays open: both can be changed in one visit.
 							<>
 								<Row

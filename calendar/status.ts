@@ -9,9 +9,9 @@ export type Summary = {
 	readonly failed: boolean;
 };
 
-/** `summary` (`null`: not published yet) as of `now`: "in 6h", "once, in 2h", "paused", "done", "failed, next in 2h". */
-export function statusOf(summary: Summary | null, now: number): string {
-	if (summary === null || summary.phase === null) return "";
+/** `summary` as of `now`: "in 6h", "once, in 2h", "paused", "done", "failed, next in 2h". */
+export function statusOf(summary: Summary, now: number): string {
+	if (summary.phase === null) return "";
 	if (summary.phase === "paused") return "paused";
 	if (summary.phase === "done") return summary.failed ? "failed" : "done";
 	const next = untilOf((summary.nextAt ?? now) - now);

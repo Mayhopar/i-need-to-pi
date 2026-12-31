@@ -4,6 +4,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { SOONEST } from "../drop.ts";
+import { ONCE_LEAD_MS } from "../vendor/automation/slots.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const VENDORED = join(ROOT, "calendar/vendor/automation");
@@ -33,6 +35,10 @@ function importsOf(file: string): string[] {
 	const text = readFileSync(join(ROOT, file), "utf8");
 	return [...text.matchAll(/\b(?:from|import|require)\s*\(?\s*["'`]([^"'`\n]+)["'`]/g)].map((match) => match[1] ?? "");
 }
+
+it("refuses an automation's next run by the plugin's own limit", () => {
+	assert.equal(SOONEST, ONCE_LEAD_MS);
+});
 
 it("V1 carries the Automation plugin's contract byte for byte", (t) => {
 	const installed = existsSync(INSTALLED);

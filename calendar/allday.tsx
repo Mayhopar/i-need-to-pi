@@ -35,7 +35,7 @@ export function AllDay({
 				<div className={styles.cell} key={key}>
 					{frequent.map((item) => (
 						<div
-							{...markedAs(item, marks)}
+							{...markedAs(item, marks, true)}
 							className={`${styles.chip} ${styles.automation}`}
 							data-calendar-frequent=""
 							key={item.key}

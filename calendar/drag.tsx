@@ -13,9 +13,9 @@ import {
 	useState,
 } from "react";
 import { TASK_DRAG } from "../tasks/contract.ts";
-import { followPress, type Point, scrollAt, targetAt } from "./drag.ts";
+import { followPress, type Gesture, type Point, scrollAt, targetAt } from "./drag.ts";
 import { type Dragged, type Drop, dropOf, landingOf, type Target } from "./drop.ts";
-import type { Plan } from "./geometry.ts";
+import { type Plan, samePlan } from "./geometry.ts";
 import { activationVerdict } from "./gesture.ts";
 import type { Item } from "./items.ts";
 
@@ -36,22 +36,32 @@ export type DragController = {
 	readonly press: (event: PointerEvent, item: Item, from: "menu" | "grid", grab: number) => void;
 };
 
+/** What follows one press at a time (drag.ts); it is let go of when the component goes. */
+export function useFollowPress(): (event: PointerEvent, gesture: Gesture) => void {
+	const letGo = useRef<() => void>(undefined);
+	useEffect(() => () => letGo.current?.(), []);
+	return (event, gesture) => {
+		letGo.current?.();
+		letGo.current = followPress(event.nativeEvent, gesture);
+	};
+}
+
 /** The drags over `root`, whose items are `items`; `onDrop` does what a drop comes to. */
 export function useDrag(
 	root: RefObject<HTMLElement | null>,
 	items: readonly Item[],
+	canMove: (item: Item) => boolean,
 	onDrop: (drop: Drop) => void,
 ): DragController {
 	const [dragging, setDragging] = useState<Dragging>();
 	/** Where the pointer is: the card follows it without anything being drawn anew. */
 	const point = useRef<Point>({ x: 0, y: 0 });
 	const card = useRef<HTMLElement | null>(null);
-	const letGo = useRef<() => void>(undefined);
+	const follow = useFollowPress();
 	const latest = useRef({ items, onDrop });
 	useLayoutEffect(() => {
 		latest.current = { items, onDrop };
 	});
-	useEffect(() => () => letGo.current?.(), []);
 
 	const place = useCallback(() => {
 		if (card.current === null) return;
@@ -92,10 +102,9 @@ export function useDrag(
 	const end = useCallback(() => setDragging(undefined), []);
 
 	const press: DragController["press"] = (event, item, from, grab) => {
-		if (event.button !== 0 || !event.isPrimary) return;
+		if (event.button !== 0 || !event.isPrimary || !canMove(item)) return;
 		const dragged: Dragged = { item, from, grab };
-		letGo.current?.();
-		letGo.current = followPress(event.nativeEvent, {
+		follow(event, {
 			verdict: activationVerdict,
 			// Nowhere yet: his card alone says that it is picked up.
 			onHold: (at) => {
@@ -225,10 +234,5 @@ function followCards({
 }
 
 function isSame(a: Dragging, b: Dragging): boolean {
-	return (
-		a.item === b.item &&
-		a.landing?.start === b.landing?.start &&
-		a.landing?.minutes === b.landing?.minutes &&
-		a.day?.getTime() === b.day?.getTime()
-	);
+	return a.item === b.item && samePlan(a.landing, b.landing) && a.day?.getTime() === b.day?.getTime();
 }

@@ -4,29 +4,33 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type PointerEvent, type ReactNode, useMemo, useState } from "react";
-import type { TaskId } from "../tasks/contract.ts";
+import {
+	memo,
+	type PointerEvent,
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { type Marks, markedAs } from "./block.tsx";
 import type { CalendarData, Source } from "./data.tsx";
 import { addDays, dayKey, sameDay } from "./dates.ts";
 import { AutomationIcon, ChevronIcon, GripIcon, PlusIcon, TaskIcon, UnplanIcon } from "./icons.tsx";
-import { type AutomationItem, type Item, menuOf, titleOf } from "./items.ts";
+import { type AutomationItem, type Item, menuOf, spanOf, titleOf } from "./items.ts";
 import styles from "./menu.module.css";
 import { messages } from "./messages.ts";
 import type { ListSplit } from "./split.tsx";
 import { everyWords, statusOf } from "./status.ts";
+import { titleOf as titleOfDays } from "./views.ts";
 
 type MenuProps = {
 	readonly data: CalendarData;
-	/** The items hovered or focused, here or on the calendar. */
-	readonly lit: ReadonlySet<string>;
-	/** The item selected on the calendar, by its key. */
-	readonly selected: string | undefined;
-	/** The item dragged, by its key. */
-	readonly dragged: string | undefined;
+	readonly marks: Pick<Marks, "lit" | "selected" | "dragging" | "onOpen">;
 	readonly now: number;
 	/** Where it is; folded away, it keeps which of its groups are open. */
 	readonly split: Pick<ListSplit, "side" | "at" | "folded" | "swap" | "panels">;
-	readonly onOpen: (item: Item) => void;
 	/** A row was pressed: it may become a drag. */
 	readonly onPress: (event: PointerEvent, item: Item) => void;
 	/** A day's heading was pressed. */
@@ -34,25 +38,20 @@ type MenuProps = {
 	readonly onCreate: () => void;
 };
 
-export function Menu({ data, lit, selected, dragged, now, split, onOpen, onPress, onDay, onCreate }: MenuProps) {
+export function Menu({ data, marks, now, split, onPress, onDay, onCreate }: MenuProps) {
 	const { t } = useMessages(messages);
 	const { folded, side, at, swap, panels } = split;
 	const { planned, toPlan, quiet } = useMemo(() => menuOf(data.items, now), [data.items, now]);
+	// The rows are drawn anew only as they change: what they do is read when it is done.
+	const on = useRef<RowActs>({ onOpen: marks.onOpen, onPress, plan: data.plan });
+	useLayoutEffect(() => {
+		on.current = { onOpen: marks.onOpen, onPress, plan: data.plan };
+	});
 	const row = (item: Item, when?: string) => (
-		<Row
-			dragged={item.key === dragged}
-			item={item}
-			key={item.key}
-			lit={lit.has(item.key)}
-			now={now}
-			onOpen={() => onOpen(item)}
-			onPress={(event) => onPress(event, item)}
-			// Cast: a task's id is the board's own.
-			onUnplan={() => data.plan(item.id as TaskId, null)}
-			selected={item.key === selected}
-			when={when}
-		/>
+		<Row {...markedAs(item, marks)} item={item} key={item.key} now={now} on={on} when={when} />
 	);
+	const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+	const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 	const nothing = planned.length + toPlan.length + quiet.length === 0;
 	// Both kinds at once: the second to come would move the rows of the first from under the pointer.
 	if (data.tasks.kind === "loading" || data.automations.kind === "loading")
@@ -109,25 +108,25 @@ export function Menu({ data, lit, selected, dragged, now, split, onOpen, onPress
 									key={key}
 									name={name}
 								>
-									{rows.map((item) => row(item, whenOf(item, heading === "earlier" ? DATE : TIME)))}
+									{rows.map((item) => row(item, whenOf(item, heading === "earlier" ? date : time)))}
 								</Group>
 							);
 						})}
 					</div>
 				)}
-				{toPlan.length === 0 ? null : (
-					<div data-calendar-section="toPlan">
-						<Group count={toPlan.length} name={t("toPlan")}>
-							{toPlan.map((item) => row(item))}
-						</Group>
-					</div>
-				)}
-				{quiet.length === 0 ? null : (
-					<div data-calendar-section="quiet">
-						<Group count={quiet.length} name={t("quiet")}>
-							{quiet.map((item) => row(item))}
-						</Group>
-					</div>
+				{(
+					[
+						["toPlan", toPlan],
+						["quiet", quiet],
+					] as const
+				).map(([section, rows]) =>
+					rows.length === 0 ? null : (
+						<div data-calendar-section={section} key={section}>
+							<Group count={rows.length} name={t(section)}>
+								{rows.map((item) => row(item))}
+							</Group>
+						</div>
+					),
 				)}
 				{data.more === undefined ? null : (
 					<button className={styles.act} disabled={data.more.pending} onClick={data.more.load} type="button">
@@ -209,40 +208,31 @@ function Group({
 	);
 }
 
-function Row({
+type RowActs = Pick<Marks, "onOpen"> & Pick<MenuProps, "onPress"> & Pick<CalendarData, "plan">;
+
+const Row = memo(function Row({
 	item,
 	when,
 	now,
-	lit,
-	selected,
-	dragged,
-	onOpen,
-	onPress,
-	onUnplan,
-}: {
+	on,
+	...marked
+}: ReturnType<typeof markedAs> & {
 	readonly item: Item;
 	/** Its time, in the group of a day. */
 	readonly when: string | undefined;
 	readonly now: number;
-	readonly lit: boolean;
-	readonly selected: boolean;
-	readonly dragged: boolean;
-	readonly onOpen: () => void;
-	readonly onPress: (event: PointerEvent) => void;
-	readonly onUnplan: () => void;
+	readonly on: RefObject<RowActs>;
 }) {
 	const { t } = useMessages(messages);
 	const status = item.kind === "automation" ? statusOf(item, now) : "";
 	return (
-		<li
-			className={styles.row}
-			data-calendar-dragged={dragged ? "" : undefined}
-			data-calendar-item={item.key}
-			data-calendar-selected={selected ? "" : undefined}
-			data-lit={lit ? "" : undefined}
-			onPointerDown={onPress}
-		>
-			<button className={styles.open} onClick={onOpen} title={status || undefined} type="button">
+		<li {...marked} className={styles.row} onPointerDown={(event) => on.current.onPress(event, item)}>
+			<button
+				className={styles.open}
+				onClick={() => on.current.onOpen(item)}
+				title={status || undefined}
+				type="button"
+			>
 				<span className={styles.icon}>{item.kind === "task" ? <TaskIcon /> : <AutomationIcon />}</span>
 				<span className={styles.words}>
 					<span className={styles.line}>
@@ -257,7 +247,7 @@ function Row({
 					aria-label={`${t("unplan")}: ${item.title}`}
 					className={styles.unplan}
 					data-calendar-unplan=""
-					onClick={onUnplan}
+					onClick={() => on.current.plan(item, null)}
 					onPointerDown={(event) => event.stopPropagation()}
 					title={t("unplan")}
 				>
@@ -266,7 +256,7 @@ function Row({
 			) : null}
 		</li>
 	);
-}
+});
 
 /** An automation's chat, how it repeats, and how it stands where that is not simply waiting. */
 function Chips({ item, status }: { readonly item: AutomationItem; readonly status: string }) {
@@ -283,19 +273,15 @@ function Chips({ item, status }: { readonly item: AutomationItem; readonly statu
 	);
 }
 
-const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
-const DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-const DAY: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" };
-
 /** When `item` is, in the reader's language and zone; nothing for an automation that waits without saying for when. */
-function whenOf(item: Item, format: Intl.DateTimeFormatOptions): string | undefined {
-	const at = item.kind === "task" ? item.plan?.start : item.nextAt;
-	return at === undefined ? undefined : new Intl.DateTimeFormat(undefined, format).format(at);
+function whenOf(item: Item, format: Intl.DateTimeFormat): string | undefined {
+	const at = spanOf(item)?.start;
+	return at === undefined ? undefined : format.format(at);
 }
 
 function dayName(day: Date, now: number, t: (key: "today" | "tomorrow") => string): string {
 	const today = new Date(now);
 	if (sameDay(day, today)) return t("today");
 	if (sameDay(day, addDays(today, 1))) return t("tomorrow");
-	return day.toLocaleDateString(undefined, DAY);
+	return titleOfDays("day", day);
 }

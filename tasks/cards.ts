@@ -128,6 +128,9 @@ export function changed<C extends Task>(card: C, change: CardChange): C | null {
 	};
 }
 
+export const samePlan = (a: Plan | null | undefined, b: Plan | null | undefined) =>
+	a?.start === b?.start && a?.minutes === b?.minutes;
+
 /** The fields a form holds. */
 type FormFields = Pick<Task, "title" | "description" | "priority" | "column">;
 
@@ -143,14 +146,13 @@ export function saveChange(
 	const title = cleanTitle(draft.title);
 	if (title === null) return null;
 	const { plan } = draft;
-	const samePlan =
-		plan === undefined || (plan?.start === opened.plan?.start && plan?.minutes === opened.plan?.minutes);
+	const stays = plan === undefined || samePlan(plan, opened.plan);
 	return {
 		...(title === opened.title ? {} : { title }),
 		...(draft.description === opened.description ? {} : { description: draft.description }),
 		...(draft.priority === opened.priority ? {} : { priority: draft.priority }),
 		...(draft.column === opened.column ? {} : { column: draft.column }),
-		...(samePlan ? {} : { plan }),
+		...(stays ? {} : { plan }),
 	};
 }
 

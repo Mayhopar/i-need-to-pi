@@ -12,6 +12,12 @@ export function addDays(date: Date, count: number): Date {
 	return new Date(date.getFullYear(), date.getMonth(), date.getDate() + count);
 }
 
+/** How many days `to`'s is after `from`'s. Counted in UTC, where each has 24 hours. */
+export function daysBetween(from: Date, to: Date): number {
+	const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+	return (day(to) - day(from)) / 86_400_000;
+}
+
 /** The same day of the month `count` months on, or that month's last day where it is shorter. */
 export function addMonths(date: Date, count: number): Date {
 	const last = new Date(date.getFullYear(), date.getMonth() + count + 1, 0);
@@ -33,9 +39,7 @@ export function isWeekend(date: Date): boolean {
 /** The week's number as ISO 8601 has it, 1 to 53: from Monday, and week 1 holds the year's first Thursday. */
 export function isoWeek(date: Date): number {
 	const thursday = addDays(mondayOf(date), 3);
-	// Days are counted in UTC, where each has 24 hours.
-	const day = Date.UTC(thursday.getFullYear(), thursday.getMonth(), thursday.getDate());
-	return Math.floor((day - Date.UTC(thursday.getFullYear(), 0, 1)) / (7 * 86_400_000)) + 1;
+	return Math.floor(daysBetween(new Date(thursday.getFullYear(), 0, 1), thursday) / 7) + 1;
 }
 
 /** The seven days of `date`'s week, from Monday. */
@@ -71,6 +75,11 @@ export function dayOf(key: string): Date {
  */
 export function atMinutes(day: Date, minutes: number): number {
 	return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes).getTime();
+}
+
+/** The first moments of `day` and of the next one. */
+export function endsOf(day: Date): readonly [start: number, end: number] {
+	return [atMinutes(day, 0), atMinutes(day, 1440)];
 }
 
 /** What the clock reads at `at`, in whole minutes since 00:00. */

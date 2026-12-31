@@ -1,19 +1,10 @@
 // The days by the hour: the axis, a column for each day, the current time over them, and the strip on their top edge.
 // After `TimeGrid.tsx` and `useElementHeight.ts` of the owner's Calendar app.
 
-import {
-	type CSSProperties,
-	type RefObject,
-	useCallback,
-	useEffectEvent,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AllDay } from "./allday.tsx";
 import { Axis } from "./axis.tsx";
 import type { Marks } from "./block.tsx";
-import { ACCENT, useInk } from "./color.ts";
 import { Column } from "./column.tsx";
 import { dayKey, sameDay } from "./dates.ts";
 import styles from "./grid.module.css";
@@ -39,10 +30,8 @@ export function TimeGrid({
 	const [strip, stripHeight] = useElementHeight();
 	const showNow = days.some((day) => sameDay(day, new Date(now)));
 	const { area, line, onScroll } = useCentred(place, showNow, stripHeight);
-	// Cast: the type of a style has no custom properties.
-	const ink = { "--calendar-ink": useInk(ACCENT) } as CSSProperties;
 	return (
-		<div className={styles.grid} style={ink}>
+		<div className={styles.grid}>
 			<AllDay days={days} items={items} marks={marks} ref={strip} />
 			{/* What the focus scrolls to stops under the strip. */}
 			<div className={styles.area} onScroll={onScroll} ref={area} style={{ scrollPaddingBlockStart: stripHeight }}>

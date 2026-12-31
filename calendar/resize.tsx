@@ -1,9 +1,10 @@
 // The edges of a planned task, dragged to make it longer or shorter: the block shows it meanwhile. After
 // `useCalendarResize.ts` of the owner's Calendar app.
 
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { followPress, minutesIn } from "./drag.ts";
-import type { Plan } from "./geometry.ts";
+import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { minutesIn } from "./drag.ts";
+import { useFollowPress } from "./drag.tsx";
+import { type Plan, samePlan } from "./geometry.ts";
 import { resizeVerdict } from "./gesture.ts";
 import type { Piece, TaskItem } from "./items.ts";
 import { resizedTo, type Taken } from "./resize.ts";
@@ -11,7 +12,7 @@ import { resizedTo, type Taken } from "./resize.ts";
 /** A task whose edge is dragged, planned as its block shows it. */
 export type Resizing = TaskItem & { readonly plan: Plan };
 
-export type ResizeController = {
+type ResizeController = {
 	readonly resizing: Resizing | undefined;
 	/** The edge `edge` of `piece`, which shows it, was pressed. */
 	readonly press: (event: PointerEvent, piece: Piece, edge: Taken["edge"]) => void;
@@ -20,12 +21,11 @@ export type ResizeController = {
 /** `onPlan` keeps what an edge was dragged to. */
 export function useResize(onPlan: (task: TaskItem, plan: Plan) => void): ResizeController {
 	const [resizing, setResizing] = useState<Resizing>();
-	const letGo = useRef<() => void>(undefined);
+	const follow = useFollowPress();
 	const latest = useRef(onPlan);
 	useLayoutEffect(() => {
 		latest.current = onPlan;
 	});
-	useEffect(() => () => letGo.current?.(), []);
 
 	const press: ResizeController["press"] = (event, piece, edge) => {
 		// A finger has no hover to find an edge with: it drags the block.
@@ -38,8 +38,7 @@ export function useResize(onPlan: (task: TaskItem, plan: Plan) => void): ResizeC
 		const { plan } = item;
 		const grab = minutesIn(column, event.clientY) - (edge === "end" ? piece.to : piece.from);
 		const at = (y: number) => resizedTo(plan, { edge, day, grab }, minutesIn(column, y));
-		letGo.current?.();
-		letGo.current = followPress(event.nativeEvent, {
+		follow(event, {
 			verdict: resizeVerdict,
 			onMove: ({ y }) => {
 				const next = at(y);
@@ -54,5 +53,3 @@ export function useResize(onPlan: (task: TaskItem, plan: Plan) => void): ResizeC
 	};
 	return { resizing, press };
 }
-
-const samePlan = (a: Plan, b: Plan) => a.start === b.start && a.minutes === b.minutes;

@@ -8,10 +8,8 @@ import {
 	frequentOn,
 	type Item,
 	menuOf,
-	moved,
+	patched,
 	piecesOn,
-	replanned,
-	rescheduled,
 	type TaskItem,
 	taskItem,
 	titleOf,
@@ -136,14 +134,15 @@ it("takes an automation's row with its chat and its interval, which one that run
 	assert.deepEqual([unheard.phase, unheard.nextAt, unheard.failed], [null, undefined, false]);
 });
 
-it("changes one card's plan and leaves the others as they are", () => {
-	const cards = [{ id: "a", plan: { start: 1, minutes: 15 } }, { id: "b" }];
+it("changes the one row asked for and leaves the others as they are", () => {
+	const cards = [{ id: "a", plan: { start: 1, minutes: 15 }, column: "review" }, { id: "b" }];
 	const plan = { start: 2, minutes: 30 };
-	const [a, b] = replanned(cards, { task: "a", plan: null });
-	assert.deepEqual([a?.id, a?.plan], ["a", undefined]);
+	const [a, b] = patched(cards, { id: "a", plan: undefined });
+	assert.deepEqual([a?.id, a?.plan, a?.column], ["a", undefined, "review"]);
 	assert.equal(b, cards[1]);
-	assert.deepEqual(replanned(cards, { task: "b", plan }), [cards[0], { id: "b", plan }]);
-	assert.deepEqual(replanned(cards, { task: "gone", plan }), cards);
+	assert.deepEqual(patched(cards, { id: "b", plan }), [cards[0], { id: "b", plan }]);
+	assert.deepEqual(patched(cards, { id: "a", column: "done" })[0], { ...cards[0], column: "done" });
+	assert.deepEqual(patched(cards, { id: "gone", plan }), cards);
 });
 
 /** The pieces on the day `days` from today: whose, from and to when, and whether they follow from the next run. */
@@ -247,17 +246,4 @@ it("lists an automation once a day of a month, however often it runs, and on no 
 	// A task goes on over midnight as on the hour grid.
 	const night = [task("train", 0, { plan: { start: atMinutes(TODAY, 1410), minutes: 60 } })];
 	assert.deepEqual([entries(night), entries(night, 1)], [[["train", false, false]], [["train", false, false]]]);
-});
-
-it("shows a task in the column it was moved to", () => {
-	const cards = [
-		{ id: "a", column: "review" },
-		{ id: "b", column: "review" },
-	];
-	assert.deepEqual(moved(cards, { task: "a", column: "done" }), [{ id: "a", column: "done" }, cards[1]]);
-});
-
-it("shows one automation's next run where it was moved", () => {
-	const items = [automation("a", { nextAt: 1, every: 15 }), automation("b", { nextAt: 2 })];
-	assert.deepEqual(rescheduled(items, { automation: "a", next: 9 }), [{ ...items[0], nextAt: 9 }, items[1]]);
 });

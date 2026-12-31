@@ -5,20 +5,12 @@
 
 import { bool, nullable, num, obj, oneOf } from "@earendil-works/pi-roam/v1";
 import { plugin, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import {
-	type CSSProperties,
-	type KeyboardEvent,
-	type PointerEvent,
-	type RefObject,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject, useState } from "react";
 import styles from "./calendar.module.css";
-import { followPress, type Point } from "./drag.ts";
+import type { Point } from "./drag.ts";
+import { useFollowPress } from "./drag.tsx";
 import { handleVerdict } from "./gesture.ts";
 import { messages } from "./messages.ts";
-import { useWidth } from "./navigation.ts";
 import {
 	type At,
 	draggedTo,
@@ -47,7 +39,7 @@ const Kept = plugin("local.calendar").pageSlot<Split>("list", {
 });
 
 /** What a panel's handle and the panel itself need to be dragged to the other side. */
-export type PanelProps = {
+type PanelProps = {
 	readonly onHandle: (event: PointerEvent) => void;
 	/** Dragged now: it goes with the pointer. */
 	readonly carried: CSSProperties | undefined;
@@ -64,9 +56,8 @@ export type ListSplit = {
 	/** For the overview's root: what its stylesheets go by. */
 	readonly root: {
 		readonly style: CSSProperties;
-		readonly "data-beside": At;
-		readonly "data-below": At;
-		readonly "data-carrying": "" | undefined;
+		readonly "data-side": Side;
+		readonly "data-at": At;
 	};
 	readonly line: LineProps;
 };
@@ -75,9 +66,6 @@ type LineProps = {
 	readonly side: Side;
 	readonly percent: number;
 	readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
-	readonly onPointerMove: (event: PointerEvent) => void;
-	readonly onPointerUp: () => void;
-	readonly onPointerCancel: () => void;
 	readonly onKeyDown: (event: KeyboardEvent) => void;
 };
 
@@ -92,18 +80,11 @@ type Edges = { readonly left: number; readonly right: number; readonly top: numb
 const NOWHERE: Edges = { left: 0, right: 0, top: 0, bottom: 0 };
 
 /** How the overview `root` is split, and what changes it. */
-export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
+export function useSplit(root: RefObject<HTMLElement | null>, width: number): ListSplit {
 	const [kept, keep] = usePageSlot(Kept);
 	const [moving, setMoving] = useState<Split>();
 	const [carried, setCarried] = useState<{ readonly panel: Panel; readonly by: number }>();
-	/**
-	 * While the line is dragged: the pixels between where it was taken and the list's edge, and where it is now, which a
-	 * release right after a move comes too soon to read from the state.
-	 */
-	const drag = useRef<{ readonly grab: number; to?: Split }>(undefined);
-	const letGoOfPanel = useRef<() => void>(undefined);
-	useEffect(() => () => letGoOfPanel.current?.(), []);
-	const width = useWidth(root);
+	const follow = useFollowPress();
 	const side = sideOf(width);
 	const split = moving ?? kept;
 
@@ -115,12 +96,7 @@ export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
 		if (side === "beside") return kept.beside === "start" ? there.left - left : right - there.right;
 		return kept.below === "start" ? there.top - top : bottom - there.bottom;
 	};
-	const sizeAt = ({ clientX, clientY }: PointerEvent) =>
-		sizeTo({ left: clientX, right: clientX, top: clientY, bottom: clientY });
-	const letGo = () => {
-		drag.current = undefined;
-		setMoving(undefined);
-	};
+	const sizeAt = ({ x, y }: Point) => sizeTo({ left: x, right: x, top: y, bottom: y });
 	const toggle = () => keep((before) => ({ ...before, folded: !before.folded }));
 	const swap = () => keep((before) => ({ ...before, [side]: before[side] === "start" ? "end" : "start" }));
 
@@ -144,9 +120,9 @@ export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
 			setMoving(to);
 			setCarried({ panel, by: Math.max(0, Math.min(from + travel, last)) - lies });
 		};
-		letGoOfPanel.current?.();
-		letGoOfPanel.current = followPress(event.nativeEvent, {
+		follow(event, {
 			verdict: handleVerdict,
+			cursor: "grabbing",
 			onMove: carry,
 			onDrop: (at) => {
 				carry(at);
@@ -179,9 +155,8 @@ export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
 				"--calendar-list-width": `${split.width}px`,
 				...(split.share === null ? {} : { "--calendar-list-share": `${split.share * 100}%` }),
 			} as CSSProperties,
-			"data-beside": split.beside,
-			"data-below": split.below,
-			"data-carrying": carried === undefined ? undefined : "",
+			"data-side": side,
+			"data-at": split[side],
 		},
 		line: {
 			side,
@@ -189,23 +164,23 @@ export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
 			percent: shareOf(split, side, width),
 			onPointerDown: (event) => {
 				if (event.button !== 0) return;
-				drag.current = { grab: sizeTo(event.currentTarget.getBoundingClientRect()) - sizeAt(event) };
-				event.currentTarget.setPointerCapture(event.pointerId);
+				const taken = sizeAt({ x: event.clientX, y: event.clientY });
+				const grab = sizeTo(event.currentTarget.getBoundingClientRect()) - taken;
+				const to = (at: Point) => draggedTo(kept, side, sizeAt(at) + grab, roomOf(pane()));
+				follow(event, {
+					verdict: () => "arm",
+					cursor: side === "beside" ? "col-resize" : "row-resize",
+					onMove: (at) => {
+						const next = to(at);
+						setMoving((before) => (before && sameSplit(before, next) ? before : next));
+					},
+					onDrop: (at) => keep(to(at)),
+					onEnd: () => setMoving(undefined),
+				});
 			},
-			onPointerMove: (event) => {
-				if (drag.current === undefined) return;
-				drag.current.to = draggedTo(kept, side, sizeAt(event) + drag.current.grab, roomOf(pane()));
-				setMoving(drag.current.to);
-			},
-			onPointerUp: () => {
-				if (drag.current?.to !== undefined) keep(drag.current.to);
-				letGo();
-			},
-			onPointerCancel: letGo,
 			onKeyDown: (event) => {
 				const [larger, smaller] = KEYS[side][kept[side]];
-				if (event.key === "Escape" && drag.current !== undefined) letGo();
-				else if (event.key === "Enter") toggle();
+				if (event.key === "Enter") toggle();
 				else if (event.key === larger) keep(stepped(kept, side, 1, roomOf(pane())));
 				else if (event.key === smaller) keep(stepped(kept, side, -1, roomOf(pane())));
 				else return;
@@ -215,6 +190,8 @@ export function useSplit(root: RefObject<HTMLElement | null>): ListSplit {
 		},
 	};
 }
+
+const sameSplit = (a: Split, b: Split) => a.width === b.width && a.share === b.share && a.folded === b.folded;
 
 /** The line itself. */
 export function Divider({ side, percent, ...handlers }: LineProps) {

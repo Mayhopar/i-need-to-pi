@@ -2,8 +2,10 @@
 // owner's Calendar app.
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { CSSProperties } from "react";
 import type { Marks } from "./block.tsx";
 import styles from "./calendar.module.css";
+import { ACCENT, NOW, useInk } from "./color.ts";
 import { type Place, TimeGrid } from "./grid.tsx";
 import { Header } from "./header.tsx";
 import type { Item } from "./items.ts";
@@ -32,6 +34,8 @@ export function Calendar({
 }) {
 	const { t } = useMessages(messages);
 	const { view, date, days, weekNumbers } = navigation;
+	// Cast: the type of a style has no custom properties.
+	const inks = { "--calendar-ink": useInk(ACCENT), "--calendar-now-ink": useInk(NOW) } as CSSProperties;
 	return (
 		<section
 			aria-label={t("calendarOf", titleOf("day", date))}
@@ -39,7 +43,7 @@ export function Calendar({
 			data-calendar-grid=""
 			data-carried={list.panels.calendar.carried === undefined ? undefined : ""}
 			data-calendar-view={view}
-			style={list.panels.calendar.carried}
+			style={{ ...inks, ...list.panels.calendar.carried }}
 		>
 			<Header list={list} navigation={navigation} />
 			{view === "month" ? (

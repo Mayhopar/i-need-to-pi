@@ -29,7 +29,7 @@ const TYPED = "2027-03-10T14:30";
 const START = Date.UTC(2027, 2, 10, 5, 30);
 
 const FIELD = "[data-tasks-plan-start]";
-const LENGTH = "[data-tasks-plan-minutes]";
+const LENGTH = '[aria-label="Length"]';
 
 for (const look of ["desktop", "phone"] as const) {
 	describe(`a task planned from its form (${look})`, { skip }, () => {

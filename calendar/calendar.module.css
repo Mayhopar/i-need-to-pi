@@ -41,7 +41,7 @@
 	outline: none;
 }
 
-.overview[data-below="start"] {
+.overview[data-side="below"][data-at="start"] {
 	flex-direction: column-reverse;
 }
 
@@ -52,11 +52,6 @@
 	box-shadow:
 		0 0 0 1px var(--calendar-border),
 		0 0 24px rgb(0 0 0 / 35%);
-}
-
-.overview[data-carrying],
-.overview[data-carrying] * {
-	cursor: grabbing;
 }
 
 .calendar {
@@ -131,29 +126,27 @@
 }
 
 /* Wide, the menu is at the left, or at the right. */
-@container (min-width: 720px) {
-	.overview[data-beside] {
-		flex-direction: row-reverse;
-	}
+.overview[data-side="beside"] {
+	flex-direction: row-reverse;
 
-	.overview[data-beside="end"] {
+	&[data-at="end"] {
 		flex-direction: row;
 	}
 
-	.divider {
+	& .divider {
 		inline-size: 6px;
 		block-size: auto;
 		cursor: col-resize;
 	}
 
-	.divider::before {
+	& .divider::before {
 		inset-block: 0;
 		inset-inline: calc(50% - 0.5px) auto;
 		inline-size: 1px;
 		block-size: auto;
 	}
 
-	.divider::after {
+	& .divider::after {
 		display: none;
 	}
 }

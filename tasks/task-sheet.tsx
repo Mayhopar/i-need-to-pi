@@ -5,8 +5,7 @@
 // stays theirs.
 
 import { Button, Field, Form, Input, Stack, TextArea } from "@earendil-works/elanor-react";
-import type { Context } from "@earendil-works/pi-roam/v1";
-import { ConfirmPopover, ErrorLine, type Owned, useAction } from "@earendil-works/pi-roam/v1/web";
+import { ConfirmPopover, ErrorLine, type PlainAccess, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	COLUMNS,
@@ -28,7 +27,7 @@ import {
 	saveChange,
 	TITLE_MAX,
 } from "./cards.ts";
-import type { Card, Plan, TaskId } from "./contract.ts";
+import type { Board, Card } from "./contract.ts";
 import { type Option, Pick } from "./pick.tsx";
 import styles from "./tasks.module.css";
 
@@ -39,27 +38,7 @@ const PRIORITY_OPTIONS: readonly Option<Priority>[] = PRIORITIES.map((value) => 
 }));
 
 /** The board's calls a form makes. */
-export type BoardCalls = Owned & {
-	add(
-		args: { title: string; description: string; priority: Priority; column: Column; plan?: Plan },
-		ctx: Context,
-	): Promise<unknown>;
-	move(args: { task: TaskId; column: Column }, ctx: Context): Promise<unknown>;
-	update(
-		args: {
-			task: TaskId;
-			title?: string;
-			description?: string;
-			priority?: Priority;
-			column?: Column;
-			plan?: Plan | null;
-		},
-		ctx: Context,
-	): Promise<unknown>;
-	remove(args: { task: TaskId }, ctx: Context): Promise<unknown>;
-	start(args: { task: TaskId }, ctx: Context): Promise<unknown>;
-	standing(args: { task: TaskId }, ctx: Context): Promise<"none" | "live" | "archived" | "removed">;
-};
+export type BoardCalls = PlainAccess<typeof Board>;
 
 /**
  * The form of `card`, or of a new task without one; `onDone` once it saved or deleted, unless the form has gone by
@@ -245,7 +224,6 @@ function Planned({
 			</Field.Root>
 			<Labelled label="Length">
 				<Pick
-					data={{ "data-tasks-plan-minutes": "" }}
 					disabled={start === ""}
 					label="Length"
 					onPick={(length) => onMinutes(Number(length))}

@@ -27,7 +27,6 @@ it("says paused, done and failed, and nothing before the first summary", () => {
 	assert.equal(statusOf({ phase: "done", once: true, failed: false }, NOW), "done");
 	assert.equal(statusOf({ phase: "done", once: true, failed: true }, NOW), "failed");
 	assert.equal(statusOf({ phase: null, once: false, failed: false }, NOW), "");
-	assert.equal(statusOf(null, NOW), "");
 });
 
 it("says how it repeats, in the largest unit that fits", () => {

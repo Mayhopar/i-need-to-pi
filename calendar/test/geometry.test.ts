@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { atMinutes, daysFrom } from "../dates.ts";
-import { boxOf, DEFAULT_MINUTES, HOUR, minutesAt, minutesUnder, resized, STEP, segmentsOf, yOf } from "../geometry.ts";
+import { boxOf, DEFAULT_MINUTES, HOUR, minutesUnder, resized, STEP, segmentsOf, snapped, yOf } from "../geometry.ts";
 
 process.env.TZ = "Europe/Berlin";
 
@@ -15,8 +15,8 @@ it("has hours of 60 px, steps of 15 minutes and plans of 30", () => {
 	assert.deepEqual([0, 15, 90, 1440].map(yOf), [0, 15, 90, 1440]);
 });
 
-it("finds the nearest step under the pointer, never off the day", () => {
-	assert.deepEqual([-10, -1, 0, 7, 8, 52, 53, 1440, 9999].map(minutesAt), [0, 0, 0, 0, 15, 45, 60, 1425, 1425]);
+it("snaps to the nearest step", () => {
+	assert.deepEqual([-10, 0, 7, 8, 52, 53, 1440].map(snapped), [-15, 0, 0, 15, 45, 60, 1440]);
 });
 
 it("reads the minutes under the pointer as they are, within the day", () => {

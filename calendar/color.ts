@@ -2,13 +2,13 @@
 // Calendar app.
 
 import { useEffect, useState } from "react";
-import { inkChannels } from "./contrast.ts";
+import styles from "./calendar.module.css";
+import { inkChannels, type Rgb } from "./contrast.ts";
 import type { Item } from "./items.ts";
 
-// What `--calendar-accent`, `--calendar-now` and `--calendar-automation` are (calendar.module.css).
-export const ACCENT = "var(--semantic-color-background-fill-primary-information)";
-export const NOW = "var(--semantic-color-background-fill-primary-negative)";
-const AUTOMATION = "var(--semantic-color-border-positive)";
+export const ACCENT = "var(--calendar-accent)";
+export const NOW = "var(--calendar-now)";
+const AUTOMATION = "var(--calendar-automation)";
 
 /** The full colour of a kind of item, which its preview and the card under the pointer have. */
 export function fillOf(kind: Item["kind"]): string {
@@ -20,9 +20,9 @@ export function fillOf(kind: Item["kind"]): string {
  * again when the theme changes.
  */
 export function useInk(fill: string): string {
-	const [ink, setInk] = useState(() => inkChannels(paintedHex(fill)));
+	const [ink, setInk] = useState(() => inkChannels(painted(fill)));
 	useEffect(() => {
-		const read = () => setInk(inkChannels(paintedHex(fill)));
+		const read = () => setInk(inkChannels(painted(fill)));
 		read();
 		const observer = new MutationObserver(read);
 		observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
@@ -36,9 +36,10 @@ export function useInk(fill: string): string {
 	return ink;
 }
 
-/** `color` as "#rrggbb": an element says what its variables come to, a pixel what any notation of it does. */
-function paintedHex(color: string): string {
+/** The channels of `color`: an element says what its variables come to, a pixel what any notation of it does. */
+function painted(color: string): Rgb {
 	const probe = document.createElement("span");
+	probe.className = styles.colors ?? "";
 	probe.style.color = color;
 	document.documentElement.append(probe);
 	const computed = getComputedStyle(probe).color;
@@ -46,8 +47,9 @@ function paintedHex(color: string): string {
 	const canvas = document.createElement("canvas");
 	canvas.width = canvas.height = 1;
 	const pixel = canvas.getContext("2d", { willReadFrequently: true });
-	if (pixel === null) return computed;
+	if (pixel === null) return [0, 0, 0];
 	pixel.fillStyle = computed;
 	pixel.fillRect(0, 0, 1, 1);
-	return `#${[...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+	const [r = 0, g = 0, b = 0] = pixel.getImageData(0, 0, 1, 1).data;
+	return [r, g, b];
 }

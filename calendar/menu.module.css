@@ -14,51 +14,18 @@
 	line-height: 1.43;
 }
 
-@container (min-width: 720px) {
-	.menu {
-		inline-size: var(--calendar-list-width);
-		min-inline-size: 180px;
-		/* A pane made narrower since leaves the calendar its room. */
-		max-inline-size: calc(100% - 320px);
-		block-size: auto;
-		min-block-size: 0;
-		max-block-size: none;
-	}
+[data-side="beside"] > .menu {
+	inline-size: var(--calendar-list-width);
+	min-inline-size: 180px;
+	/* A pane made narrower since leaves the calendar its room. */
+	max-inline-size: calc(100% - 320px);
+	block-size: auto;
+	min-block-size: 0;
+	max-block-size: none;
 }
 
 .menu[hidden] {
 	display: none;
-}
-
-/* The list is dragged to the other side by it. */
-.bar {
-	display: flex;
-	flex: none;
-	align-items: center;
-	justify-content: space-between;
-	padding: 8px 8px 4px 16px;
-	cursor: grab;
-	touch-action: none;
-	user-select: none;
-}
-
-.bar .title {
-	font-size: 0.875rem;
-	font-weight: 600;
-}
-
-.menu .bar button {
-	display: inline-flex;
-	padding: 4px;
-	border-radius: 6px;
-	color: var(--calendar-muted);
-	font-size: 16px;
-	cursor: inherit;
-}
-
-.menu .bar button:hover {
-	background: var(--calendar-elevated);
-	color: var(--calendar-text);
 }
 
 /* The rows scroll; New automation and a refusal stay. */
@@ -108,10 +75,6 @@
 
 .head .fold:hover {
 	color: var(--calendar-text);
-}
-
-.fold[aria-expanded="false"] svg {
-	rotate: -90deg;
 }
 
 .head .name {
@@ -291,4 +254,39 @@
 	margin: 0;
 	padding: 8px;
 	color: var(--calendar-muted);
+}
+
+.fold[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
+/* The list is dragged to the other side by it. */
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 8px 4px 16px;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.bar .title {
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.menu .bar button {
+	display: inline-flex;
+	padding: 4px;
+	border-radius: 6px;
+	color: var(--calendar-muted);
+	font-size: 16px;
+	cursor: inherit;
+}
+
+.menu .bar button:hover {
+	background: var(--calendar-elevated);
+	color: var(--calendar-text);
 }

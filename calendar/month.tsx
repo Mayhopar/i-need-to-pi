@@ -4,11 +4,10 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
 import { type Marks, markedAs } from "./block.tsx";
-import { NOW, useInk } from "./color.ts";
 import { dayKey, sameDay, sameMonth, wallMinutes } from "./dates.ts";
 import { grabOf } from "./drop.ts";
 import grid from "./grid.module.css";
-import { type Entry, entriesOn, type Item, titleOf } from "./items.ts";
+import { type Entry, entriesOn, type Item, spanOf, titleOf } from "./items.ts";
 import { messages } from "./messages.ts";
 import styles from "./month.module.css";
 
@@ -35,8 +34,13 @@ export function Month({
 	readonly onDay: (day: Date) => void;
 }) {
 	const { t } = useMessages(messages);
-	const ink = useInk(NOW);
-	const cells = useMemo(() => days.map((day) => ({ day, entries: entriesOn(day, items) })), [days, items]);
+	const cells = useMemo(() => {
+		const name = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+		return days.map((day) => {
+			const entries = entriesOn(day, items);
+			return { day, entries, label: [name.format(day), ...entries.map(({ item }) => titleOf(item))].join(", ") };
+		});
+	}, [days, items]);
 	const columns = days.length / WEEKS;
 	return (
 		<div className={styles.month} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
@@ -45,15 +49,14 @@ export function Month({
 					{day.toLocaleDateString(undefined, { weekday: "short" })}
 				</div>
 			))}
-			{cells.map(({ day, entries }) => {
+			{cells.map(({ day, entries, label }) => {
 				const isToday = sameDay(day, today);
 				const hidden = entries.slice(SHOWN);
 				const dropped = marks.dragging?.day !== undefined && sameDay(marks.dragging.day, day);
-				const name = day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 				return (
 					<button
 						aria-current={isToday ? "date" : undefined}
-						aria-label={[name, ...entries.map(({ item }) => titleOf(item))].join(", ")}
+						aria-label={label}
 						className={styles.day}
 						data-calendar-day={dayKey(day)}
 						data-calendar-ghost={dropped ? "" : undefined}
@@ -63,7 +66,6 @@ export function Month({
 					>
 						<span
 							className={`${styles.date} ${isToday ? styles.today : sameMonth(day, date) ? "" : styles.other}`}
-							style={isToday ? { color: `rgba(${ink}, 0.95)` } : undefined}
 						>
 							{day.getDate()}
 						</span>
@@ -90,14 +92,13 @@ function Chip({ day, entry, marks }: { readonly day: Date; readonly entry: Entry
 	const movable = !computed && marks.canMove(item);
 	return (
 		<span
-			{...markedAs(item, marks)}
+			{...markedAs(item, marks, computed)}
 			className={`${styles.chip} ${item.kind === "task" ? styles.task : grid.automation} ${movable ? styles.movable : ""}`}
 			data-calendar-computed={computed && !frequent ? "" : undefined}
-			data-calendar-dragged={!computed && marks.dragging?.item.key === item.key ? "" : undefined}
 			data-calendar-frequent={frequent ? "" : undefined}
 			onPointerDown={(event) => {
 				if (!movable) return;
-				const start = item.kind === "task" ? item.plan?.start : item.nextAt;
+				const start = spanOf(item)?.start;
 				if (start !== undefined) marks.onPress(event, item, grabOf(start, day, wallMinutes(start)));
 			}}
 		>

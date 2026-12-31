@@ -256,6 +256,7 @@
 	padding: 2px 8px;
 	border-radius: 8px;
 	background: var(--calendar-now);
+	color: rgba(var(--calendar-now-ink), 0.95);
 }
 
 /* Nine days in a narrow pane. */

@@ -54,13 +54,13 @@ export type Navigation = Omit<Settings, "view"> & {
 /** The calendar in the pane `pane`, at the shown day `date`. */
 export function useNavigation(
 	pane: RefObject<HTMLElement | null>,
+	width: number,
 	[date, setDate]: readonly [Date, (next: Date | ((before: Date) => Date)) => void],
 ): Navigation & {
 	/** For the pane's root: the keys pressed in it. */
-	readonly keys: { readonly onKeyDown: (event: KeyboardEvent) => void };
+	readonly onKeyDown: (event: KeyboardEvent) => void;
 } {
 	const [settings, setSettings] = usePageSlot(Shown);
-	const width = useWidth(pane);
 	const view = settings.view ?? defaultView(width);
 	const { count, weekends, weekNumbers } = settings;
 	const days = useMemo(() => shownDays(view, date, count, weekends), [view, date, count, weekends]);
@@ -115,7 +115,7 @@ export function useNavigation(
 			choose("day");
 			pane.current?.focus({ preventScroll: true });
 		},
-		keys: { onKeyDown },
+		onKeyDown,
 	};
 }
 

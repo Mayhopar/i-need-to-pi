@@ -1,6 +1,6 @@
 // What the calendar holds, tasks and automations alike, and how its menu groups them, with nothing of Pi in it.
 
-import { addDays, dayKey, startOfDay } from "./dates.ts";
+import { addDays, dayKey, endsOf, startOfDay } from "./dates.ts";
 import { DEFAULT_MINUTES, type Plan, type Segment, segmentsOf } from "./geometry.ts";
 import { runsOn } from "./runs.ts";
 import type { Summary } from "./status.ts";
@@ -79,29 +79,25 @@ export function automationItem(
 	};
 }
 
-/** `cards` with one task's plan changed as the person asked, `null` for none, until the board says the same. */
-export function replanned<Card extends { readonly id: string; readonly plan?: Plan | undefined }>(
-	cards: readonly Card[],
-	{ task, plan }: { readonly task: string; readonly plan: Plan | null },
-): readonly Card[] {
-	return cards.map((card) => (card.id === task ? { ...card, plan: plan ?? undefined } : card));
+/** `rows` with the one of `change`'s id changed as the person asked, until its owner says the same. */
+export function patched<Row extends { readonly id: string }>(
+	rows: readonly Row[],
+	change: Partial<Row> & { readonly id: string },
+): readonly Row[] {
+	return rows.map((row) => (row.id === change.id ? { ...row, ...change } : row));
 }
 
-/** `items` with one automation's next run at `next`, until the automation says the same. */
-export function rescheduled(
-	items: readonly AutomationItem[],
-	{ automation, next }: { readonly automation: string; readonly next: number },
-): readonly AutomationItem[] {
-	return items.map((item) => (item.id === automation ? { ...item, nextAt: next } : item));
+/** When an item is, as far as it is planned: a task's plan, the next run of an automation that waits. */
+export function spanOf(item: Item): Plan | undefined {
+	if (item.kind === "task") return item.plan;
+	return item.phase !== "waiting" || item.nextAt === undefined
+		? undefined
+		: { start: item.nextAt, minutes: DEFAULT_MINUTES };
 }
 
-/** `cards` with one task moved to `column`, until the board says the same. */
-export function moved<Card extends { readonly id: string; readonly column: string }>(
-	cards: readonly Card[],
-	{ task, column }: { readonly task: string; readonly column: Card["column"] },
-): readonly Card[] {
-	return cards.map((card) => (card.id === task ? { ...card, column } : card));
-}
+/** The runs of an automation on `day`: only one that waits has any. */
+const runsOf = (item: AutomationItem, day: Date, ends: ReturnType<typeof endsOf>) =>
+	runsOn(day, { nextAt: spanOf(item)?.start, every: item.every }, ends);
 
 /** A part of an item on one day of the hour grid. */
 export type Piece = Segment & {
@@ -116,18 +112,23 @@ export type Piece = Segment & {
 
 /** What stands on `day` at its time, the earliest first: tasks with a plan, done ones too, and the runs of automations. */
 export function piecesOn(day: Date, items: readonly Item[]): readonly Piece[] {
+	const ends = endsOf(day);
+	const before = addDays(day, -1);
+	const from = [
+		{ day: before, ends: endsOf(before) },
+		{ day, ends },
+	];
 	const pieces = items.flatMap((item): Piece[] => {
 		if (item.kind === "task") {
 			const { key, plan } = item;
 			return plan === undefined
 				? []
-				: segmentsOf(plan, [day]).map((part) => ({ ...part, key, item, at: plan.start, computed: false }));
+				: segmentsOf(plan, [day], [ends]).map((part) => ({ ...part, key, item, at: plan.start, computed: false }));
 		}
-		if (item.phase !== "waiting") return [];
 		// The day before's last run may reach over midnight.
-		return [addDays(day, -1), day].flatMap((from) =>
-			runsOn(from, item).timed.flatMap(({ at, next }) =>
-				segmentsOf({ start: at, minutes: DEFAULT_MINUTES }, [day]).map((part) => ({
+		return from.flatMap((one) =>
+			runsOf(item, one.day, one.ends).timed.flatMap(({ at, next }) =>
+				segmentsOf({ start: at, minutes: DEFAULT_MINUTES }, [day], [ends]).map((part) => ({
 					...part,
 					key: `${item.key}:${at}`,
 					item,
@@ -142,9 +143,9 @@ export function piecesOn(day: Date, items: readonly Item[]): readonly Piece[] {
 
 /** The automations that run too often on `day` to be shown run by run. */
 export function frequentOn(day: Date, items: readonly Item[]): readonly AutomationItem[] {
+	const ends = endsOf(day);
 	return items.filter(
-		(item): item is AutomationItem =>
-			item.kind === "automation" && item.phase === "waiting" && runsOn(day, item).more > 0,
+		(item): item is AutomationItem => item.kind === "automation" && runsOf(item, day, ends).more > 0,
 	);
 }
 
@@ -162,16 +163,17 @@ export type Entry = {
  * the days their runs start; both by time.
  */
 export function entriesOn(day: Date, items: readonly Item[]): readonly Entry[] {
+	const ends = endsOf(day);
 	const tasks = piecesOn(
 		day,
 		items.filter(({ kind }) => kind === "task"),
 	).map(({ item }) => ({ item, computed: false, frequent: false }));
 	const automations = items.flatMap((item) => {
-		if (item.kind !== "automation" || item.phase !== "waiting") return [];
+		if (item.kind !== "automation") return [];
 		const {
 			timed: [first],
 			more,
-		} = runsOn(day, item);
+		} = runsOf(item, day, ends);
 		if (first === undefined && more === 0) return [];
 		// With no run at its time there are so many that the first is soon after 00:00.
 		return [{ at: first?.at ?? day.getTime(), item, computed: first?.next !== true, frequent: more > 0 }];

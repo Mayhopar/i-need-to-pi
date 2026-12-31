@@ -30,12 +30,19 @@ export function Column({
 				: [...planned.filter(({ item }) => item.key !== resizing.key), ...piecesOn(day, [resizing])],
 		[planned, day, resizing],
 	);
+	const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 	return (
 		<div className={styles.column} data-calendar-day={dayKey(day)}>
 			<Hours />
 			{dragging?.landing ? <Preview day={day} kind={dragging.item.kind} landing={dragging.landing} /> : null}
 			{pieces.map((piece) => (
-				<Block key={piece.key} lane={lanes.get(piece.key)} marks={marks} piece={piece} />
+				<Block
+					key={piece.key}
+					lane={lanes.get(piece.key)}
+					marks={marks}
+					piece={piece}
+					time={time.format(piece.at)}
+				/>
 			))}
 		</div>
 	);

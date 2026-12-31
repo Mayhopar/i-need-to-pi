@@ -15,9 +15,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { startTransition, useEffect, useEffectEvent, useMemo, useOptimistic, useState } from "react";
-import { Board, type Card, type Plan, type TaskId } from "../tasks/contract.ts";
-import { TasksPane } from "../tasks/own.web.ts";
-import { type AutomationItem, automationItem, type Item, moved, replanned, rescheduled, taskItem } from "./items.ts";
+import { Board, type Card, type Plan, TASKS_PANE, type TaskId } from "../tasks/contract.ts";
+import { type AutomationItem, automationItem, type Item, patched, type TaskItem, taskItem } from "./items.ts";
 import { messages } from "./messages.ts";
 import { calendarPlugin } from "./plugin.ts";
 import { tickedColumn } from "./tick.ts";
@@ -43,9 +42,9 @@ export type CalendarData = {
 	/** Loads more automations, where there are more than those that wait. */
 	readonly more: { readonly load: () => void; readonly pending: boolean } | undefined;
 	/** Plans a task, or takes it off the calendar with `null`. */
-	readonly plan: (task: TaskId, plan: Plan | null) => void;
+	readonly plan: (task: TaskItem, plan: Plan | null) => void;
 	/** Moves a task to Done, or a done one back to where it was. */
-	readonly tick: (task: TaskId) => void;
+	readonly tick: (task: TaskItem) => void;
 	/** Moves an automation's next run. */
 	readonly reschedule: (automation: AutomationItem, next: number) => void;
 	/** Whether a drag may move an item: a task, and an automation that waits and that the reader may change. */
@@ -81,7 +80,7 @@ export function useCalendarData(): CalendarData {
 			setLast("automation");
 			automations.reschedule(automation, next);
 		},
-		canMove: (item) => (item.kind === "task" ? tasks.source.kind === "ready" : automations.canMove(item)),
+		canMove: (item) => item.kind === "task" || automations.canMove(item),
 		refuse: setLast,
 		error: errors[last] ?? automations.listError,
 	};
@@ -96,42 +95,41 @@ const OFF = { kind: "unavailable", why: undefined } as const;
 export function useBoard(asked = true): Hold<typeof Board, typeof CARDS> {
 	const hold = useHeld(Board, asked ? {} : undefined, CARDS);
 	const parts = useRegistry(SessionParts);
-	return parts?.every(({ part }) => part !== TasksPane.part) ? OFF : hold;
+	return parts?.every(({ part }) => part !== TASKS_PANE) ? OFF : hold;
 }
-
-/** A change of a task as the person asked, shown until the board says the same. */
-type Change = { readonly task: TaskId } & ({ readonly plan: Plan | null } | { readonly column: Card["column"] });
-
-const changed = (cards: readonly Card[], change: Change): readonly Card[] =>
-	"plan" in change ? replanned(cards, change) : moved(cards, change);
 
 /** The column each task was last seen in while it was not done, for as long as the page is open. */
 const undone = new Map<TaskId, Card["column"]>();
+
+/** Cast: a task's id is the board's own. */
+const idOf = ({ id }: TaskItem) => id as TaskId;
 
 function useTasks() {
 	const hold = useBoard();
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const board = held?.plain;
 	const action = useAction(board);
-	const [cards, guess] = useOptimistic(held?.data.cards ?? NO_CARDS, changed);
+	const [cards, guess] = useOptimistic(held?.data.cards ?? NO_CARDS, patched<Card>);
 	useEffect(() => {
 		for (const { id, column } of held?.data.cards ?? NO_CARDS) if (column !== "done") undone.set(id, column);
 	}, [held?.data.cards]);
 	const items = useMemo(() => cards.map(taskItem), [cards]);
-	const plan = (task: TaskId, plan: Plan | null) => {
+	const plan = (item: TaskItem, plan: Plan | null) => {
+		const task = idOf(item);
 		if (board === undefined) return;
 		startTransition(async () => {
-			guess({ task, plan });
+			guess({ id: task, plan: plan ?? undefined });
 			// `overlap`: a second task planned while the first's call is out goes too.
 			await action.overlap((ctx) => board.update({ task, plan }, ctx));
 		});
 	};
-	const tick = (task: TaskId) => {
+	const tick = (item: TaskItem) => {
+		const task = idOf(item);
 		const card = cards.find(({ id }) => id === task);
 		if (board === undefined || card === undefined) return;
 		const column = tickedColumn(card.column, undone.get(task));
 		startTransition(async () => {
-			guess({ task, column });
+			guess({ id: task, column });
 			await action.overlap((ctx) => board.move({ task, column }, ctx));
 		});
 	};
@@ -185,14 +183,14 @@ function useAutomations() {
 				}),
 			[rows, held, chats],
 		),
-		rescheduled,
+		patched<AutomationItem>,
 	);
 	const change = useAction();
 	const reschedule = ({ id }: AutomationItem, next: number) => {
 		const edit = held.get(id)?.can.edit;
 		if (edit === undefined) return;
 		startTransition(async () => {
-			guess({ automation: id, next });
+			guess({ id, nextAt: next });
 			await change.overlap((ctx) => edit.change({ next: epochOf(next) }, ctx));
 		});
 	};

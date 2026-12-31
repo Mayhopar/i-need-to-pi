@@ -32,12 +32,17 @@ export type Marks = {
 	readonly onPressEdge: (event: PointerEvent, piece: Piece, edge: "start" | "end") => void;
 };
 
-/** The attributes of an element that shows `item`. */
-export function markedAs(item: Item, { lit, selected }: Marks) {
+/** The attributes of an element that shows `item`; `computed`: it stands for more than what a drag moves. */
+export function markedAs(
+	item: Item,
+	{ lit, selected, dragging }: Pick<Marks, "lit" | "selected" | "dragging">,
+	computed = false,
+) {
 	return {
 		"data-calendar-item": item.key,
 		"data-calendar-selected": item.key === selected ? "" : undefined,
 		"data-calendar-done": item.kind === "task" && item.done ? "" : undefined,
+		"data-calendar-dragged": !computed && dragging?.item.key === item.key ? "" : undefined,
 		"data-lit": lit.has(item.key) ? "" : undefined,
 	};
 }
@@ -87,25 +92,26 @@ const TIME_OVER = 28;
 
 export function Block({
 	piece,
+	time,
 	lane,
 	marks,
 }: {
 	readonly piece: Piece;
+	/** When it starts, in words. */
+	readonly time: string;
 	readonly lane: Lane | undefined;
 	readonly marks: Marks;
 }) {
 	const { item, at, day, computed, first, last } = piece;
 	const box = boxOf(piece);
-	const time = new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 	return (
 		<div
-			{...markedAs(item, marks)}
+			{...markedAs(item, marks, computed)}
 			className={`${styles.block} ${item.kind === "task" ? styles.task : styles.automation}`}
 			data-calendar-computed={computed ? "" : undefined}
-			data-calendar-dragged={!computed && marks.dragging?.item.key === item.key ? "" : undefined}
 			onPointerDown={(event) => {
 				const column = event.currentTarget.parentElement;
-				if (computed || column === null || !marks.canMove(item)) return;
+				if (computed || column === null) return;
 				marks.onPress(event, item, grabOf(at, day, minutesIn(column, event.clientY)));
 			}}
 			style={{ ...box, ...laneStyle(lane) }}

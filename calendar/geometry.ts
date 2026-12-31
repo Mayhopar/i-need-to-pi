@@ -2,7 +2,7 @@
 // drawn as on the days shown, and what dragging an edge makes of it. Places are wall clock minutes, lengths are
 // elapsed ones; they differ on the two days a year the clock changes.
 
-import { atMinutes, wallMinutes } from "./dates.ts";
+import { endsOf, wallMinutes } from "./dates.ts";
 
 /** An hour's height in pixels, as in the owner's Calendar app. */
 export const HOUR = 60;
@@ -16,6 +16,9 @@ const MINUTE = 60_000;
 
 /** When something is planned: its start (epoch ms) and how long it takes (whole minutes). */
 export type Plan = { readonly start: number; readonly minutes: number };
+
+export const samePlan = (a: Plan | undefined, b: Plan | undefined) =>
+	a?.start === b?.start && a?.minutes === b?.minutes;
 
 /** A plan's part on one day, in wall clock minutes; `first` and `last`: the plan starts, ends in it. */
 export type Segment = {
@@ -31,9 +34,9 @@ export function yOf(minutes: number): number {
 	return (minutes / 60) * HOUR;
 }
 
-/** The step nearest to `y` pixels down the grid, never off the day. */
-export function minutesAt(y: number): number {
-	return clamp(Math.round(((y / HOUR) * 60) / STEP) * STEP, 0, DAY - STEP);
+/** The step of the grid nearest to `minutes`. */
+export function snapped(minutes: number): number {
+	return Math.round(minutes / STEP) * STEP;
 }
 
 /** The minutes `y` pixels down the grid as they are, not snapped; above or below the day, its start or its end. */
@@ -49,12 +52,18 @@ export function boxOf({ from, to }: Pick<Segment, "from" | "to">): { readonly to
 	return { top: yOf(from) + 1, height: Math.max(yOf(to - from) - 2, 18) };
 }
 
-/** The parts of a plan on `days`, in their order; a day it does not touch has none. */
-export function segmentsOf({ start, minutes }: Plan, days: readonly Date[]): readonly Segment[] {
+/**
+ * The parts of a plan on `days`, in their order; a day it does not touch has none. `ends`: theirs (`endsOf`), for who asks
+ * about many plans.
+ */
+export function segmentsOf(
+	{ start, minutes }: Plan,
+	days: readonly Date[],
+	ends = days.map(endsOf),
+): readonly Segment[] {
 	const end = start + minutes * MINUTE;
-	return days.flatMap((day) => {
-		const dayStart = atMinutes(day, 0);
-		const dayEnd = atMinutes(day, DAY);
+	return days.flatMap((day, index) => {
+		const [dayStart, dayEnd] = ends[index] ?? endsOf(day);
 		if (end <= dayStart || start >= dayEnd) return [];
 		const first = start >= dayStart;
 		const last = end <= dayEnd;
@@ -73,6 +82,6 @@ export function resized(plan: Plan, edge: "start" | "end", at: number): Plan {
 	return { start: edge === "end" ? plan.start : end - minutes * MINUTE, minutes };
 }
 
-function clamp(value: number, min: number, max: number): number {
+export function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }

@@ -2,7 +2,6 @@
 // `WeekdayHeaders.tsx` of the owner's Calendar app, without the weather.
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { NOW, useInk } from "./color.ts";
 import { dayKey, isoWeek, sameDay } from "./dates.ts";
 import styles from "./header.module.css";
 import { messages } from "./messages.ts";
@@ -17,7 +16,6 @@ export function Weekdays({
 	readonly weekNumbers: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const ink = useInk(NOW);
 	const [first] = days;
 	return (
 		<div className={styles.heads}>
@@ -38,13 +36,7 @@ export function Weekdays({
 					>
 						<div className={styles.weekday}>{day.toLocaleDateString(undefined, { weekday: "short" })}</div>
 						<div className={styles.date}>
-							{isToday ? (
-								<span className={styles.today} style={{ color: `rgba(${ink}, 0.95)` }}>
-									{day.getDate()}
-								</span>
-							) : (
-								day.getDate()
-							)}
+							{isToday ? <span className={styles.today}>{day.getDate()}</span> : day.getDate()}
 						</div>
 					</div>
 				);

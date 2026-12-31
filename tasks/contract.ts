@@ -57,6 +57,9 @@ export const Plan = obj({
 });
 export type Plan = Static<typeof Plan>;
 
+/** The board's pane beside a session, by its id: on a page without it, Tasks is off. */
+export const TASKS_PANE = tasksPlugin.id("pane");
+
 /** The drag type a card of the board carries; its data is the task's id. */
 export const TASK_DRAG = "application/x-local.tasks.task";
 
@@ -71,27 +74,28 @@ export type Card = Static<typeof Card>;
 export const Standing = oneOf("none", "live", "archived", "removed");
 
 /** A task's texts as a call takes them. */
-export const Title = str({ min: 1, max: TITLE_MAX });
-export const Description = str({ max: DESCRIPTION_MAX });
+const Title = str({ min: 1, max: TITLE_MAX });
+const Description = str({ max: DESCRIPTION_MAX });
 
-/** What the board's `add` takes: a title, and what else differs from a plain task in the backlog. */
-export const NewTask = obj({
+/** The fields of a new task, as anyone gives them: a title, and what else differs from a plain one in the backlog. */
+export const NEW_TASK = {
 	title: Title,
 	description: opt(Description),
 	priority: opt(Priority),
 	column: opt(Column),
-	plan: opt(Plan),
-});
+};
+/** What the board's `add` takes. */
+export const NewTask = obj({ ...NEW_TASK, plan: opt(Plan) });
 
-/** What the board's `update` takes: the task, and only the fields to change; `plan: null` clears its plan. */
-export const TaskChange = obj({
+/** The fields of a change, as anyone gives them: the task, and only what is to change. */
+export const TASK_CHANGE = {
 	task: TaskId,
 	title: opt(Title),
 	description: opt(Description),
 	priority: opt(Priority),
-	column: opt(Column),
-	plan: opt(nullable(Plan)),
-});
+};
+/** What the board's `update` takes; `plan: null` clears the task's plan. */
+export const TaskChange = obj({ ...TASK_CHANGE, column: opt(Column), plan: opt(nullable(Plan)) });
 
 /**
  * This Pi's one board, for its owners' pages and for every session's worker (the agents' tools). `cards` is followed:

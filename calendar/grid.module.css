@@ -312,6 +312,7 @@
 	padding: 2px 10px 2px 6px;
 	border-radius: 4px;
 	background: var(--calendar-now);
+	color: rgba(var(--calendar-now-ink), 0.95);
 	clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
 	font-weight: 600;
 	line-height: 16px;

@@ -40,6 +40,7 @@ import {
 	newCard,
 	ordered,
 	type SessionStanding,
+	samePlan,
 	sessionName,
 	startStep,
 	TASKS_MAX,
@@ -211,12 +212,12 @@ export default defineFacet((host) => {
 					if (row === undefined) throw noTask(task);
 					const card = changed(read(row.card), change);
 					if (card === null) throw noTitle();
-					tx.put(rows, { id: card.id, at: card.createdAt, card });
+					// A plan alone is no change of the row, whose every write tells who follows the board.
+					if (Object.keys(change).length > 0) tx.put(rows, { id: card.id, at: card.createdAt, card });
 					const kept = await tx.get(plans, { task });
 					if (plan === null) {
 						if (kept !== undefined) tx.delete(plans, { task });
-					} else if (plan !== undefined && (kept?.start !== plan.start || kept.minutes !== plan.minutes))
-						tx.put(plans, { task, ...plan });
+					} else if (plan !== undefined && !samePlan(kept, plan)) tx.put(plans, { task, ...plan });
 					return cardOf(card, await tx.get(links, { task }), plan === undefined ? kept : (plan ?? undefined));
 				}, ctx),
 			remove: ({ task }, ctx) =>

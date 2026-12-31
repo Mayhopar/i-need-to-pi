@@ -7,8 +7,7 @@ import { usePopup } from "@earendil-works/pi-roam/v1/web";
 export type Option<V extends string> = { readonly value: V; readonly label: string };
 
 /**
- * The picker of `value` among `options`, named `label` for a screen reader; `quiet`: no fill until pointed at; `data`:
- * attributes for its button.
+ * The picker of `value` among `options`, named `label` for a screen reader; `quiet`: no fill until pointed at.
  */
 export function Pick<V extends string>({
 	label,
@@ -17,7 +16,6 @@ export function Pick<V extends string>({
 	onPick,
 	quiet = false,
 	disabled = false,
-	data,
 }: {
 	readonly label: string;
 	readonly value: V;
@@ -25,7 +23,6 @@ export function Pick<V extends string>({
 	readonly onPick: (value: V) => void;
 	readonly quiet?: boolean;
 	readonly disabled?: boolean;
-	readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
 	const popup = usePopup();
 	return (
@@ -39,7 +36,7 @@ export function Pick<V extends string>({
 			open={popup.open}
 			value={value}
 		>
-			<Dropdown.Trigger aria-label={label} density="compact" variant={quiet ? "ghost" : "default"} {...data}>
+			<Dropdown.Trigger aria-label={label} density="compact" variant={quiet ? "ghost" : "default"}>
 				<Dropdown.Value />
 				<Dropdown.Icon />
 			</Dropdown.Trigger>

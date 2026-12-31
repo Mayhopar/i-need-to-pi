@@ -37,8 +37,8 @@ export const TaskIcon = () => (
 export const AutomationIcon = () => <Icon paths={["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z", "M12 6v6l4 2"]} />;
 
 /** Lucide's chevron-down. */
-export const ChevronIcon = ({ stroke }: { readonly stroke?: number }) => (
-	<Icon paths={["m6 9 6 6 6-6"]} {...(stroke === undefined ? {} : { stroke })} />
+export const ChevronIcon = ({ stroke = 1.5 }: { readonly stroke?: number }) => (
+	<Icon paths={["m6 9 6 6 6-6"]} stroke={stroke} />
 );
 
 // The header's, as heavy as in the owner's Calendar app.
@@ -55,20 +55,19 @@ export const ChevronsLeftIcon = () => <Icon paths={["m11 17-5-5 5-5", "m18 17-5-
 /** Lucide's chevrons-right. */
 export const ChevronsRightIcon = () => <Icon paths={["m6 17 5-5-5-5", "m13 17 5-5-5-5"]} stroke={2} />;
 
-/** Lucide's panel-left: the list beside the calendar. */
-export const PanelLeftIcon = () => (
-	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M9 3v18"]} />
+/** A pane with a line that says where its list is. */
+const panel = (line: string) => () => (
+	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", line]} />
 );
+
+/** Lucide's panel-left: the list beside the calendar. */
+export const PanelLeftIcon = panel("M9 3v18");
 
 /** Lucide's panel-right: the list at its right. */
-export const PanelRightIcon = () => (
-	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M15 3v18"]} />
-);
+export const PanelRightIcon = panel("M15 3v18");
 
 /** Lucide's panel-top: the list over it. */
-export const PanelTopIcon = () => (
-	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 9h18"]} />
-);
+export const PanelTopIcon = panel("M3 9h18");
 
 /** Lucide's grip-vertical, its dots drawn by the line's round ends: what is dragged by it. */
 export const GripIcon = () => (
@@ -76,9 +75,7 @@ export const GripIcon = () => (
 );
 
 /** Lucide's panel-bottom: the list below it. */
-export const PanelBottomIcon = () => (
-	<Icon paths={["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 15h18"]} />
-);
+export const PanelBottomIcon = panel("M3 15h18");
 
 /** Lucide's check. */
 export const CheckIcon = () => <Icon paths={["M20 6 9 17l-5-5"]} stroke={2} />;

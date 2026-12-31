@@ -13,7 +13,7 @@ import month from "./month.module.css";
 /** A place in the window. */
 export type Point = { readonly x: number; readonly y: number };
 
-type Gesture = {
+export type Gesture = {
 	/** What a move makes of a press that is no drag yet. */
 	readonly verdict: (pointerType: string, dx: number, dy: number, elapsedMs: number) => Activation;
 	/** A finger held long enough to pick up what it is on, at a point. It is dragged once it moves; let go before, it stays. */
@@ -24,10 +24,15 @@ type Gesture = {
 	readonly onDrop: (at: Point) => void;
 	/** Nothing is dragged any more: dropped, ended by Escape or taken by the browser. After `onDrop`. */
 	readonly onEnd: () => void;
+	/** The pointer's look while it drags: the page's root has it by then, not what was pressed. */
+	readonly cursor?: string;
 };
 
 /** Follows the pointer of `press` (a `pointerdown`) until it is released; answers what lets go of it at once. */
-export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDrop, onEnd }: Gesture): () => void {
+export function followPress(
+	press: PointerEvent,
+	{ verdict, onHold, onMove, onDrop, onEnd, cursor = "" }: Gesture,
+): () => void {
 	const { pointerId, pointerType, timeStamp } = press;
 	const start: Point = { x: press.clientX, y: press.clientY };
 	/** Where the pointer is; `held`: where it was when a finger had held long enough. */
@@ -40,6 +45,7 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 
 	const arm = (as: "held" | "dragging") => {
 		state = as;
+		document.documentElement.style.cursor = cursor;
 		try {
 			// The root outlives whatever was pressed, which may be drawn anew or go away during the drag.
 			document.documentElement.setPointerCapture(pointerId);
@@ -47,7 +53,8 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 			// The pointer is gone already: its end follows.
 		}
 	};
-	const holdMs = holdToArmMs(pointerType);
+	// Where holding picks nothing up, a finger drags as a mouse does.
+	const holdMs = onHold === undefined ? null : holdToArmMs(pointerType);
 	const hold =
 		holdMs === null
 			? undefined
@@ -61,7 +68,10 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 		listeners.abort();
 	};
 	const end = () => {
-		if (state === "held" || state === "dragging") onEnd();
+		if (state === "held" || state === "dragging") {
+			document.documentElement.style.cursor = "";
+			onEnd();
+		}
 		state = "over";
 	};
 
@@ -78,7 +88,6 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 			const next = verdict(pointerType, last.x - start.x, last.y - start.y, event.timeStamp - timeStamp);
 			if (next === "abort") stop();
 			if (next !== "arm") return;
-			clearTimeout(hold);
 			arm("dragging");
 		}
 		if (state === "held" && hasTravelled(last.x - held.x, last.y - held.y)) state = "dragging";
