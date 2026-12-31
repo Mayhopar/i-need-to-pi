@@ -14,6 +14,8 @@ const viewport = { width: 1280, height: 800 };
 const idleTimeout = 30 * 60 * 1000;
 /** How long a page shows nothing new before its picture is taken again, sharp. */
 const quietFor = 300;
+/** How often a sharp picture is tried of what is shown. A page that gives none is not asked for ever. */
+const stillTries = 3;
 /**
  * How long something waits for a page. Chromium holds back what is asked of a page while another address loads in it: that
  * may take as long as the server there likes, and nobody else is to wait for it.
@@ -50,6 +52,8 @@ class Tab {
 	private unproven?: { shown: string; still: string };
 	private quiet?: NodeJS.Timeout;
 	private still?: Promise<void>;
+	/** The sharp pictures tried of what is shown. */
+	private tries = 0;
 	private held = 0;
 	/** The address of what is in front. It changes only as a document takes its place there, not when one is asked for. */
 	private address: string;
@@ -221,6 +225,7 @@ class Tab {
 		this.frame = still ?? data;
 		this.scroll = { x, y };
 		this.revision = ++revision;
+		this.tries = 0;
 		clearTimeout(this.quiet);
 		if (!still) this.sharpenSoon();
 	}
@@ -228,14 +233,15 @@ class Tab {
 	private sharpenSoon() {
 		clearTimeout(this.quiet);
 		this.quiet = setTimeout(() => {
-			if (this.held || this.still || !this.session || this.frame !== this.shown) return;
-			const tried = this.shown;
+			if (this.held || this.still || !this.session || !this.shown || this.frame !== this.shown) return;
+			if (this.tries === stillTries) return;
+			this.tries++;
 			this.still = this.sharpen(this.session)
 				.catch(() => {})
 				.finally(() => {
 					this.still = undefined;
-					// Something new came while the picture was taken, and its own turn passed.
-					if (this.session && this.shown !== tried) this.sharpenSoon();
+					// It failed, or something changed meanwhile, whose own turn passed: what is shown is soft still.
+					if (this.session && this.frame === this.shown) this.sharpenSoon();
 				});
 		}, quietFor).unref();
 	}

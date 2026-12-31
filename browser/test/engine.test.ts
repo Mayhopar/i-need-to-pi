@@ -6,19 +6,29 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { BrowserEngine } from "../engine.ts";
-import type { BrowserContext } from "../playwright.ts";
+import type { BrowserContext, BrowserType } from "../playwright.ts";
 import type { BrowserState, Command, Region, Scope } from "../protocol.ts";
 import { testChromium } from "./kit.ts";
 
-const chromium = await testChromium();
+const real = await testChromium();
+
+/** The cases, which run at the file's end. */
+const cases: [name: string, run: (t: TestContext) => Promise<void>][] = [];
+const test = (...each: (typeof cases)[number]) => void cases.push(each);
 
 async function fixture(t: TestContext, idle?: number) {
 	const root = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 	const folder = join(root, "project");
 	await mkdir(folder);
+	// This case's own way to start Chromium, as another case runs beside it.
+	const chromium: BrowserType = {
+		executablePath: () => real.executablePath(),
+		launchPersistentContext: (...options) => real.launchPersistentContext(...options),
+	};
+	const launch = t.mock.method(chromium, "launchPersistentContext");
 	const engine = new BrowserEngine(join(root, "profiles"), () => chromium, idle);
 	const server = createServer((req, res) => {
 		if (req.url === "/animated") {
@@ -55,7 +65,7 @@ async function fixture(t: TestContext, idle?: number) {
 	const human = (command: Command) => run(command, { agent: false });
 	const state = async (since?: number) => (await human({ action: "state", since })).state!;
 	const evaluate = async (script: string) => (await run({ action: "evaluate", script })).result;
-	return { url, run, human, evaluate, state, engine, folder, root };
+	return { url, run, human, evaluate, state, engine, folder, root, launch };
 }
 
 async function until(state: () => Promise<BrowserState>, matches: (snapshot: BrowserState) => boolean) {
@@ -69,8 +79,7 @@ async function until(state: () => Promise<BrowserState>, matches: (snapshot: Bro
 }
 
 test("new tabs share one relaunch after Chromium crashes", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { run } = await fixture(t);
+	const { launch, run } = await fixture(t);
 	await run({ action: "new" });
 	const context = await launch.mock.calls[0].result;
 	assert(context);
@@ -525,8 +534,7 @@ test("takeover blocks all project agents, interrupts pending actions and discard
 });
 
 test("a newer page takes the place of one that still loads, and handing back waits for none", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { url, run, human, state, evaluate } = await fixture(t);
+	const { launch, url, run, human, state, evaluate } = await fixture(t);
 	const never = `${url}never`;
 	await human({ action: "navigate", url: `${url}one` });
 	await human({ action: "navigate", url: `${url}two` });
@@ -562,8 +570,7 @@ test("a newer page takes the place of one that still loads, and handing back wai
 });
 
 test("a tab's address is what is in front, whatever was asked for since", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { url, run, human, state } = await fixture(t);
+	const { launch, url, run, human, state } = await fixture(t);
 	// A server that is only there when a page is loaded again.
 	const late = createServer((_, res) =>
 		res.writeHead(200, { "content-type": "text/html" }).end("<title>Late</title>"),
@@ -694,8 +701,7 @@ async function crash(context: BrowserContext, url?: string) {
 }
 
 test("says that the browser stopped, and gives the last address", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { url, run, human, state } = await fixture(t);
+	const { launch, url, run, human, state } = await fixture(t);
 	const other = { conversation: "other" };
 	const otherState = async () => (await run({ action: "state" }, { ...other, agent: false })).state!;
 	await run({ action: "new", url: `${url}first` });
@@ -756,8 +762,7 @@ test("says that an idle browser was closed", async (t) => {
 });
 
 test("keeps a conversation's last address when it was closed, reopened and closed again", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { url, run, state } = await fixture(t, 2000);
+	const { launch, url, run, state } = await fixture(t, 2000);
 	const mine = `${url}mine`;
 	await run({ action: "new", url: mine });
 	await until(state, (s) => !!s.ended);
@@ -797,8 +802,7 @@ test("keeps a conversation's last address when it was closed, reopened and close
 
 for (const what of ["Chromium", "the page"]) {
 	test(`names the tab in front when ${what} crashes right after another was closed`, async (t) => {
-		const launch = t.mock.method(chromium, "launchPersistentContext");
-		const { url, run, state, evaluate } = await fixture(t);
+		const { launch, url, run, state, evaluate } = await fixture(t);
 		const one = `${url}one`;
 		/** Gets a crash ready, as that takes a while, and gives what sets it off and waits for the panel to say so. */
 		const arm = async (address: string) => {
@@ -837,12 +841,11 @@ for (const what of ["Chromium", "the page"]) {
 }
 
 test("does not take a slow start of Chromium for idling", async (t) => {
-	const open = chromium.launchPersistentContext.bind(chromium);
-	t.mock.method(chromium, "launchPersistentContext", async (...options: Parameters<typeof open>) => {
+	const { launch, url, run, state } = await fixture(t, 2000);
+	launch.mock.mockImplementation(async (...options) => {
 		await delay(2500);
-		return open(...options);
+		return real.launchPersistentContext(...options);
 	});
-	const { url, run, state } = await fixture(t, 2000);
 	await run({ action: "new", url });
 	const opened = await state();
 	assert.deepEqual([opened.tabs.length, opened.ended], [1, undefined]);
@@ -857,20 +860,54 @@ function width(frame: string) {
 	assert.fail("No JPEG");
 }
 
+const sharp = (s: BrowserState) => !!s.frame && width(s.frame) === 2 * s.viewport.width;
+
+/** What the panel would see in the next `ms`. */
+async function watched(state: () => Promise<BrowserState>, ms: number) {
+	const seen: BrowserState[] = [];
+	for (const end = Date.now() + ms; Date.now() < end; await delay(30)) seen.push(await state());
+	return seen;
+}
+
+/**
+ * Has the stills fail that `fails` names, the first one being 1, and gives how many were tried of each picture of the
+ * screencast. Of each, as a slow machine may show the same page in more pictures than a fast one.
+ */
+async function triedStills(t: TestContext, context: BrowserContext | undefined, fails: (still: number) => boolean) {
+	assert(context);
+	const tried: number[] = [];
+	let last: string | undefined;
+	let aim = 0;
+	let stills = 0;
+	const open = context.newCDPSession.bind(context);
+	t.mock.method(context, "newCDPSession", async (page: Parameters<typeof open>[0]) => {
+		const session = await open(page);
+		session.on("Page.screencastFrame", ({ data }) => {
+			if (data !== last) tried.push(0);
+			last = data;
+		});
+		const send = session.send.bind(session);
+		t.mock.method(session, "send", async (...message: Parameters<typeof send>) => {
+			// A still begins with this question. A newer picture may come before it is taken.
+			if (message[0] === "Page.getLayoutMetrics") aim = tried.length - 1;
+			if (message[0] === "Page.captureScreenshot") {
+				tried[aim]++;
+				if (fails(++stills)) throw new Error("Unable to capture screenshot");
+			}
+			return send(...message);
+		});
+		return session;
+	});
+	return tried;
+}
+
 test("sends a sharp still once the page is quiet, and only one", async (t) => {
 	const { url, run, human, state, evaluate } = await fixture(t);
-	const sharp = (s: BrowserState) => !!s.frame && width(s.frame) === 2 * s.viewport.width;
-	/** What the panel would see in the next `ms`. */
-	async function watched(ms: number) {
-		const seen: BrowserState[] = [];
-		for (const end = Date.now() + ms; Date.now() < end; await delay(30)) seen.push(await state());
-		return seen;
-	}
 	await run({ action: "resize", width: 390, height: 700 });
 	await run({ action: "navigate", url });
 	await evaluate("window.resized = 0; addEventListener('resize', () => resized++)");
 	const still = await until(state, sharp);
-	assert((await watched(1000)).every((s) => s.revision === still.revision));
+	assert((await watched(state, 1000)).every((s) => s.revision === still.revision));
 
 	await run({ action: "scroll", dx: 0, dy: 200 });
 	const moved = await until(state, (s) => s.revision > still.revision && s.scroll?.y === 200 && sharp(s));
@@ -892,26 +929,54 @@ test("sends a sharp still once the page is quiet, and only one", async (t) => {
 	await run({ action: "click", selector: "#text" });
 	let settled = false;
 	for (let turn = 0; turn < 6 && !settled; turn++) {
-		const blinking = await watched(1500);
+		const blinking = await watched(state, 1500);
 		settled = new Set(blinking.map((s) => s.frame)).size > 1 && blinking.every(sharp);
 	}
 	assert(settled);
 
 	await run({ action: "navigate", url: `${url}animated` });
 	await until(state, (s) => s.tabs[0].url.endsWith("animated") && !sharp(s));
-	const animated = await watched(1500);
+	const animated = await watched(state, 1500);
 	assert(new Set(animated.map((s) => s.revision)).size > 5);
 	assert(!animated.some(sharp));
 
 	await run({ action: "resize", width: 2100, height: 700 });
 	await run({ action: "navigate", url });
 	await until(state, (s) => !!s.frame && width(s.frame) === 2100);
-	assert(!(await watched(800)).some(sharp));
+	assert(!(await watched(state, 800)).some(sharp));
+});
+
+test("takes the sharp still again when the first one fails", async (t) => {
+	const { launch, url, run, state } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tried = await triedStills(t, await launch.mock.calls[0].result, (still) => still === 1);
+	// The page itself holds still: nothing new comes that would set off another one.
+	await until(state, sharp);
+	const then = [...tried];
+	assert(then.reduce((sum, each) => sum + each) > 1);
+	// Once it is there, no more are taken of the same picture.
+	await watched(state, 1000);
+	assert.deepEqual(tried.slice(0, then.length), then);
+});
+
+test("gives up on a picture's sharp still after three tries, until a new picture comes", async (t) => {
+	const { launch, url, run, state, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tried = await triedStills(t, await launch.mock.calls[0].result, () => true);
+	await until(state, () => tried.at(-1) === 3);
+	await watched(state, 1000);
+	const before = tried.length;
+	await evaluate("document.querySelector('#button').textContent = 'New'");
+	await until(state, () => tried.length > before && tried.at(-1) === 3);
+	await watched(state, 1000);
+	assert.equal(Math.max(...tried), 3);
+	// The soft picture stays.
+	const { frame, viewport } = await state();
+	assert.equal(width(frame ?? ""), viewport.width);
 });
 
 test("a takeover drops an agent's resize that waits for a sharp still", async (t) => {
-	const launch = t.mock.method(chromium, "launchPersistentContext");
-	const { url, run, human, state } = await fixture(t);
+	const { launch, url, run, human, state } = await fixture(t);
 	await run({ action: "navigate", url });
 	const context = await launch.mock.calls[0].result;
 	assert(context);
@@ -942,4 +1007,9 @@ test("a takeover drops an agent's resize that waits for a sharp still", async (t
 	await refused;
 	const after = await state();
 	assert.deepEqual([after.viewport, after.fitPane], [before.viewport, true]);
+});
+
+// Two at once: they mostly wait. Not more, as some of them look at how long something takes.
+describe("the engine", { concurrency: 2 }, () => {
+	for (const each of cases) it(...each);
 });

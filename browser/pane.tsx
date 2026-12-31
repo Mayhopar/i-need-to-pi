@@ -247,7 +247,8 @@ function Foot({
 		t("sent")
 	) : control === "human" ? (
 		t("footHuman")
-	) : control === "agent" ? (
+	) : control === "agent" && shown !== "ended" ? (
+		// Not of a page that stopped while Pi was at it.
 		t("footAgent")
 	) : shown === "page" ? (
 		t("footIdle")

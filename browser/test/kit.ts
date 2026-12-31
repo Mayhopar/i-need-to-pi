@@ -5,7 +5,7 @@ import { cp, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
+import type { OpenedPage, TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { Installer } from "../install.ts";
 import { type BrowserType, PLAYWRIGHT } from "../playwright.ts";
 import type { Installation } from "../protocol.ts";
@@ -51,6 +51,14 @@ export function serverErrors(server: TestServer) {
 		if (error.kind !== "unbound_long" && error.kind !== "parked_long") return true;
 		return error.waitingFor !== "registry pi.radius.access";
 	});
+}
+
+/** Waits until nothing moves any more: colours fade into each other, and popups in. What turns for ever may go on. */
+export async function still(browser: OpenedPage["browser"]): Promise<void> {
+	await browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))");
+	await browser.wait(
+		`document.getAnimations().every((e) => e.playState !== "running" || e.effect?.getComputedTiming().endTime === Infinity)`,
+	);
 }
 
 const SHARED = join(import.meta.dirname, "../../.pipeline-artifacts/playwright");

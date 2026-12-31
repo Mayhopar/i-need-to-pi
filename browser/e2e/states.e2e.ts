@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Browser } from "../own.ts";
 import type { Command, Reply } from "../protocol.ts";
-import { environment, givePlaywright, localServer, serverErrors, testChromium, undoing } from "../test/kit.ts";
+import { environment, givePlaywright, localServer, serverErrors, still, testChromium, undoing } from "../test/kit.ts";
 
 const PANE = "[data-browser-pane]";
 const SCREEN = `${PANE} [data-browser-screen]`;
@@ -74,9 +74,11 @@ async function listening(server: Server): Promise<string> {
 	return `localhost:${address.port}`;
 }
 
-describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
+describe("Browser's states", { skip: BROWSER_SKIP, concurrency: true }, () => {
 	let site: Server;
 	let url: string;
+	/** Until then Playwright's folder of browsers is the first case's empty one, which counts for the whole process. */
+	let chromiumThere = Promise.resolve();
 
 	before(async () => {
 		// Read from the real folder of Playwright's browsers, and fetched if need be, before a case names another one.
@@ -141,7 +143,7 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		}
 		const shown = (state: string) =>
 			browser.wait(`document.querySelector('${PANE}')?.dataset.browserState === "${state}"`);
-		const control = (who: "idle" | "human") =>
+		const control = (who: "idle" | "agent" | "human") =>
 			browser.wait(`document.querySelector('${PANE} [data-browser-foot]')?.dataset.browserFoot === "${who}"`);
 		/** Waits until the page has the size of its room, and its sharp picture too. */
 		const fitted = () =>
@@ -176,8 +178,7 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		const looks = async (name: string, width: Width | "phone") => {
 			for (const look of LOOKS) {
 				await browser.colorScheme(look);
-				// Colours fade into each other, and popups in.
-				await sleep(400);
+				await still(browser);
 				await browser.screenshot(join(SHOTS, `${name}-${look}-${width}.png`));
 			}
 		};
@@ -283,6 +284,9 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 
 	it("draws every state, dark and light, wide and narrow", async (t) => {
 		const undo = undoing(t);
+		const { promise, resolve: there } = Promise.withResolvers<void>();
+		chromiumThere = promise;
+		undo(there);
 		// Playwright's folder of browsers is empty, and the server it fetches them from is this computer.
 		const browsers = await realpath(await mkdtemp(join(tmpdir(), "browser-none-")));
 		undo(() => rm(browsers, { recursive: true, force: true, maxRetries: 3 }));
@@ -297,7 +301,10 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 			downloads.closeAllConnections();
 			downloads.close();
 		});
-		environment(undo, {
+		const real: (() => unknown)[] = [];
+		const back = () => real.forEach((step) => void step());
+		undo(back);
+		environment((step) => void real.push(step), {
 			PLAYWRIGHT_BROWSERS_PATH: browsers,
 			PLAYWRIGHT_DOWNLOAD_HOST: `http://${await listening(downloads)}`,
 		});
@@ -321,6 +328,9 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		const chromium = executable.slice(0, executable.findLastIndex((part) => /^chromium-\d+$/.test(part)) + 1);
 		await symlink(chromium.join(sep), join(browsers, basename(chromium.join(sep))));
 		await shown("blank");
+		// This server's Playwright is loaded, and keeps its folder.
+		back();
+		there();
 		await draw("blank", () => shown("blank"));
 
 		await panel.typeAddress(url);
@@ -375,8 +385,21 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		assert(profile, "Chromium's profile");
 		const pid = Number((await readlink(join(panel.data, profile))).split("-").at(-1));
 		assert(pid > 1);
+		// Pi is at work in the page, whose foot must not go on saying so once there is none.
+		const using = assert.rejects(run("agent", { action: "evaluate", script: "new Promise(() => {})" }));
+		await panel.control("agent");
+		await browser.evaluate(`(() => {
+			const pane = document.querySelector('${PANE}');
+			const look = () => {
+				const words = pane.querySelector("[data-browser-foot] output").textContent;
+				if (pane.dataset.browserState === "ended") (window.footAfterEnd ??= []).push(words);
+			};
+			new MutationObserver(look).observe(pane, { attributes: true, childList: true, characterData: true, subtree: true });
+		})()`);
 		process.kill(pid, "SIGKILL");
+		await using;
 		await draw("crashed", () => shown("ended"));
+		assert.deepEqual(await browser.evaluate("[...new Set(window.footAfterEnd)]"), [""]);
 		await browser.click(`${PANE} [data-browser-again]`);
 		await shown("page");
 		await handBack();
@@ -409,67 +432,72 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: 1 }, () => {
 		panel.noErrors();
 	});
 
-	it("works on a phone", async (t) => {
-		const panel = await start(undoing(t), ["facelift", "framelift", "tasks", "graph", "pig", "browser"], PHONE);
-		const { browser, shown, whole, looks } = panel;
-		const draw = async (state: string) => {
-			await whole();
-			await looks(`browser-${state}`, "phone");
-		};
-		await panel.open();
-		await shown("missing");
-		assert.equal((await browser.box(PANE)).width, PHONE.width);
-		await draw("missing");
-		await givePlaywright(panel.data);
-		await shown("blank");
-		await draw("blank");
-		await panel.typeAddress(url);
-		await shown("page");
-		await panel.fitted();
-		await panel.handBack();
-		await draw("page");
-		await panel.comment("foot");
-		await draw("comment");
-		await panel.endComment();
-		panel.noErrors();
-	});
-
-	it("works the same with Framelift and Facelift off", async (t) => {
-		const panel = await start(undoing(t), ["tasks", "graph", "pig", "browser"]);
-		const { browser, run, shown, fitted, draw } = panel;
-		await panel.open();
-		assert.equal(
-			await browser.evaluate(`document.querySelector("[data-frame-apps], [data-frame-panel-toggle]")`),
-			null,
-		);
-		await draw("alone-missing", () => shown("missing"));
-		await givePlaywright(panel.data);
-		await shown("blank");
-		await panel.typeAddress(url);
-		await shown("page");
-		await fitted();
-		await draw("alone-control", async () => {
-			await fitted();
-			await panel.control("human");
+	// Beside each other and the case above, once Playwright's own folder of browsers is back.
+	describe("with Chromium there", { concurrency: 2 }, () => {
+		it("works on a phone", async (t) => {
+			const panel = await start(undoing(t), ["facelift", "framelift", "tasks", "graph", "pig", "browser"], PHONE);
+			await chromiumThere;
+			const { browser, shown, whole, looks } = panel;
+			const draw = async (state: string) => {
+				await whole();
+				await looks(`browser-${state}`, "phone");
+			};
+			await panel.open();
+			await shown("missing");
+			assert.equal((await browser.box(PANE)).width, PHONE.width);
+			await draw("missing");
+			await givePlaywright(panel.data);
+			await shown("blank");
+			await draw("blank");
+			await panel.typeAddress(url);
+			await shown("page");
+			await panel.fitted();
+			await panel.handBack();
+			await draw("page");
+			await panel.comment("foot");
+			await draw("comment");
+			await panel.endComment();
+			panel.noErrors();
 		});
-		await assert.rejects(run("agent", { action: "read" }), /human control/);
-		await panel.handBack();
-		assert.match(String((await run("agent", { action: "read" })).result), /Good chairs/);
-		await draw("alone-page", fitted);
-		await draw(
-			"alone-comment",
-			async (width) => {
+
+		it("works the same with Framelift and Facelift off", async (t) => {
+			const panel = await start(undoing(t), ["tasks", "graph", "pig", "browser"]);
+			await chromiumThere;
+			const { browser, run, shown, fitted, draw } = panel;
+			await panel.open();
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-frame-apps], [data-frame-panel-toggle]")`),
+				null,
+			);
+			await draw("alone-missing", () => shown("missing"));
+			await givePlaywright(panel.data);
+			await shown("blank");
+			await panel.typeAddress(url);
+			await shown("page");
+			await fitted();
+			await draw("alone-control", async () => {
 				await fitted();
-				await panel.comment(width === "wide" ? "beside" : "foot");
-			},
-			panel.endComment,
-		);
-		await panel.comment("foot");
-		await browser.click(`${CARD} [data-browser-send]`);
-		await browser.wait(
-			`document.querySelector('[aria-label="Conversation"]').innerText.includes("Make this one louder")`,
-		);
-		await panel.handBack();
-		panel.noErrors();
+				await panel.control("human");
+			});
+			await assert.rejects(run("agent", { action: "read" }), /human control/);
+			await panel.handBack();
+			assert.match(String((await run("agent", { action: "read" })).result), /Good chairs/);
+			await draw("alone-page", fitted);
+			await draw(
+				"alone-comment",
+				async (width) => {
+					await fitted();
+					await panel.comment(width === "wide" ? "beside" : "foot");
+				},
+				panel.endComment,
+			);
+			await panel.comment("foot");
+			await browser.click(`${CARD} [data-browser-send]`);
+			await browser.wait(
+				`document.querySelector('[aria-label="Conversation"]').innerText.includes("Make this one louder")`,
+			);
+			await panel.handBack();
+			panel.noErrors();
+		});
 	});
 });

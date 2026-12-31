@@ -32,7 +32,7 @@ import {
 import { Browser } from "../own.ts";
 import { PLAYWRIGHT } from "../playwright.ts";
 import type { BrowserState, Command, Reply } from "../protocol.ts";
-import { givePlaywright, localServer, playwrightFolder, serverErrors } from "../test/kit.ts";
+import { givePlaywright, localServer, playwrightFolder, serverErrors, still } from "../test/kit.ts";
 
 /** The bundle's plugins: its list of apps is Framelift's, and the panel stands in its look. */
 const BUNDLE = ["facelift", "framelift", "tasks", "graph", "pig", "browser"].map((name) =>
@@ -98,9 +98,24 @@ const LOOKS = (["dark", "light"] as const).filter((look) => (process.env.BROWSER
 /** The install case has a `fetch` of its own, which is the whole process's: one look after the other. */
 let installing = Promise.resolve();
 
-/** One look's cases, in their order, on a server and a page of their own. */
-function look(colorScheme: (typeof LOOKS)[number]) {
-	describe(`Browser beside a chat (${colorScheme})`, { skip: BROWSER_SKIP, concurrency: 1 }, () => {
+/** The tests' own Playwright, fetched once and before that `fetch` is another. */
+let playwright: Promise<string> | undefined;
+const ready = () => {
+	playwright ??= playwrightFolder();
+	return playwright;
+};
+
+/** What the cases are about. Those of a part build on each other, those of two parts do not. */
+const PARTS = ["panel", "comments"] as const;
+type Part = (typeof PARTS)[number];
+
+/** One part's cases in one look, in their order, on a server and a page of their own. */
+function look(colorScheme: (typeof LOOKS)[number], part: Part) {
+	describe(`Browser beside a chat (${colorScheme}, ${part})`, { skip: BROWSER_SKIP, concurrency: 1 }, () => {
+		const only = (which: Part) => (name: string, run: () => Promise<void>) => {
+			if (which === part) it(name, run);
+		};
+		const [panel, comments] = [only("panel"), only("comments")];
 		let page: OpenedPage;
 		let folder: string;
 		let chat: string;
@@ -394,6 +409,19 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				session = sessionOf(made.workspace);
 				return `/w/${pi}/${project.workspace}/${made.workspace}`;
 			}, context);
+			await ready();
+			if (part === "panel") return;
+			// The first part comes to an open page by hand; the others begin with one.
+			await givePlaywright(join(page.server.dataDir, "forktheseguys.browser"));
+			await page.open(`${chat}/-/~side/${PART}?app=pi.coding.app`);
+			await shown("blank");
+			await run("owner", { action: "new", url: `http://${url}/` });
+			await shown("page");
+			// A comment goes to the chat only once that is there too.
+			await page.browser.wait(
+				`document.querySelector('[aria-label="Conversation"]')?.innerText.includes("Start of conversation") &&
+					document.querySelector('[aria-label="Message"]') !== null`,
+			);
 		});
 		after(async () => {
 			try {
@@ -405,7 +433,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			}
 		});
 
-		it("stands among the apps, can be pinned, and opens", async () => {
+		panel("stands among the apps, can be pinned, and opens", async () => {
 			const { browser } = page;
 			await page.open(`${chat}?app=pi.coding.app`);
 			await browser.click("[data-frame-panel-toggle]");
@@ -425,10 +453,10 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			// Nothing of Playwright is here yet, so it asks for it, and goes on by itself once it came.
 			await shown("missing");
 			assert.match(await browser.text(PANE), /about 200 MB.*Install/s);
-			await sleep(300);
+			await still(page.browser);
 			await shot("missing");
 			// The tests' own Playwright is there before the registry is this computer, which has only a wrong file to give.
-			await playwrightFolder();
+			await ready();
 			const requests: ServerResponse[] = [];
 			const registry = createServer((_, response) => requests.push(response));
 			await new Promise<void>((done) => registry.listen(0, "localhost", done));
@@ -455,7 +483,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				assert.equal(requests.length, 0, "nothing is fetched before the press");
 				await browser.click(`${PANE} [data-browser-install]`);
 				const first = await requested(1);
-				await sleep(300);
+				await still(page.browser);
 				await shot("downloading");
 				first.end("something else");
 				await shown("failed");
@@ -471,11 +499,11 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				registry.closeAllConnections();
 				registry.close();
 			}
-			await sleep(300);
+			await still(page.browser);
 			await shot("blank");
 		});
 
-		it("runs a project of several files, and a click in the panel changes the page", async () => {
+		panel("runs a project of several files, and a click in the panel changes the page", async () => {
 			const { browser } = page;
 			await browser.type(ADDRESS, url);
 			await browser.enter();
@@ -511,7 +539,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await shot("page");
 		});
 
-		it("shows tabs only when there are two", async () => {
+		panel("shows tabs only when there are two", async () => {
 			const { browser } = page;
 			const tabs = `document.querySelectorAll('${PANE} [data-browser-tab]')`;
 			assert.equal(await browser.evaluate(`${tabs}.length`), 0);
@@ -534,7 +562,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await handBack();
 		});
 
-		it("taking over blocks the agent, and handing back lets it in", async () => {
+		panel("taking over blocks the agent, and handing back lets it in", async () => {
 			const height = () =>
 				page.browser.evaluate<number>(`document.querySelector('${FOOT}').getBoundingClientRect().height`);
 			const before = await height();
@@ -557,7 +585,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await control("idle");
 		});
 
-		it("reading the address does not take over", async () => {
+		panel("reading the address does not take over", async () => {
 			const { browser } = page;
 			await browser.click(ADDRESS);
 			await browser.wait(
@@ -578,7 +606,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await browser.wait(`document.querySelector("[data-browser-menu]") === null`);
 			await browser.click(`${PANE} [data-browser-size]`);
 			await browser.wait(`document.querySelector("[data-browser-sizes]") !== null`);
-			await sleep(300);
+			await still(page.browser);
 			await shot("size");
 			await closeSizes();
 			await drawer("tools");
@@ -591,7 +619,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			assert.deepEqual(await inPage("moves"), []);
 		});
 
-		it("scales presses, keys and scrolls to the page", async () => {
+		panel("scales presses, keys and scrolls to the page", async () => {
 			const { browser } = page;
 			for (const which of ["desktop", "fit"]) {
 				await size(which);
@@ -650,7 +678,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await handBack();
 		});
 
-		it("fits the panel, and shows a phone, a tablet and a turned size", async () => {
+		panel("fits the panel, and shows a phone, a tablet and a turned size", async () => {
 			const { browser } = page;
 			const sized = (width: number, height: number) => until("[innerWidth, innerHeight]", [width, height], "owner");
 			/** Waits until the picture has this width too, sharp or not. */
@@ -690,24 +718,25 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await shot("page-narrow");
 			await browser.click(`${PANE} [data-browser-more]`);
 			await browser.wait(`document.querySelector("[data-browser-menu-item=new]") !== null`);
-			await sleep(300);
+			await still(page.browser);
 			await shot("more-narrow");
 			await browser.click("[data-browser-menu-item=new]");
 			await browser.wait(`document.querySelectorAll('${PANE} [data-browser-tab]').length === 2`);
 			await shown("blank");
 			assert.deepEqual(await clipped(), []);
-			await sleep(300);
+			await still(page.browser);
 			await shot("tabs-narrow");
 			await browser.click(`${PANE} [data-browser-tab]:nth-of-type(2) button:last-of-type`);
 			await shown("page");
 			await browser.click(`${PANE} [data-browser-size]`);
-			await sleep(300);
+			await browser.wait(`document.querySelector("[data-browser-sizes]") !== null`);
+			await still(page.browser);
 			await shot("size-narrow");
 			await closeSizes();
 			await handBack();
 		});
 
-		it("keeps developer tools and files one press away", async () => {
+		panel("keeps developer tools and files one press away", async () => {
 			const { browser } = page;
 			// What the page logged while the person was in control is theirs alone, and gone once they handed back.
 			await run("agent", { action: "reload" });
@@ -717,11 +746,11 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				await drawer("tools");
 				await output("the shop is open");
 				assert.deepEqual(await clipped(), []);
-				await sleep(300);
+				await still(page.browser);
 				await shot(`tools${narrow}`);
 				await drawer("files");
 				assert.deepEqual(await clipped(), []);
-				await sleep(300);
+				await still(page.browser);
 				await shot(`files${narrow}`);
 				await browser.click(`${PANE} [data-browser-drawer-close]`);
 			}
@@ -743,7 +772,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await output("rgb(120, 50, 20)");
 			assert.deepEqual(await inPage("presses", "owner"), []);
 			assert.deepEqual(await clipped(), []);
-			await sleep(300);
+			await still(page.browser);
 			await shot("element");
 			await drawer("files");
 			await browser.type("[data-browser-selector]", "#file");
@@ -766,7 +795,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await handBack();
 		});
 
-		it("keeps the picture and the developer tools with their tab", async () => {
+		panel("keeps the picture and the developer tools with their tab", async () => {
 			const { browser } = page;
 			const front = async () => (await run("owner", { action: "state" })).state?.active ?? assert.fail("no state");
 			const open = async (tab: string) => {
@@ -849,7 +878,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("tells a failure in full, also in the narrowest panel", async () => {
+		panel("tells a failure in full, also in the narrowest panel", async () => {
 			await narrowShop();
 			// A port nobody listens on.
 			const nobody = createServer();
@@ -869,7 +898,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await failure(/no such address/);
 		});
 
-		it("tells every failure in its own words, not in Chromium's", async () => {
+		panel("tells every failure in its own words, not in Chromium's", async () => {
 			const { browser } = page;
 			// As a dev server on every address of the computer says it: 0.0.0.0, and without encryption.
 			const plain = createServer((_, response) => response.end("ok"));
@@ -912,7 +941,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await browser.click(`${PANE} [data-browser-drawer-close]`);
 		});
 
-		it("says that a file's address was neither opened nor saved", async () => {
+		panel("says that a file's address was neither opened nor saved", async () => {
 			await narrowShop();
 			const files = await readdir(folder);
 			await typeAddress(`${url}/report.txt`);
@@ -925,7 +954,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await addressReads(url);
 		});
 
-		it("keeps the address that did not open, to correct or try again", async () => {
+		panel("keeps the address that did not open, to correct or try again", async () => {
 			const { browser } = page;
 			await narrowShop();
 			// A port nobody listens on yet.
@@ -984,7 +1013,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			}
 		});
 
-		it("shows where Pi went after the address was only read", async () => {
+		panel("shows where Pi went after the address was only read", async () => {
 			await narrowShop();
 			await page.browser.click(ADDRESS);
 			await addressReads(`http://${url}/`);
@@ -995,7 +1024,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await addressReads(url);
 		});
 
-		it("shows the page's address after a link and after Back, not what was typed before", async () => {
+		panel("shows the page's address after a link and after Back, not what was typed before", async () => {
 			await narrowShop();
 			await typeOver("sho");
 			await press(...(await middleOf("#two")), await viewport());
@@ -1012,7 +1041,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await addressReads(url);
 		});
 
-		it("hands back at once while a page loads", async () => {
+		panel("hands back at once while a page loads", async () => {
 			await startLoading("/never");
 			await page.browser.click(`${PANE} [data-browser-hand-back]`);
 			await atOnce("the agent was let in", () =>
@@ -1034,7 +1063,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			assert.match(String((await read).result), /Buy/);
 		});
 
-		it("opens another address in place of one that still loads", async () => {
+		panel("opens another address in place of one that still loads", async () => {
 			await startLoading("/never");
 			// Something says so meanwhile, and what was typed stays.
 			await page.browser.wait(`document.querySelector('${PANE} [data-browser-loading]') !== null`);
@@ -1048,7 +1077,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				assert.equal(await page.browser.evaluate(`document.querySelector('${PANE} [data-browser-${mark}]')`), null);
 		});
 
-		it("gives a press to the page that is shown, not to the one that loads", async () => {
+		panel("gives a press to the page that is shown, not to the one that loads", async () => {
 			await narrowShop();
 			await inPage(`addEventListener("mousedown", () => void fetch("/shown"))`);
 			await startLoading("/held", false);
@@ -1062,7 +1091,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			assert.deepEqual({ asked, hits: hits - before }, { asked: ["/held", "/shown"], hits: 0 });
 		});
 
-		it("keeps the open tab in view", async () => {
+		panel("keeps the open tab in view", async () => {
 			const { browser } = page;
 			await narrowShop();
 			const inView = async () => {
@@ -1168,7 +1197,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await shown("page");
 		};
 
-		it("a comment goes to the chat with its picture", async () => {
+		comments("a comment goes to the chat with its picture", async () => {
 			const { browser } = page;
 			await wideShop();
 			await inPage("presses.length = 0");
@@ -1197,13 +1226,13 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await handBack();
 		});
 
-		it("comments are added, changed and removed before they are sent", async () => {
+		comments("comments are added, changed and removed before they are sent", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
 			await comment("#hero", "First", "foot");
 			assert.deepEqual(await clipped(), []);
-			await sleep(300);
+			await still(page.browser);
 			await shot("comment-narrow");
 			// With words in the card, a press on the page is nothing.
 			await press(...(await middleOf("#paint", "owner")), await viewport("owner"));
@@ -1225,7 +1254,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await browser.click(`${CARD} [data-browser-add]`);
 			await count("[data-browser-pin]", 3);
 			assert.deepEqual(await clipped(), []);
-			await sleep(300);
+			await still(page.browser);
 			await shot("comments-narrow");
 			// They stay without the mode, and with another tab in front.
 			await browser.click(`${PANE} [data-browser-comment]`);
@@ -1240,7 +1269,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await count("[data-browser-pin]", 0);
 			await browser.click(`${PANE} [data-browser-comments]`);
 			await browser.wait(`document.querySelector("[data-browser-comment-of='3']") !== null`);
-			await sleep(300);
+			await still(page.browser);
 			await shot("comment-list-narrow");
 			await browser.click("[data-browser-remove='3']");
 			await gone("[data-browser-comment-of='3']");
@@ -1278,7 +1307,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("sends a message for all only with the comments it was written for", async () => {
+		comments("sends a message for all only with the comments it was written for", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
@@ -1305,7 +1334,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("sends what is kept also beside an empty card", async () => {
+		comments("sends what is kept also beside an empty card", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
@@ -1339,7 +1368,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("a drag comments on an area", async () => {
+		comments("a drag comments on an area", async () => {
 			const { browser } = page;
 			await wideShop();
 			await startComment();
@@ -1350,7 +1379,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await mouse("mouseReleased", ...(await at(60, 60, size)));
 			await card("beside");
 			await write("All of this is loud");
-			await sleep(300);
+			await still(page.browser);
 			await shot("comment-area");
 			await browser.click(`${CARD} [data-browser-send]`);
 			const { text } = await inChat("All of this is loud");
@@ -1359,7 +1388,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await handBack();
 		});
 
-		it("a pin stays with what it is on, also after a scroll", async () => {
+		comments("a pin stays with what it is on, also after a scroll", async () => {
 			const { browser } = page;
 			await wideShop();
 			// A bar that stays, and a list that scrolls by itself, on the busiest page there is.
@@ -1438,7 +1467,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("outlines what was pressed, in whatever it stands", async () => {
+		comments("outlines what was pressed, in whatever it stands", async () => {
 			const { browser } = page;
 			await wideShop();
 			// A form with a field named "children", a popover in a box that cuts off, a list that places its badge,
@@ -1508,7 +1537,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("a press beside a card with words in it changes nothing", async () => {
+		comments("a press beside a card with words in it changes nothing", async () => {
 			const { browser } = page;
 			await wideShop();
 			await startComment();
@@ -1561,7 +1590,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("comments on what is in a frame of the page", async () => {
+		comments("comments on what is in a frame of the page", async () => {
 			const { browser } = page;
 			await wideShop();
 			await inPage(`(() => {
@@ -1612,7 +1641,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("changes and sends a kept comment also without a page", async () => {
+		comments("changes and sends a kept comment also without a page", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
@@ -1632,7 +1661,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 				await card("foot");
 			};
 			await open();
-			await sleep(300);
+			await still(page.browser);
 			await shot("comment-blank-narrow");
 			await browser.escape();
 			await gone(CARD);
@@ -1650,7 +1679,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("keeps every comment that could not be sent, and says why", async () => {
+		comments("keeps every comment that could not be sent, and says why", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
@@ -1687,7 +1716,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("comments on a phone from the stage's foot", async () => {
+		comments("comments on a phone from the stage's foot", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await browser.size({ width: 390, height: 844, phone: true });
@@ -1696,7 +1725,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await startComment();
 			await comment("#two", "Bigger", "foot");
 			assert.deepEqual(await clipped(), []);
-			await sleep(400);
+			await still(page.browser);
 			await shot("comment-phone");
 			await browser.click(`${CARD} [data-browser-add]`);
 			await gone(CARD);
@@ -1711,7 +1740,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("keeps what was written when a phone is turned", async () => {
+		comments("keeps what was written when a phone is turned", async () => {
 			const { browser } = page;
 			await narrowShop();
 			const kept = () =>
@@ -1755,7 +1784,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("gives the page its room again when a phone is turned while comments are sent", async () => {
+		comments("gives the page its room again when a phone is turned while comments are sent", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await turn(390, 844);
@@ -1799,7 +1828,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("a failed send and the card do not cover each other", async () => {
+		comments("a failed send and the card do not cover each other", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await browser.size({ width: 1400, height: 960, phone: false });
@@ -1857,7 +1886,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			// The notice lies on the pin here.
 			await browser.evaluate(`document.querySelector('${PANE} [data-browser-pin="1"]').click()`);
 			await browser.wait(`document.querySelector('${CARD}')?.dataset.browserCard === "foot"`);
-			await sleep(300);
+			await still(page.browser);
 			await shot("not-sent-lowest");
 			assert.deepEqual(await covered(), none);
 			await browser.click(`${CARD} [data-browser-discard]`);
@@ -1866,7 +1895,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 			await narrowShop();
 		});
 
-		it("sends nothing once the chat is not the owner's alone any more", async () => {
+		comments("sends nothing once the chat is not the owner's alone any more", async () => {
 			const { browser } = page;
 			await narrowShop();
 			await startComment();
@@ -1894,7 +1923,7 @@ function look(colorScheme: (typeof LOOKS)[number]) {
 	});
 }
 
-// Both at once: they mostly wait, and the check has to end in time also on a busy machine.
-describe("Browser", { concurrency: true }, () => {
-	for (const colorScheme of LOOKS) look(colorScheme);
+// All at once: they mostly wait, and the check has to end in time also on a busy machine.
+describe("Browser", { concurrency: LOOKS.length * PARTS.length }, () => {
+	for (const colorScheme of LOOKS) for (const part of PARTS) look(colorScheme, part);
 });
