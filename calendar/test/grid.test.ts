@@ -403,7 +403,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 		await inColumn(id, "done");
 		await browser.wait(`${has(`${task}[data-calendar-done]`)} && !${has(planned)}`);
 		assert.equal(await browser.evaluate(`document.querySelector('${check}').getAttribute("aria-checked")`), "true");
-		assert.deepEqual(await style(`${task} button:not([role]) span`, "text-decoration-line", "opacity"), [
+		assert.deepEqual(await style(`${task} button:not([role]) span span`, "text-decoration-line", "opacity"), [
 			"line-through",
 			"0.7",
 		]);
@@ -546,7 +546,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 
 		const readable = async (scheme: string) => {
 			for (const block of [one, run]) {
-				const words = `${block} button:not([role]) span`;
+				const words = `${block} button:not([role]) span span`;
 				const ratio = await contrast(words);
 				assert.ok(ratio >= 4.5, `${block} in ${scheme}: ${ratio}`);
 			}
@@ -558,7 +558,7 @@ describe("the days by the hour", { skip: SKIP }, () => {
 				await browser.wait(
 					`document.querySelector('${block}').getAnimations().length === 0 && ${has(`${block}${LIT}`)}`,
 				);
-				const ratio = await contrast(`${block} button:not([role]) span`);
+				const ratio = await contrast(`${block} button:not([role]) span span`);
 				assert.ok(ratio >= 4.5, `${name} hovered in ${scheme}: ${ratio}`);
 			}
 			await mouse("mouseMoved", 5, 5);

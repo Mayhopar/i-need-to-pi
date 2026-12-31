@@ -572,6 +572,17 @@ describe("dragging on the calendar", { skip: SKIP }, () => {
 		await release(near);
 		await planned(id, ahead(5, 9.5), 90);
 		await over();
+		// Only the release itself is none: a press right after it counts, however busy the page is.
+		await browser.evaluate(
+			`document.addEventListener("pointerup", () => window.addEventListener("click", () => document.querySelector('${block} [data-calendar-check]').click(), { capture: true, once: true }), { capture: true, once: true })`,
+		);
+		await wait(600);
+		await pull(near, from);
+		await browser.wait(has(GHOST));
+		await release(from);
+		await planned(id, ahead(5, 9), 90);
+		await browser.wait(has(`${block}[data-calendar-done]`));
+		await over();
 		// A selection stays through a drag; the next press works as ever.
 		await browser.click(block);
 		await browser.wait(has(`${block}${SELECTED}`));

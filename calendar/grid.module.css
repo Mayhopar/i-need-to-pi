@@ -176,6 +176,11 @@
 	outline-color: rgba(var(--calendar-ink), 0.95);
 }
 
+.words {
+	display: block;
+	container-type: inline-size;
+}
+
 .title,
 .time {
 	display: block;
@@ -190,6 +195,14 @@
 
 .time {
 	opacity: 0.6;
+}
+
+/* No room for a letter and the dots: a letter cut in half says nothing. The hint has the words. */
+@container (max-width: 19.98px) {
+	.title,
+	.time {
+		visibility: hidden;
+	}
 }
 
 .block[data-calendar-done] .title {

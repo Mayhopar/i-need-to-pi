@@ -208,6 +208,8 @@ Whoever adds one adds it here, with its reason.
     opened and lit by the pointer alone. What can be done here must be possible without one.
 36. **The menu says in words what is missing and what was refused.** His app has its data to itself; here two other
     plugins hold it, either can be off, and either can say no.
+37. **A block too narrow for one letter and the dots shows no words.** His cuts the first letter in half. A week in a
+    pane beside a chat leaves overlapping blocks under 40 px; their words are in the hint and in the menu.
 
 ## Limits
 

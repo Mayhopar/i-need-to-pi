@@ -114,9 +114,11 @@ export function Block({
 				<Checkbox checked={item.done} onToggle={() => marks.onTick(item)} title={item.title} />
 			) : null}
 			<Press hint={`${titleOf(item)}, ${time}`} item={item} marks={marks}>
-				<span className={styles.title}>{titleOf(item)}</span>
-				{/* What goes on from the day before did not start here. */}
-				{box.height > TIME_OVER && first ? <span className={styles.time}>{time}</span> : null}
+				<span className={styles.words}>
+					<span className={styles.title}>{titleOf(item)}</span>
+					{/* What goes on from the day before did not start here. */}
+					{box.height > TIME_OVER && first ? <span className={styles.time}>{time}</span> : null}
+				</span>
 				{item.kind === "task" && first ? <Edge edge="start" marks={marks} piece={piece} /> : null}
 				{item.kind === "task" && last ? <Edge edge="end" marks={marks} piece={piece} /> : null}
 			</Press>

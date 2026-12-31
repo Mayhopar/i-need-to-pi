@@ -41,7 +41,9 @@ export function AllDay({
 							key={item.key}
 						>
 							<Press hint={`${item.name}, ${everyWords(item.every ?? 0)}`} item={item} marks={marks}>
-								<span className={styles.title}>{item.name}</span>
+								<span className={styles.words}>
+									<span className={styles.title}>{item.name}</span>
+								</span>
 							</Press>
 						</div>
 					))}

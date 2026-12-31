@@ -121,13 +121,13 @@ export function followPress(press: PointerEvent, { verdict, onHold, onMove, onDr
 	};
 }
 
-/** The end of a drag is no press on what is under it. */
+/** The end of a drag is no press on what is under it. That one click alone: on a busy page the next may beat the timer. */
 function swallowClick() {
 	const swallow = (event: MouseEvent) => {
 		event.preventDefault();
 		event.stopPropagation();
 	};
-	window.addEventListener("click", swallow, true);
+	window.addEventListener("click", swallow, { capture: true, once: true });
 	setTimeout(() => window.removeEventListener("click", swallow, true));
 }
 
