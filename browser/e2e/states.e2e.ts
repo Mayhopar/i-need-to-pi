@@ -224,6 +224,11 @@ describe("Browser's states", { skip: BROWSER_SKIP, concurrency: true }, () => {
 			await browser.evaluate(`${item}.setAttribute("data-test-browser", "")`);
 			await browser.click("[data-test-browser]");
 			await browser.wait(`document.querySelector('${PANE}') !== null`);
+			// The chat is in the picture too, but for a phone, where the panel covers it.
+			if (viewport === PHONE) return;
+			await browser.wait(
+				`document.querySelector('[aria-label="Conversation"]')?.innerText.includes("Start of conversation")`,
+			);
 		};
 		const typeAddress = async (text: string) => {
 			await browser.type(ADDRESS, text);
