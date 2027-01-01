@@ -188,7 +188,8 @@ export function Keeper() {
 function Landing({ rows }: { readonly rows: readonly Contact[] }) {
 	const places = useRolePlaces(PI_WORKSPACE, {});
 	const links = useLinks();
-	const [start] = useState(() => /^\/(w\/[^/]+\/?)?$/.test(location.pathname));
+	// Pi's app on an Android home screen has `/pwa` in front of every address.
+	const [start] = useState(() => /^\/(w\/[^/]+\/?)?$/.test(location.pathname.replace(/^\/pwa(?=\/|$)/, "")));
 	const landed = useRef(false);
 	const none = places.kind === "ready" && places.rows.length === 0;
 	const [first] = rows;
